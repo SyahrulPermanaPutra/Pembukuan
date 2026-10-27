@@ -59,7 +59,10 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // 3. Akun login & PIN awal: nilai tetap dari config/seed.php (.env SEED_*), bukan acak.
+        // 3. Master barang stok + stok minimum per outlet (barang yang sudah ada tidak diubah).
+        $this->call(StockItemSeeder::class);
+
+        // 4. Akun login & PIN awal: nilai tetap dari config/seed.php (.env SEED_*), bukan acak.
         //    Akun yang sudah ada tidak disentuh, jadi seeder aman dijalankan ulang tiap deploy.
         $reset = (bool) config('seed.reset_credentials');
 
