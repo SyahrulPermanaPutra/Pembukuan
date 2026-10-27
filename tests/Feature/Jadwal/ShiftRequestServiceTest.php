@@ -86,4 +86,28 @@ class ShiftRequestServiceTest extends TestCase
 
         $this->assertSame(2, $emp->shiftRequests()->count());
     }
+
+    public function test_choices_follow_outlet_shift_configuration(): void
+    {
+        $merr = Outlet::factory()->withShifts(capacity: 1, middle: true)->create();
+        $merr->shifts()->create(['name' => 'malam', 'label' => 'Shift Malam', 'start_time' => '22:00', 'end_time' => '06:00', 'capacity' => 1, 'fill_mode' => 'request', 'sort_order' => 9]);
+        Outlet::factory()->withShifts()->create(['is_active' => false])
+            ->shifts()->create(['name' => 'subuh', 'label' => 'Shift Subuh', 'start_time' => '04:00', 'end_time' => '08:00', 'capacity' => 1, 'fill_mode' => 'request', 'sort_order' => 9]);
+
+        // Middle (diisi otomatis) dan shift outlet nonaktif tidak bisa di-request.
+        $this->assertSame(['pagi', 'sore', 'malam', 'libur'], ShiftRequestService::choices());
+    }
+
+    public function test_custom_shift_can_be_requested_and_is_scheduled(): void
+    {
+        $this->openNovember();
+        $outlet = Outlet::factory()->withShifts(capacity: 1)->create();
+        $outlet->shifts()->create(['name' => 'malam', 'label' => 'Shift Malam', 'start_time' => '22:00', 'end_time' => '06:00', 'capacity' => 1, 'fill_mode' => 'request', 'sort_order' => 9]);
+        $emp = Employee::factory()->inTeam($outlet)->create();
+
+        app(ShiftRequestService::class)->saveMonth($emp, 2026, 11, ['2026-11-05' => 'malam']);
+        app(\App\Services\Jadwal\ScheduleGenerator::class)->generateMonth(2026, 11);
+
+        $this->assertSame($emp->id, ScheduleSlot::query()->where('date', '2026-11-05')->forShiftName('malam')->value('employee_id'));
+    }
 }

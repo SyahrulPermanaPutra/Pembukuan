@@ -44,7 +44,7 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Rate limit bernama. Tiap limiter punya penghitung sendiri (kunci = nama limiter + pelaku),
      * jadi kuota satu fitur tidak terpakai oleh fitur lain. Pelaku yang login dihitung per akun,
-     * bukan per IP, karena beberapa HP/tablet di satu outlet bisa berbagi IP Wi-Fi yang sama.
+     * bukan per IP, karena beberapa HP di satu outlet bisa berbagi IP Wi-Fi yang sama.
      */
     private function configureRateLimiting(): void
     {
@@ -62,15 +62,15 @@ class AppServiceProvider extends ServiceProvider
         // Seluruh portal karyawan (termasuk buka halaman): rem untuk skrip/klik beruntun.
         $this->forActor('karyawan', 120);
 
-        // Aksi tulis di portal karyawan & tablet.
+        // Aksi tulis di portal karyawan.
         $this->forActor('shift-request', 30);
         $this->forActor('shift-change', 10);
         $this->forActor('recap', 20);
+        $this->forActor('attendance', 10);
         $this->forActor('stock', 30);
         $this->forActor('stock-transfer', 20);
         $this->forActor('stock-count', 10);
         $this->forActor('pin-change', 5);
-        $this->forActor('kasir-input', 30);
     }
 
     private function forActor(string $name, int $perMinute): void

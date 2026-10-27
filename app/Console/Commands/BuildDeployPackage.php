@@ -79,20 +79,20 @@ class BuildDeployPackage extends Command
 
         foreach ([...self::DIRECTORIES, ...($withVendor ? ['vendor'] : [])] as $dir) {
             foreach ($this->filesIn($dir) as $relative) {
-                $zip->addFile(base_path($relative), $prefix.$relative);
+                $this->add($zip, $prefix.$relative, base_path($relative));
                 $count++;
             }
         }
 
         foreach (self::FILES as $file) {
             if (is_file(base_path($file))) {
-                $zip->addFile(base_path($file), $prefix.$file);
+                $this->add($zip, $prefix.$file, base_path($file));
                 $count++;
             }
         }
 
         foreach (self::SKELETON as $dir) {
-            $zip->addFromString($prefix.$dir.'/.gitignore', "*\n!.gitignore\n");
+            $this->add($zip, $prefix.$dir.'/.gitignore', contents: "*\n!.gitignore\n");
         }
 
         $zip->close();
@@ -109,6 +109,15 @@ class BuildDeployPackage extends Command
         $this->line('  php artisan optimize:clear && php artisan optimize && php artisan filament:optimize');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Tambah file dengan izin Unix 644 (zip dari Windows tidak membawa izin, hasil ekstrak jadi 666).
+     */
+    private function add(ZipArchive $zip, string $name, ?string $path = null, ?string $contents = null): void
+    {
+        $path !== null ? $zip->addFile($path, $name) : $zip->addFromString($name, (string) $contents);
+        $zip->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, (0100000 | 0644) << 16);
     }
 
     /**

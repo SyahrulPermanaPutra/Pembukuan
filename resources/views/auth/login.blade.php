@@ -27,7 +27,7 @@
 <body>
 <main>
   <h1>Masuk Outlet / Admin</h1>
-  <p class="sub">Tablet outlet untuk mengisi pembukuan, admin untuk mengelola semua modul.</p>
+  <p class="sub">Khusus admin / owner untuk mengelola semua modul. Karyawan masuk lewat portal karyawan.</p>
   <form method="post" action="{{ url('/login') }}" autocomplete="off">
     @csrf
     <label for="username">Username</label>

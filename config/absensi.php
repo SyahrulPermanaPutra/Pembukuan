@@ -1,12 +1,10 @@
 <?php
 
 /*
-| Konfigurasi modul Absensi (geofencing + QR dinamis).
-| Alur yang direncanakan:
-|   1. Tablet outlet (akun role "outlet") menampilkan QR yang berganti tiap `qr_rotation_seconds`.
-|   2. Karyawan login di HP (kode + PIN), scan QR, browser mengirim token + koordinat GPS.
-|   3. Server memvalidasi token (DynamicQrToken) dan jarak ke outlet (Geofence),
-|      lalu mencatat attendances, dikaitkan dengan schedule_slots hari itu.
+| Modul Absensi: karyawan absen masuk & pulang dari HP (portal /karyawan/absensi).
+| Posisi HP dicek terhadap titik + radius outlet (Outlet → koordinat & radius). Absen di luar radius,
+| tanpa lokasi, atau tanpa jadwal tetap tersimpan tetapi ditandai untuk ditinjau admin.
+| Radius & akurasi ini juga dipakai cek lokasi saat rekap pembukuan.
 */
 
 return [
@@ -17,13 +15,13 @@ return [
     // Akurasi GPS terburuk yang masih diterima (meter). Lebih buruk = ditandai untuk ditinjau.
     'max_accuracy_m' => (int) env('ABSENSI_MAX_ACCURACY_M', 75),
 
-    // Lama satu QR berlaku sebelum berganti.
-    'qr_rotation_seconds' => (int) env('ABSENSI_QR_ROTATION_SECONDS', 30),
+    // Absen masuk dibuka sekian menit sebelum shift mulai, sampai shift selesai.
+    'check_in_opens_before_minutes' => (int) env('ABSENSI_CHECKIN_OPENS_BEFORE_MINUTES', 60),
 
-    // Jumlah jendela QR sebelumnya yang masih diterima (toleransi jeda scan / jam HP).
-    'qr_grace_windows' => (int) env('ABSENSI_QR_GRACE_WINDOWS', 1),
+    // Masuk lewat dari jam mulai + toleransi = terlambat; pulang sebelum jam selesai − toleransi = pulang awal.
+    'late_tolerance_minutes' => (int) env('ABSENSI_LATE_TOLERANCE_MINUTES', 10),
 
-    // Rahasia penandatangan QR. Kosong = diturunkan dari APP_KEY.
-    'qr_secret' => env('ABSENSI_QR_SECRET'),
+    // Absen pulang masih bisa sampai sekian menit setelah shift selesai.
+    'check_out_grace_minutes' => (int) env('ABSENSI_CHECKOUT_GRACE_MINUTES', 180),
 
 ];

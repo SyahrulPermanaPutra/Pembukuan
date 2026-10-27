@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Requests\Karyawan;
+
+use App\Enums\AttendanceType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Absen masuk/pulang dari HP. Jendela waktu, jadwal, dan posisi divalidasi di AttendanceRecorder.
+ */
+class StoreAttendanceRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user('employee') !== null;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'type' => ['required', Rule::enum(AttendanceType::class)],
+            'shift_key' => ['required', 'string', 'regex:/^\d+\|\d{4}-\d{2}-\d{2}$/'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0'],
+        ];
+    }
+
+    /**
+     * @return array{0: int, 1: string} [outlet_shift_id, tanggal kerja]
+     */
+    public function shiftKey(): array
+    {
+        [$id, $date] = explode('|', $this->validated('shift_key'));
+
+        return [(int) $id, $date];
+    }
+
+    /**
+     * @return array{latitude: ?float, longitude: ?float, accuracy: ?float}
+     */
+    public function location(): array
+    {
+        $num = fn (string $key) => $this->filled($key) ? (float) $this->validated($key) : null;
+
+        return ['latitude' => $num('latitude'), 'longitude' => $num('longitude'), 'accuracy' => $num('accuracy')];
+    }
+
+    public function attributes(): array
+    {
+        return ['type' => 'jenis absen', 'shift_key' => 'shift'];
+    }
+}

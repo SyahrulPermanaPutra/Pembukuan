@@ -24,7 +24,6 @@ return [
     */
     'domains' => [
         'admin' => env('ADMIN_DOMAIN'),
-        'kasir' => env('KASIR_DOMAIN'),
         'karyawan' => env('KARYAWAN_DOMAIN'),
     ],
 

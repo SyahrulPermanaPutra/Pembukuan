@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Karyawan;
 
-use App\Enums\StandardShift;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Karyawan\UpdateShiftRequestsRequest;
 use App\Models\RequestPeriod;
+use App\Models\ShiftRequest;
 use App\Services\Jadwal\ShiftRequestService;
 use App\Support\IndonesianCalendar;
 use Illuminate\Http\RedirectResponse;
@@ -46,8 +46,8 @@ class ShiftRequestController extends Controller
 
         return view('karyawan.requests', [
             'employee' => $employee->load('outlet'),
-            'shifts' => StandardShift::cases(),
-            'choices' => ShiftRequestService::choices(),
+            'shifts' => $shifts = ShiftRequestService::requestableShifts(),
+            'choices' => [...$shifts->pluck('name')->all(), ShiftRequest::LEAVE],
             'days' => $days,
             'year' => $year,
             'month' => $month,

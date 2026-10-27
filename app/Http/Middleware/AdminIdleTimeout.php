@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Sesi tablet outlet boleh panjang (SESSION_LIFETIME), tetapi sesi admin
+ * Sesi karyawan boleh panjang (SESSION_LIFETIME), tetapi sesi admin
  * otomatis berakhir bila tidak aktif lebih dari auth.admin_idle_minutes.
  */
 class AdminIdleTimeout

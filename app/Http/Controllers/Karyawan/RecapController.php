@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Rekap pembukuan per shift dari HP karyawan (menggantikan tablet outlet).
+ * Rekap pembukuan per shift dari HP karyawan.
  * Outlet default = outlet jadwal hari ini; shift & tanggal kerja ditentukan server.
  * Karyawan hanya melihat rekap yang ia ikuti, tanpa bisa mengubahnya.
  */

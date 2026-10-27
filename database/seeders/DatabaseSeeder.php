@@ -70,13 +70,6 @@ class DatabaseSeeder extends Seeder
             'role' => UserRole::Admin,
         ], $reset);
 
-        $rows[] = $this->seedUser(config('seed.outlet'), [
-            'name' => 'Tablet Keputih',
-            'email' => 'keputih@example.invalid',
-            'role' => UserRole::Outlet,
-            'outlet_id' => $outlets['keputih']->id,
-        ], $reset);
-
         $pin = (string) config('seed.employee_pin');
         if ($pin !== '') {
             // Hanya karyawan yang belum punya PIN (PIN yang sudah diatur tidak pernah ditimpa;
@@ -93,7 +86,7 @@ class DatabaseSeeder extends Seeder
         $this->command?->table(['Akun', 'Username / login', 'Password / PIN', 'Status'], $rows);
 
         if ($reset) {
-            $this->command?->error('SEED_RESET_CREDENTIALS=true: password akun owner & tablet dikembalikan ke bawaan. Kembalikan ke false setelah ini.');
+            $this->command?->error('SEED_RESET_CREDENTIALS=true: password akun owner dikembalikan ke bawaan. Kembalikan ke false setelah ini.');
         }
         $this->command?->warn('Password/PIN bawaan wajib diganti setelah login pertama. Panel admin menampilkan peringatan sampai semuanya diganti.');
     }
@@ -108,7 +101,7 @@ class DatabaseSeeder extends Seeder
     private function seedUser(array $credentials, array $attributes, bool $reset): array
     {
         $user = User::firstWhere('username', $credentials['username']);
-        $label = $attributes['role'] === UserRole::Admin ? 'Admin / owner' : 'Tablet outlet';
+        $label = 'Admin / owner';
 
         if ($user && ! $reset) {
             return [$label, $user->username, '(tidak diubah)', 'sudah ada'];

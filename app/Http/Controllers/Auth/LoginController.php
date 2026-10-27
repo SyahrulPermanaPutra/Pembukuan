@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
- * Login akun username/password (admin & tablet outlet).
+ * Login akun username/password (admin / owner).
  * Karyawan login lewat EmployeeLoginController (kode + PIN).
  */
 class LoginController extends Controller
@@ -63,10 +63,9 @@ class LoginController extends Controller
             return back()->withErrors(['username' => 'Username atau password salah.'])->onlyInput('username');
         }
 
-        // Bila portal dipisah per domain: admin hanya di domain admin, tablet hanya di domain kasir.
+        // Bila portal dipisah per domain: admin hanya bisa masuk di domain admin.
         $user = Auth::guard('web')->user();
-        // Tablet outlet dimatikan (rekap lewat HP karyawan) → akun outlet tidak bisa masuk.
-        if (! PortalDomains::allowsUser($user, $request) || ($user->isOutletDevice() && ! config('kasir.tablet_enabled'))) {
+        if (! PortalDomains::allowsUser($user, $request)) {
             Auth::guard('web')->logout();
             RateLimiter::hit($key, 300);
             LoginLog::record('login_failed', $user->id, $user->username);
@@ -81,9 +80,7 @@ class LoginController extends Controller
 
         LoginLog::record('login_success', $user->id, $user->username);
 
-        return $user->isAdmin()
-            ? redirect()->intended(route('home'))
-            : redirect()->route('input');
+        return redirect()->intended(route('home'));
     }
 
     public function logout(Request $request): RedirectResponse

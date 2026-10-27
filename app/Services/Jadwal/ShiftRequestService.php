@@ -2,13 +2,15 @@
 
 namespace App\Services\Jadwal;
 
-use App\Enums\StandardShift;
+use App\Enums\ShiftFillMode;
 use App\Models\Employee;
+use App\Models\OutletShift;
 use App\Models\RequestPeriod;
 use App\Models\ScheduleSlot;
 use App\Models\ShiftRequest;
 use App\Support\IndonesianCalendar;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,13 +22,32 @@ use Illuminate\Validation\ValidationException;
 class ShiftRequestService
 {
     /**
-     * Pilihan yang valid di form request (shift standar + libur).
+     * Shift yang bisa di-request: nama shift bermode "dari request karyawan" di outlet aktif
+     * (Outlet → Shift), satu per nama, urut sort_order. Shift "otomatis dari karyawan free"
+     * (mis. Middle) tidak ikut karena generator mengisinya tanpa melihat request.
+     *
+     * @return Collection<int, OutletShift>
+     */
+    public static function requestableShifts(): Collection
+    {
+        return OutletShift::query()
+            ->where('fill_mode', ShiftFillMode::Request)
+            ->whereHas('outlet', fn ($q) => $q->where('is_active', true))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->unique('name')
+            ->values();
+    }
+
+    /**
+     * Pilihan yang valid di form request (shift yang bisa di-request + libur).
      *
      * @return list<string>
      */
     public static function choices(): array
     {
-        return [...array_column(StandardShift::cases(), 'value'), ShiftRequest::LEAVE];
+        return [...static::requestableShifts()->pluck('name')->all(), ShiftRequest::LEAVE];
     }
 
     /**

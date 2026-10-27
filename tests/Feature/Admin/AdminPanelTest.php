@@ -52,7 +52,7 @@ class AdminPanelTest extends TestCase
             '/generate-schedule', '/jadwal', '/jadwal/edit?date='.today()->toDateString(), '/pemetaan-tim',
             '/pin-change-requests', '/schedule-notes', '/login-logs', '/audit-logs',
             '/request-periods', '/shift-change-requests', '/bonus-tiers', '/rekap-gaji',
-            '/stock-items', '/stock-levels', '/penanggung-jawab-stok', '/stock-movements', '/stock-transfers', '/stock-counts',
+            '/stock-items', '/stock-levels', '/penanggung-jawab-stok', '/stock-movements', '/stock-transfers', '/stock-counts', '/attendances',
         ] as $path) {
             $this->get($base.$path)->assertOk();
         }
@@ -63,7 +63,7 @@ class AdminPanelTest extends TestCase
         $base = '/'.config('app.admin_path');
 
         $this->get($base)->assertRedirect(route('login'));
-        $this->actingAs(User::factory()->outletDevice()->create())->get($base)->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create(['is_active' => false]))->get($base)->assertForbidden();
     }
 
     public function test_generate_page_builds_schedule(): void
@@ -179,15 +179,10 @@ class AdminPanelTest extends TestCase
 
     public function test_login_is_limited_to_the_matching_portal_domain(): void
     {
-        config(['app.domains.kasir' => 'kasir.example.test', 'app.domains.admin' => 'admin.example.test']);
-        $tablet = User::factory()->outletDevice(Outlet::factory()->create())->create(['password' => 'tablet-pass-123']);
+        config(['app.domains.karyawan' => 'karyawan.example.test', 'app.domains.admin' => 'admin.example.test']);
         $this->admin->update(['password' => 'admin-pass-123']);
 
-        $this->post('http://kasir.example.test/login', ['username' => $this->admin->username, 'password' => 'admin-pass-123'])
-            ->assertSessionHasErrors('username');
-        $this->assertGuest('web');
-
-        $this->post('http://admin.example.test/login', ['username' => $tablet->username, 'password' => 'tablet-pass-123'])
+        $this->post('http://karyawan.example.test/login', ['username' => $this->admin->username, 'password' => 'admin-pass-123'])
             ->assertSessionHasErrors('username');
         $this->assertGuest('web');
 

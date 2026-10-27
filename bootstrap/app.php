@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\EnsureEmployeeIsActive;
 use App\Http\Middleware\EnsureEmployeeIsPic;
-use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\PortalDomains;
 use Illuminate\Foundation\Application;
@@ -17,20 +16,17 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
-            // Satu file route per modul. Admin semua modul ada di panel Filament.
-            // Bila KASIR_DOMAIN / KARYAWAN_DOMAIN diisi, route modul itu hanya ada di domain tersebut.
-            foreach (['kasir' => PortalDomains::KASIR, 'karyawan' => PortalDomains::KARYAWAN] as $file => $portal) {
-                $group = Route::middleware('web');
-                if ($domain = PortalDomains::domain($portal)) {
-                    $group->domain($domain);
-                }
-                $group->group(base_path("routes/{$file}.php"));
+            // Portal karyawan (rekap, jadwal, stok, absensi, slip). Admin semua modul ada di panel Filament.
+            // Bila KARYAWAN_DOMAIN diisi, route portal hanya ada di domain tersebut.
+            $group = Route::middleware('web');
+            if ($domain = PortalDomains::domain(PortalDomains::KARYAWAN)) {
+                $group->domain($domain);
             }
+            $group->group(base_path('routes/karyawan.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'role' => EnsureRole::class,
             'employee.active' => EnsureEmployeeIsActive::class,
             'employee.pic' => EnsureEmployeeIsPic::class,
         ]);

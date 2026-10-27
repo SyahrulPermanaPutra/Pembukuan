@@ -10,7 +10,7 @@ class RevokeSessions extends Command
 {
     protected $signature = 'session:revoke {username} {--deactivate : Nonaktifkan akun juga}';
 
-    protected $description = 'Putuskan semua sesi login sebuah akun (mis. tablet outlet hilang)';
+    protected $description = 'Putuskan semua sesi login sebuah akun (mis. HP/laptop admin hilang)';
 
     public function handle(): int
     {

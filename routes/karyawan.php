@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\EmployeeLoginController;
+use App\Http\Controllers\Karyawan\AttendanceController;
 use App\Http\Controllers\Karyawan\KrsController;
 use App\Http\Controllers\Karyawan\OutletController;
 use App\Http\Controllers\Karyawan\PayslipController;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\Route;
 
 /*
 | Portal karyawan (login kode + PIN, guard "employee").
-| Modul Absensi nantinya menambah route scan QR di grup yang sama.
 */
 
 Route::prefix('karyawan')->name('karyawan.')->group(function () {
@@ -40,6 +40,10 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
         // Rekap pembukuan per shift dari HP karyawan
         Route::get('/rekap', [RecapController::class, 'create'])->name('recap.create');
         Route::post('/rekap', [RecapController::class, 'store'])->middleware('throttle:recap')->name('recap.store');
+
+        // Absen masuk & pulang dari HP (posisi dicek terhadap radius outlet)
+        Route::get('/absensi', [AttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('/absensi', [AttendanceController::class, 'store'])->middleware('throttle:attendance')->name('attendance.store');
 
         Route::get('/jadwal', ScheduleController::class)->name('schedule');
         Route::get('/slip', [PayslipController::class, 'index'])->name('payslips');

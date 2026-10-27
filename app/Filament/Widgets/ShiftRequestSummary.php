@@ -2,9 +2,9 @@
 
 namespace App\Filament\Widgets;
 
-use App\Enums\StandardShift;
 use App\Models\Employee;
 use App\Models\ShiftRequest;
+use App\Services\Jadwal\ShiftRequestService;
 use App\Support\IndonesianCalendar;
 use Filament\Widgets\Widget;
 
@@ -38,7 +38,7 @@ class ShiftRequestSummary extends Widget
             ->get(['employee_id', 'date', 'shift'])
             ->groupBy('employee_id');
 
-        $columns = [...array_column(StandardShift::cases(), 'value'), ShiftRequest::LEAVE];
+        $columns = ShiftRequestService::choices();
 
         $rows = Employee::active()->orderByDesc('is_fulltime')->orderBy('code')->get(['id', 'code', 'name', 'is_fulltime'])
             ->map(function (Employee $e) use ($byEmployee, $columns) {

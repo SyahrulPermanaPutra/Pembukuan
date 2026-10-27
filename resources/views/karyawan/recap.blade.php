@@ -123,7 +123,7 @@
           <tr>
             <td>{{ $row->work_date->translatedFormat('D, d M') }}</td>
             <td>{{ $row->entry->outlet->name }} · {{ $row->entry->outletShift->label }}
-              <span class="small muted">· dikirim {{ $row->entry->submitter?->code ?? 'tablet/admin' }}</span></td>
+              <span class="small muted">· dikirim {{ $row->entry->submitter?->code ?? 'admin' }}</span></td>
             <td>@if ($row->entry->is_flagged)<span class="badge badge-warn">Ditinjau admin</span>@else<span class="badge">Tercatat</span>@endif</td>
           </tr>
         @endforeach

@@ -6,16 +6,14 @@ use App\Http\Controllers\PayslipPrintController;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Route bersama. Route per modul:
-|   routes/kasir.php    — form pembukuan tablet outlet
-|   routes/karyawan.php — portal karyawan (jadwal; nantinya absensi)
+| Route bersama. Portal karyawan (rekap, jadwal, stok, absensi, slip) ada di routes/karyawan.php.
 | Admin seluruh modul memakai panel Filament (config: ADMIN_PATH).
 */
 
 // Arahkan ke halaman utama sesuai akun yang sedang login.
 Route::get('/', HomeController::class)->name('home');
 
-// Login akun username/password: admin & tablet outlet
+// Login akun username/password: admin / owner
 Route::middleware('guest:web')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');

@@ -17,18 +17,16 @@ class UsersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('outlet'))
             ->columns([
                 TextColumn::make('name')->label('Nama')->searchable(),
                 TextColumn::make('username')->searchable(),
                 TextColumn::make('role')->label('Peran')->badge(),
-                TextColumn::make('outlet.name')->label('Outlet')->placeholder('—'),
                 IconColumn::make('is_active')->label('Aktif')->boolean(),
                 TextColumn::make('updated_at')->label('Diubah')->dateTime('d M Y H:i')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
                 EditAction::make(),
-                // Sama dengan `php artisan session:revoke`: mis. tablet outlet hilang.
+                // Sama dengan `php artisan session:revoke`: mis. perangkat admin hilang.
                 Action::make('revokeSessions')
                     ->label('Putus sesi')
                     ->icon(Heroicon::OutlinedArrowPath)

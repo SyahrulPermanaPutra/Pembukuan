@@ -2,14 +2,11 @@
 
 /*
 | Modul Kasir (rekap pembukuan per shift).
-| Shift & tanggal kerja dihitung server dari jam di outlet_shifts, bukan dari input tablet.
+| Rekap diisi karyawan dari HP (portal /karyawan/rekap). Shift & tanggal kerja dihitung server
+| dari jam di outlet_shifts, bukan dari input pengguna.
 */
 
 return [
-
-    // Rekap kini diisi karyawan dari HP lewat portal karyawan (/karyawan/rekap).
-    // Nyalakan bila tablet outlet (/input, akun role "outlet") masih ingin dipakai sebagai cadangan.
-    'tablet_enabled' => (bool) env('KASIR_TABLET_ENABLED', false),
 
     // Rekap sebuah shift baru bisa dikirim sekian menit sebelum shift selesai (mencegah rekap
     // terkirim pagi-pagi dengan omzet hampir nol yang lalu mengunci shift)...

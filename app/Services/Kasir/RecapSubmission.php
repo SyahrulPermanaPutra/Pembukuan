@@ -7,7 +7,6 @@ use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ScheduleSlot;
-use App\Models\User;
 use App\Services\Absensi\Geofence;
 use App\Services\Auth\EmployeePinVerifier;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -17,11 +16,11 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Menyimpan rekap pembukuan satu shift beserta petugas yang bertugas.
- * - Pengirim = karyawan yang login di portal (otomatis petugas pertama) atau tablet outlet.
+ * - Pengirim = karyawan yang login di portal (otomatis petugas pertama).
  *   Rekan satu shift mengonfirmasi dengan kode + PIN.
  * - shift & tanggal kerja divalidasi server (RecapShiftResolver)
  * - ditandai untuk ditinjau admin bila: ada petugas tidak terjadwal, rekap susulan,
- *   atau (dari HP) posisi di luar radius outlet / lokasi tidak tersedia
+ *   atau posisi HP di luar radius outlet / lokasi tidak tersedia
  * - 1 rekap per (outlet, tanggal, shift); 1 orang dibayar maks. 1x per (tanggal, shift)
  */
 class RecapSubmission
@@ -35,18 +34,18 @@ class RecapSubmission
     /**
      * @param  array<string, mixed>  $amounts  nominal & jam (sudah tervalidasi)
      * @param  list<array{code: string, pin: string}>  $staff  rekan yang mengonfirmasi dengan kode + PIN
-     * @param  array{latitude: ?float, longitude: ?float, accuracy: ?float}|null  $location  posisi HP (portal karyawan)
+     * @param  array{latitude: ?float, longitude: ?float, accuracy: ?float}|null  $location  posisi HP
      *
      * @throws ValidationException
      */
-    public function submit(User|Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null): BookkeepingEntry
+    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null): BookkeepingEntry
     {
         $open = $this->resolver->find($outlet, $outletShiftId, $date)
             ?? throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini tidak sedang dibuka untuk rekap atau sudah direkap.']);
         $shift = $open['shift'];
 
         // Karyawan yang login di portal sudah terverifikasi: otomatis petugas pertama.
-        $employees = $actor instanceof Employee ? [$actor->id => $actor] : [];
+        $employees = [$actor->id => $actor];
         $errors = [];
         foreach ($staff as $i => $row) {
             ['employee' => $employee, 'error' => $error] = $this->verifier->verify($row['code'], $row['pin'], $ip, 'recap');
@@ -60,9 +59,6 @@ class RecapSubmission
         }
         if ($errors) {
             throw ValidationException::withMessages($errors);
-        }
-        if ($employees === []) {
-            throw ValidationException::withMessages(['staff' => 'Isi minimal satu petugas.']);
         }
 
         // Slot jadwal orang-orang ini di outlet tsb pada tanggal kerja (termasuk shift middle yang ikut rekap).
@@ -104,7 +100,7 @@ class RecapSubmission
         }
 
         try {
-            [$position, $locationReason] = $actor instanceof Employee ? $this->checkLocation($outlet, $location) : [[], null];
+            [$position, $locationReason] = $this->checkLocation($outlet, $location);
             $reasons = array_filter([
                 $open['late'] ? 'Rekap susulan, dikirim '.now()->translatedFormat('d M H:i').' (lewat masa rekap)' : null,
                 $unscheduled ? 'Petugas tidak terjadwal di shift ini: '.implode(', ', $unscheduled) : null,
@@ -117,8 +113,7 @@ class RecapSubmission
                     'outlet_shift_id' => $shift->id,
                     'entry_date' => $date,
                     'employee_id' => $participants[0]['employee_id'],
-                    'created_by' => $actor instanceof User ? $actor->id : null,
-                    'submitted_by_employee_id' => $actor instanceof Employee ? $actor->id : null,
+                    'submitted_by_employee_id' => $actor->id,
                     'is_flagged' => $reasons !== [],
                     'flag_reason' => $reasons ? implode(' · ', $reasons) : null,
                 ]);

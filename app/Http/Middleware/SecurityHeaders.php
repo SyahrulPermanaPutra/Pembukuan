@@ -15,8 +15,8 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'same-origin');
-        // Lokasi & kamera hanya untuk situs ini sendiri (dipakai profil karyawan & absensi QR/geofence).
-        $response->headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+        // Lokasi hanya untuk situs ini sendiri (absensi, rekap, profil karyawan). Kamera & mikrofon tidak dipakai.
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
         $response->headers->set('Cache-Control', 'no-store, private'); // data keuangan & jadwal jangan di-cache browser
         if ($request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

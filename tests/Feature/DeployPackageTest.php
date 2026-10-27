@@ -16,6 +16,7 @@ class DeployPackageTest extends TestCase
         $zip = new ZipArchive;
         $zip->open($output);
         $names = collect(range(0, $zip->numFiles - 1))->map(fn (int $i) => $zip->getNameIndex($i));
+        $zip->getExternalAttributesName('kasir-aman/artisan', $opsys, $attr);
         $zip->close();
         unlink($output);
 
@@ -24,6 +25,9 @@ class DeployPackageTest extends TestCase
             'composer.lock', 'storage/logs/.gitignore', 'bootstrap/cache/.gitignore'] as $required) {
             $this->assertContains("kasir-aman/{$required}", $names, "{$required} harus ikut");
         }
+
+        $this->assertSame(ZipArchive::OPSYS_UNIX, $opsys);
+        $this->assertSame(0644, ($attr >> 16) & 0777, 'File harus berizin 644 saat diekstrak di server');
 
         $forbidden = $names->filter(fn (string $name) => preg_match(
             '#^kasir-aman/(tests/|vendor/|node_modules/|\.git/|\.github/|\.claude/|CLAUDE\.md|AGENTS\.md|boost\.json|phpunit\.xml|\.env$|bootstrap/cache/.+\.php|.*\.sqlite$)#',

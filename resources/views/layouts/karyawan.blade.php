@@ -14,6 +14,7 @@
   @if ($me)
     <button class="nav-toggle" type="button" aria-controls="nav" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('nav').classList.toggle('open'))">Menu</button>
     <nav id="nav">
+      <a href="{{ route('karyawan.attendance.index') }}" @class(['active' => request()->routeIs('karyawan.attendance.*')])>Absensi</a>
       <a href="{{ route('karyawan.recap.create') }}" @class(['active' => request()->routeIs('karyawan.recap.*')])>Rekap Pembukuan</a>
       <a href="{{ route('karyawan.home') }}" @class(['active' => request()->routeIs('karyawan.home')])>Request Jadwal</a>
       <a href="{{ route('karyawan.schedule') }}" @class(['active' => request()->routeIs('karyawan.schedule')])>Jadwal Saya</a>
@@ -42,7 +43,7 @@
       @endif
     </div>
   @endif
-  @foreach (['request', 'substitute_employee_id', 'period'] as $key)
+  @foreach (['request', 'substitute_employee_id', 'period', 'attendance'] as $key)
     @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
   @endforeach
   @if (session('error'))

@@ -19,10 +19,8 @@ class HomeController extends Controller
             return redirect()->route(Auth::guard('employee')->check() ? 'karyawan.home' : 'karyawan.login');
         }
 
-        if ($user = Auth::guard('web')->user()) {
-            return $user->isAdmin()
-                ? redirect()->to(Filament::getPanel('admin')->getUrl())
-                : redirect()->route('input');
+        if (Auth::guard('web')->check()) {
+            return redirect()->to(Filament::getPanel('admin')->getUrl());
         }
 
         if (Auth::guard('employee')->check()) {

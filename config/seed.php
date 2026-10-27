@@ -6,8 +6,8 @@
 | menampilkan peringatan sampai password/PIN diganti.
 |
 | Seeder TIDAK menimpa password/PIN akun yang sudah ada, jadi aman dijalankan ulang setiap deploy.
-| SEED_RESET_CREDENTIALS=true hanya untuk darurat (mis. lupa password owner): password akun owner &
-| tablet dikembalikan ke nilai di bawah. PIN karyawan tidak ikut direset. Setelah itu set lagi ke false.
+| SEED_RESET_CREDENTIALS=true hanya untuk darurat (mis. lupa password owner): password akun owner
+| dikembalikan ke nilai di bawah. PIN karyawan tidak ikut direset. Setelah itu set lagi ke false.
 */
 
 return [
@@ -15,12 +15,6 @@ return [
     'admin' => [
         'username' => env('SEED_ADMIN_USERNAME', 'owner'),
         'password' => env('SEED_ADMIN_PASSWORD', 'DeganNdhul2026'),
-    ],
-
-    // Akun tablet outlet Keputih (hanya dipakai bila KASIR_TABLET_ENABLED=true).
-    'outlet' => [
-        'username' => env('SEED_OUTLET_USERNAME', 'keputih'),
-        'password' => env('SEED_OUTLET_PASSWORD', 'Keputih2026'),
     ],
 
     // PIN awal karyawan yang belum punya PIN. Kosongkan (SEED_EMPLOYEE_PIN=) bila PIN mau diatur

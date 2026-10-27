@@ -86,6 +86,7 @@ class EmployeePortalTest extends TestCase
     {
         $this->travelTo('2026-10-20 10:00');
         RequestPeriod::create(['year' => 2026, 'month' => 11, 'opens_at' => '2026-10-15', 'closes_at' => '2026-10-25']);
+        Outlet::factory()->withShifts()->create(); // pilihan request mengikuti konfigurasi shift outlet
         $emp = Employee::factory()->create();
 
         $this->actingAs($emp, 'employee')

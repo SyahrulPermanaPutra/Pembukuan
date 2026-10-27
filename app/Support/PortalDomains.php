@@ -8,17 +8,14 @@ use Illuminate\Http\Request;
 /**
  * Alamat terpisah per portal (opsional, lewat .env):
  *   ADMIN_DOMAIN    → panel owner/admin (mis. admin.contoh.com)
- *   KASIR_DOMAIN    → form rekap tablet outlet (mis. kasir.contoh.com)
  *   KARYAWAN_DOMAIN → portal karyawan (mis. karyawan.contoh.com)
  * Portal yang domainnya diisi hanya bisa dibuka dari domain itu; yang kosong tetap di alamat utama.
  * Sesi tiap subdomain terpisah (SESSION_DOMAIN dibiarkan kosong), jadi login admin tidak ikut
- * terbawa ke tablet atau portal karyawan.
+ * terbawa ke portal karyawan.
  */
 final class PortalDomains
 {
     public const ADMIN = 'admin';
-
-    public const KASIR = 'kasir';
 
     public const KARYAWAN = 'karyawan';
 
@@ -31,7 +28,7 @@ final class PortalDomains
 
     public static function enabled(): bool
     {
-        return collect([self::ADMIN, self::KASIR, self::KARYAWAN])->contains(fn (string $p) => self::domain($p) !== null);
+        return collect([self::ADMIN, self::KARYAWAN])->contains(fn (string $p) => self::domain($p) !== null);
     }
 
     /**
@@ -40,7 +37,7 @@ final class PortalDomains
     public static function current(?Request $request = null): ?string
     {
         $host = strtolower(($request ?? request())->getHost());
-        foreach ([self::ADMIN, self::KASIR, self::KARYAWAN] as $portal) {
+        foreach ([self::ADMIN, self::KARYAWAN] as $portal) {
             if (self::domain($portal) === $host) {
                 return $portal;
             }
@@ -50,13 +47,12 @@ final class PortalDomains
     }
 
     /**
-     * Akun username/password hanya boleh masuk di portalnya: admin di domain admin, tablet di domain kasir.
+     * Akun username/password (admin) hanya boleh masuk di domain admin, tidak di domain portal karyawan.
      */
     public static function allowsUser(User $user, ?Request $request = null): bool
     {
         return match (self::current($request)) {
             self::ADMIN => $user->isAdmin(),
-            self::KASIR => $user->isOutletDevice(),
             self::KARYAWAN => false,
             default => true,
         };

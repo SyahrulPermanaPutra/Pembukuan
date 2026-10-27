@@ -8,7 +8,6 @@ use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -113,15 +112,5 @@ class RecapPortalTest extends TestCase
         $this->post('/karyawan/rekap', $this->payload(['shift_key' => $this->shift('sore')->id.'|2026-11-10']))
             ->assertSessionHasErrors('outlet_shift_id');
         $this->assertSame(0, BookkeepingEntry::count());
-    }
-
-    public function test_tablet_flow_is_off_by_default(): void
-    {
-        auth('employee')->logout();
-        $tablet = User::factory()->outletDevice($this->outlet)->create(['password' => 'tablet-pass-123']);
-
-        $this->post('/login', ['username' => $tablet->username, 'password' => 'tablet-pass-123'])->assertSessionHasErrors('username');
-        $this->assertGuest('web');
-        $this->actingAs($tablet, 'web')->get('/input')->assertNotFound();
     }
 }

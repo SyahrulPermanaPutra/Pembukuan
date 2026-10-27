@@ -4,23 +4,24 @@ Satu aplikasi Laravel untuk operasional outlet:
 
 | Modul | Pengguna | Status |
 | --- | --- | --- |
-| **Kasir** — rekap pembukuan per shift, petugas konfirmasi PIN | Tablet outlet (`/input`), admin | Berjalan |
+| **Kasir** — rekap pembukuan per shift dari HP, rekan konfirmasi PIN, cek lokasi | Karyawan (`/karyawan/rekap`), admin | Berjalan |
 | **Jadwal** — request shift, generate jadwal otomatis, KRS, pemetaan tim | Karyawan (`/karyawan`), PIC, admin | Berjalan (port dari aplikasi Flask `jadwal-app`) |
 | **Gaji** — upah per shift, bonus omset bertingkat, rekap & slip | Admin, karyawan (lihat slip) | Berjalan |
 | **Stok** — pemakaian harian, barang masuk, transfer antar outlet, opname mingguan | Karyawan (`/karyawan/stok`), admin | Berjalan |
-| **Absensi** — QR dinamis + geofencing | Karyawan (HP), tablet outlet (layar QR), admin | Fondasi siap (skema, service, config) |
+| **Absensi** — absen masuk & pulang dari HP + geofencing, terlambat/pulang awal | Karyawan (`/karyawan/absensi`), admin | Berjalan |
 
 Admin semua modul memakai satu panel Filament di `/{ADMIN_PATH}` (default `/Rahasia`).
 
 ## Arsitektur
 
-### Tiga jenis akun, dua guard
+### Dua jenis akun, dua guard
 
 | Akun | Tabel | Guard | Login | Akses |
 | --- | --- | --- | --- | --- |
 | Admin / owner | `users` (role `admin`) | `web` | `/login` username + password | Panel Filament |
-| Tablet outlet | `users` (role `outlet`) | `web` | `/login` | Form pembukuan; nanti layar QR absensi |
-| Karyawan | `employees` | `employee` | `/karyawan/login` kode + PIN | Portal karyawan; nanti scan absensi |
+| Karyawan | `employees` | `employee` | `/karyawan/login` kode + PIN | Portal karyawan: absensi, rekap, request jadwal, stok (penanggung jawab), slip gaji |
+
+Tidak ada lagi akun tablet outlet: rekap dan absensi selalu dari HP karyawan.
 
 Login Filament bawaan dimatikan: admin masuk lewat `/login` agar rate limit, `login_logs`, dan idle timeout berlaku sama.
 
@@ -28,7 +29,7 @@ Login Filament bawaan dimatikan: admin masuk lewat `/login` agar rate limit, `lo
 
 - `outlets` — dipakai semua modul: pembukuan, slot shift, dan titik + radius geofence.
 - `outlet_shifts` — **acuan tunggal "shift"** untuk semua modul: jadwal (`schedule_slots.outlet_shift_id`), rekap (`bookkeeping_entries.outlet_shift_id`), gaji, dan absensi. Jam boleh melewati tengah malam (mis. 16:00–00:30); tanggal kerja = tanggal shift dimulai.
-- `employees` — **satu tabel karyawan** untuk Kasir (nama pengisi pembukuan), Jadwal (request, penempatan, tim, KRS), dan Absensi.
+- `employees` — **satu tabel karyawan** untuk Kasir (petugas rekap), Jadwal (request, penempatan, tim, KRS), Absensi, Stok, dan Gaji.
   - Fulltime: `is_fulltime = true` + `outlet_id` (outlet tetap), otomatis mengisi shift outlet itu tiap hari.
   - Parttime: ditempatkan berdasarkan `team_outlet_id` / `secondary_outlet_id` / `is_backup`.
 
@@ -48,24 +49,23 @@ app/
 │   ├── Kasir/                  RecapShiftResolver, RecapSubmission
 │   ├── Jadwal/                 ScheduleGenerator, ShiftRequestService, ShiftChangeService, SubstituteFinder,
 │   │                           TeamPriority, ScheduleMatrix, ScheduleEditor, ScheduleCsvExporter, KrsConflictChecker
-│   ├── Payroll/                PayrollCalculator
-│   └── Absensi/                DynamicQrToken, Geofence
+│   ├── Payroll/                PayrollCalculator, SalarySummary
+│   ├── Stok/                   StockLedger, CountSchedule, Quantity
+│   └── Absensi/                AttendanceRecorder, Geofence (juga dipakai cek lokasi rekap)
 ├── Http/
 │   ├── Controllers/Auth/       LoginController (users), EmployeeLoginController (karyawan)
-│   ├── Controllers/Kasir/      EntryController
-│   ├── Controllers/Karyawan/   portal: request, jadwal, profil, KRS, outlet, jadwal tim (PIC)
-│   ├── Requests/{Kasir,Karyawan}/
-│   └── Middleware/             EnsureRole, EnsureEmployeeIsActive, EnsureEmployeeIsPic, AdminIdleTimeout, SecurityHeaders
+│   ├── Controllers/Karyawan/   portal: absensi, rekap, request, jadwal, stok, slip, profil, KRS, outlet, jadwal tim (PIC)
+│   ├── Requests/Karyawan/
+│   └── Middleware/             EnsureEmployeeIsActive, EnsureEmployeeIsPic, AdminIdleTimeout, SecurityHeaders
 ├── Filament/
 │   ├── Resources/              Outlet, Employee, User, BookkeepingEntry, RequestPeriod, ShiftChangeRequest,
 │   │                           PinChangeRequest, ScheduleNote, BonusTier, log
 │   ├── Pages/                  GenerateSchedule, ScheduleOverview, EditScheduleDay, TeamMapping, PayrollSummary
 │   └── Widgets/                OverviewStats, ShiftRequestSummary
-└── Console/Commands/           ImportLegacyJadwal, RevokeSessions
+└── Console/Commands/           ImportBookkeepingCsv, BuildDeployPackage, RevokeSessions
 routes/
-├── web.php                     login + "/" (arahkan sesuai akun)
-├── kasir.php                   tablet outlet
-└── karyawan.php                portal karyawan (absensi nanti ditambahkan di sini)
+├── web.php                     login admin + "/" (arahkan sesuai akun) + slip cetak
+└── karyawan.php                portal karyawan
 ```
 
 Navigasi panel dikelompokkan: **Kasir**, **Jadwal**, **Penggajian**, **Master Data**, **Keamanan**.
@@ -92,7 +92,6 @@ Rekap pembukuan per shift **diisi karyawan dari HP masing-masing** lewat portal 
 - **Lokasi HP** ikut dikirim dan dicek terhadap titik & radius outlet (*Outlet → koordinat/radius*, sama dengan geofence absensi). Di luar radius atau lokasi tidak diizinkan → rekap tetap tersimpan tetapi **ditandai perlu ditinjau** (belum dihitung gaji). Outlet tanpa koordinat tidak dicek.
 - Rekap juga ditandai bila ada petugas tidak terjadwal atau rekap susulan. Admin melihat pengirim & jarak di tabel *Pembukuan*.
 - Karyawan hanya melihat daftar shift yang tercatat atas namanya, tanpa bisa mengubah rekap.
-- Tablet outlet (`/input`, akun role *outlet*) dimatikan secara default; `KASIR_TABLET_ENABLED=true` untuk memakainya sebagai cadangan.
 
 - Shift yang **sedang dibuka**: mulai `KASIR_RECAP_OPENS_BEFORE_END_MINUTES` (default 60) sebelum jam selesai sampai `KASIR_RECAP_GRACE_MINUTES` (default 180) sesudahnya, agar rekap tidak terkirim pagi-pagi dengan omzet hampir nol.
 - **Rekap susulan**: shift yang terlewat (mis. shift sore 23:00 yang lupa direkap) masih bisa direkap sampai `KASIR_LATE_RECAP_UNTIL` (default 12:00) hari berikutnya, tetap tercatat di tanggal shift dimulai, dan otomatis ditandai *perlu ditinjau* (belum dihitung gaji sampai dicek admin). Lewat dari itu, admin mengisi rekap dari panel, dihitung server dari `outlet_shifts`. Shift yang tidak wajib rekap (mis. middle) diatur lewat toggle *Wajib rekap* di konfigurasi shift.
@@ -123,15 +122,7 @@ Perbedaan dari versi Flask (perbaikan perilaku):
 - Catatan "belum dipetakan" diringkas satu per karyawan per bulan (bukan per hari).
 - Satu outlet boleh punya lebih dari satu karyawan fulltime.
 
-### Pindah data dari aplikasi Flask
-
-```bash
-php artisan migrate
-php artisan jadwal:import-legacy
-```
-
-Koneksi database lama diatur di `.env` (`JADWAL_LEGACY_DB_*`). Outlet dicocokkan dengan kode (`Outlet Keputih` → `keputih`), karyawan dengan kode. Perintah aman dijalankan ulang.
-**PIN lama (hash scrypt Werkzeug) tidak bisa dipindahkan** — atur ulang di panel: *Karyawan → Atur PIN*.
+Pilihan request karyawan **mengikuti konfigurasi shift outlet** (*Outlet → Shift*): setiap nama shift bermode *Dari request karyawan* di outlet aktif bisa di-request, termasuk shift custom (mis. `malam`). Shift *Otomatis dari karyawan free* (mis. Middle) tidak ditampilkan karena generator mengisinya tanpa melihat request.
 
 ## Modul Gaji
 
@@ -158,14 +149,18 @@ Hanya karyawan dengan role **Penanggung Jawab Stok** (*Stok → Penanggung Jawab
 
 Admin (*Stok*): **Stok Terkini** (stok per outlet, minimum bisa diedit langsung, badge jumlah stok menipis, tombol *Atur stok* untuk stok awal/koreksi), **Riwayat Stok**, **Transfer Antar Outlet**, **Hasil Opname** (rincian: pemakaian tercatat sejak opname sebelumnya, stok catatan, fisik, selisih, % dari pemakaian, plus petugas yang bertugas dan pemakaian per shift untuk menelusuri selisih; tombol *Opname oleh admin*), **Barang** (master). Dashboard menampilkan stok menipis, outlet yang belum opname, selisih minus opname terakhir, dan transfer yang belum diterima.
 
-## Modul Absensi (rencana, fondasi sudah ada)
+## Modul Absensi
 
-- Tabel `attendances` (terhubung ke `schedule_slots`), kolom geofence di `outlets`, `config/absensi.php`.
-- `DynamicQrToken`: token HMAC per outlet yang berganti tiap `ABSENSI_QR_ROTATION_SECONDS`; screenshot cepat kedaluwarsa, unique index mencegah satu QR dipakai dua kali.
-- `Geofence`: jarak haversine ke outlet + penanda akurasi GPS rendah.
-- `SecurityHeaders` sudah mengizinkan `geolocation` & `camera` untuk situs sendiri.
+Karyawan absen **masuk** dan **pulang** dari HP (portal → *Absensi*, `/karyawan/absensi`):
 
-Langkah berikutnya: layar QR di tablet outlet (route `role:outlet`), halaman scan di portal karyawan (kamera + `navigator.geolocation`), endpoint check-in/out yang memanggil kedua service, lalu resource rekap absensi di panel.
+- Halaman menampilkan shift jadwal hari ini (dan shift semalam yang belum lewat batas pulang). Tanggal kerja = tanggal shift dimulai.
+- Absen masuk dibuka `ABSENSI_CHECKIN_OPENS_BEFORE_MINUTES` (60) sebelum shift mulai sampai shift selesai; absen pulang sejak shift mulai (setelah absen masuk) sampai `ABSENSI_CHECKOUT_GRACE_MINUTES` (180) sesudah selesai. 1 masuk + 1 pulang per shift.
+- Masuk lewat jam mulai + `ABSENSI_LATE_TOLERANCE_MINUTES` (10) → **terlambat X menit**; pulang sebelum jam selesai − toleransi → **pulang awal X menit**.
+- **Lokasi HP** dicek terhadap titik & radius outlet (sama dengan cek lokasi rekap). Di luar radius, lokasi tidak diizinkan, atau akurasi GPS buruk → absen tetap tersimpan tetapi **ditandai perlu ditinjau**. Outlet tanpa koordinat tidak dicek.
+- **Tanpa jadwal** (mis. menggantikan teman): bisa absen masuk lewat *Tidak ada di jadwal?* dengan memilih outlet; otomatis ditandai perlu ditinjau.
+
+Admin: *Jadwal → Absensi* (filter outlet/karyawan/tanggal/terlambat/perlu ditinjau, tombol *Tandai sudah ditinjau* tercatat di audit log; badge menu = jumlah yang perlu ditinjau). Dashboard: absen masuk hari ini vs terjadwal, jumlah terlambat.
+Absensi belum memengaruhi gaji (gaji tetap dari rekap pembukuan).
 
 ## Setup
 
@@ -180,7 +175,6 @@ Seeder membuat akun dengan nilai **tetap** (bukan acak) dari `config/seed.php` /
 | Akun | Login | Password / PIN bawaan |
 | --- | --- | --- |
 | Owner (admin) | `/login` → `owner` | `DeganNdhul2026` |
-| Tablet Keputih | `/login` → `keputih` | `Keputih2026` (hanya bila `KASIR_TABLET_ENABLED=true`) |
 | Karyawan yang belum punya PIN | `/karyawan/login` → kode (mis. `SGH`) | `135790` |
 
 - Seeder **tidak menimpa** password/PIN akun yang sudah ada, jadi aman dijalankan ulang setiap deploy.
@@ -188,7 +182,7 @@ Seeder membuat akun dengan nilai **tetap** (bukan acak) dari `config/seed.php` /
 - `SEED_EMPLOYEE_PIN=` (kosong) bila PIN mau diatur admin satu per satu.
 - Lupa password owner: set `SEED_RESET_CREDENTIALS=true`, `php artisan config:clear && php artisan db:seed --force`, lalu kembalikan ke `false`. PIN karyawan tidak ikut direset.
 Zona waktu aplikasi diambil dari `APP_TIMEZONE` (default `Asia/Jakarta`); jam shift dan tanggal rekap bergantung pada ini.
-Bila sesi tablet hilang: `php artisan session:revoke <username> --deactivate` (atau tombol *Putus sesi* di menu Akun Login).
+Bila perangkat admin hilang: `php artisan session:revoke <username> --deactivate` (atau tombol *Putus sesi* di menu Akun Login).
 
 ## Alamat terpisah per portal (subdomain)
 
@@ -196,25 +190,24 @@ Opsional, lewat `.env`. Portal yang domainnya diisi **hanya bisa dibuka dari dom
 
 ```env
 ADMIN_DOMAIN=admin.contoh.com        # panel owner/admin (+ ADMIN_PATH)
-KASIR_DOMAIN=kasir.contoh.com        # form rekap tablet outlet (/input)
 KARYAWAN_DOMAIN=karyawan.contoh.com  # portal karyawan (/karyawan)
 SESSION_DOMAIN=null                  # biarkan kosong: sesi tiap subdomain terpisah
 ```
 
-- Akun admin hanya bisa login di domain admin, akun tablet hanya di domain kasir.
-- Arahkan ketiga subdomain (DNS + virtual host / Laragon) ke folder `public` aplikasi yang sama, lalu `php artisan config:clear`.
+- Akun admin hanya bisa login di domain admin (bukan di domain portal karyawan).
+- Arahkan kedua subdomain (DNS + virtual host / Laragon) ke folder `public` aplikasi yang sama, lalu `php artisan config:clear`.
 
 ## Rate limit
 
-Semua limiter bernama didefinisikan di `AppServiceProvider` (penyimpanan: cache `database`). Tiap limiter punya penghitung sendiri, dan pengguna yang login dihitung **per akun** (bukan per IP) karena HP/tablet satu outlet sering berbagi IP Wi-Fi.
+Semua limiter bernama didefinisikan di `AppServiceProvider` (penyimpanan: cache `database`). Tiap limiter punya penghitung sendiri, dan pengguna yang login dihitung **per akun** (bukan per IP) karena HP karyawan di satu outlet sering berbagi IP Wi-Fi.
 
 | Limiter | Dipakai di | Batas |
 | --- | --- | --- |
 | `login` / `karyawan-login` | POST `/login`, `/karyawan/login` | 30/menit per IP (pesan error di form, bukan halaman 429) |
-| — (LoginController) | admin & tablet | 5 gagal per (username, IP) → tahan 5 menit; 20 gagal per username dari IP mana pun → tahan 15 menit |
+| — (LoginController) | admin | 5 gagal per (username, IP) → tahan 5 menit; 20 gagal per username dari IP mana pun → tahan 15 menit |
 | — (EmployeePinVerifier) | login karyawan & PIN rekan saat rekap | 5 gagal per (kode, IP) / 15 menit; 10 gagal per kode → akun dikunci 30 menit |
 | `karyawan` | seluruh portal karyawan | 120/menit per karyawan |
-| `shift-request`, `shift-change`, `recap`, `stock`, `stock-transfer`, `stock-count`, `pin-change`, `kasir-input` | aksi tulis masing-masing | 30, 10, 20, 30, 20, 10, 5, 30 per menit per akun |
+| `shift-request`, `shift-change`, `recap`, `attendance`, `stock`, `stock-transfer`, `stock-count`, `pin-change` | aksi tulis masing-masing | 30, 10, 20, 10, 30, 20, 10, 5 per menit per akun |
 
 Melewati batas aksi → kembali ke halaman sebelumnya dengan pesan "Terlalu banyak permintaan".
 Bila situs lewat Cloudflare/proxy, isi `TRUSTED_PROXIES=*` supaya IP asli pengunjung terbaca; tanpa proxy biarkan kosong (kalau diisi, IP bisa dipalsukan lewat header).
@@ -241,13 +234,15 @@ Isi zip berasal dari whitelist: `app`, `bootstrap`, `config`, `database`, `publi
 
 ### 3. Pasang di server (Terminal cPanel / SSH port 2223)
 
-Unggah zip lewat File Manager ke folder home, ekstrak (terbentuk `~/kasir-aman`), lalu:
+Hosting Rumahweb mematikan `proc_open`, jadi skrip otomatis Composer dilewati (`--no-scripts`) dan dijalankan manual.
+Unggah zip lewat File Manager ke folder home (bukan `public_html`), lalu:
 
 ```bash
+cd ~ && unzip -o kasir-aman-*.zip && rm -f kasir-aman-*.zip
 cd ~/kasir-aman
-php -v                                    # pastikan 8.3+ (CLI bisa beda dengan versi web)
-composer install --no-dev --optimize-autoloader
-cp .env.production.example .env && nano .env   # isi bagian GANTI
+composer install --no-dev --optimize-autoloader --no-cache --no-scripts
+php artisan package:discover && php artisan filament:upgrade
+cp .env.production.example .env && nano .env   # isi bagian GANTI (password DB di dalam tanda kutip satu)
 php artisan key:generate
 php artisan migrate --force
 php artisan db:seed --force               # akun bawaan; aman diulang
@@ -258,18 +253,25 @@ Login `https://domain/login` sebagai `owner`, lalu **ganti password owner** dan 
 
 ### 4. Update berikutnya
 
-Buat paket baru, `php artisan down`, ekstrak menimpa `~/kasir-aman` (`.env` dan isi `storage` tidak tertimpa karena tidak ada di zip), lalu:
+Di laptop: commit & push, lalu `php artisan deploy:package`. Unggah zip ke folder home server, lalu:
 
 ```bash
 cd ~/kasir-aman
-composer install --no-dev --optimize-autoloader
+mysqldump nexq4385_kasir > ~/backup-kasir-$(date +%Y%m%d-%H%M).sql   # cadangan DB (kredensial dari ~/.my.cnf atau tambah -u ... -p)
+php artisan down
+cd ~ && unzip -o kasir-aman-*.zip && rm -f kasir-aman-*.zip && cd ~/kasir-aman
+rm -f bootstrap/cache/*.php                                          # buang cache lama sebelum aplikasi dimuat
+composer install --no-dev --optimize-autoloader --no-cache --no-scripts
+php artisan package:discover && php artisan filament:upgrade
 php artisan migrate --force
-php artisan optimize:clear && php artisan optimize && php artisan filament:optimize
+php artisan optimize && php artisan filament:optimize
 php artisan up
 ```
 
-File yang dihapus dari proyek tidak ikut terhapus di server saat ekstrak menimpa; hapus manual bila perlu.
-Setelah mengubah `.env` di server selalu jalankan `php artisan optimize:clear && php artisan optimize` (config ter-cache tidak membaca `.env`).
+- `.env`, isi `storage` (log, sesi), dan symlink `public_html/kasir-aman` tidak tersentuh karena tidak ada di zip.
+- File yang dihapus dari proyek tidak ikut terhapus di server saat ekstrak menimpa; hapus manual bila perlu.
+- Bila ada error setelah update: lihat `storage/logs/laravel-<tanggal>.log`; kembalikan database dari backup dengan `mysql nexq4385_kasir < ~/backup-kasir-....sql`.
+- Setelah mengubah `.env` di server selalu jalankan `php artisan optimize:clear && php artisan optimize` (config ter-cache tidak membaca `.env`).
 
 ### Paket hosting tanpa Terminal
 

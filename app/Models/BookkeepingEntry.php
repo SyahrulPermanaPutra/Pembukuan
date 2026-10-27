@@ -91,7 +91,7 @@ class BookkeepingEntry extends Model
     }
 
     /**
-     * Karyawan yang mengirim rekap dari portal (null = dari tablet outlet / admin).
+     * Karyawan yang mengirim rekap dari portal (null = diisi admin dari panel atau data lama/import).
      */
     public function submitter(): BelongsTo
     {

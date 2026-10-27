@@ -18,6 +18,6 @@
   </form>
 </div>
 @unless (\App\Support\PortalDomains::enabled())
-  <p class="center small muted">Akun tablet outlet / admin? <a href="{{ route('login') }}">Masuk di sini</a>.</p>
+  <p class="center small muted">Admin / owner? <a href="{{ route('login') }}">Masuk di sini</a>.</p>
 @endunless
 @endsection

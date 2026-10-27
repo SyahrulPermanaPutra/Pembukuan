@@ -126,7 +126,7 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
-    // Sesi tablet outlet boleh panjang (SESSION_LIFETIME), tetapi sesi admin
+    // Sesi karyawan boleh panjang (SESSION_LIFETIME), tetapi sesi admin
     // berakhir otomatis bila tidak aktif selama sekian menit.
     'admin_idle_minutes' => (int) env('ADMIN_IDLE_MINUTES', 60),
 

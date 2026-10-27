@@ -64,20 +64,6 @@ return [
             ]) : [],
         ],
 
-        // Database aplikasi Flask jadwal-app lama, hanya dibaca oleh `php artisan jadwal:import-legacy`.
-        'jadwal_legacy' => [
-            'driver' => env('JADWAL_LEGACY_DB_DRIVER', 'mysql'),
-            'host' => env('JADWAL_LEGACY_DB_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => env('JADWAL_LEGACY_DB_PORT', env('DB_PORT', '3306')),
-            'database' => env('JADWAL_LEGACY_DB_DATABASE', 'jadwal_karyawan'),
-            'username' => env('JADWAL_LEGACY_DB_USERNAME', env('DB_USERNAME', 'root')),
-            'password' => env('JADWAL_LEGACY_DB_PASSWORD', ''),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
-            'prefix' => '',
-            'strict' => false,
-        ],
-
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

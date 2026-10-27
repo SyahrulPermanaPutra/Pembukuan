@@ -6,19 +6,21 @@ use App\Enums\UserRole;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
- * Akun username/password: admin (panel Filament) dan tablet outlet (form pembukuan,
- * nantinya juga layar QR absensi). Karyawan memakai model Employee.
+ * Akun username/password untuk admin / owner (panel Filament).
+ * Karyawan memakai model Employee (kode + PIN).
  */
 class User extends Authenticatable implements FilamentUser
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'username', 'email', 'password', 'role', 'outlet_id', 'is_active'];
+    protected $fillable = ['name', 'username', 'email', 'password', 'role', 'is_active'];
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['role' => 'admin'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -42,19 +44,9 @@ class User extends Authenticatable implements FilamentUser
         });
     }
 
-    public function outlet(): BelongsTo
-    {
-        return $this->belongsTo(Outlet::class);
-    }
-
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;
-    }
-
-    public function isOutletDevice(): bool
-    {
-        return $this->role === UserRole::Outlet;
     }
 
     /**

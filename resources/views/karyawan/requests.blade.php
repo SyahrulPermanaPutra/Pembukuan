@@ -46,7 +46,7 @@
           <tr>
             <th>Tgl</th><th>Hari</th>
             @foreach ($shifts as $shift)
-              <th>{{ $shift->label() }}<br><span class="muted small">{{ $shift->defaultStart() }}–{{ $shift->defaultEnd() }}</span></th>
+              <th>{{ $shift->label }}<br><span class="muted small">{{ $shift->startsAt() }}–{{ $shift->endsAt() }}</span></th>
             @endforeach
             <th>Libur</th><th></th>
           </tr>

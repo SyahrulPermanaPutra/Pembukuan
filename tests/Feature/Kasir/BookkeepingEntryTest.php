@@ -14,20 +14,20 @@ use App\Services\Kasir\RecapShiftResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Aturan rekap pembukuan per shift (jendela rekap, PIN rekan, tanda tinjau, susulan).
+ * Rekap selalu dikirim karyawan dari portal; outlet uji tanpa koordinat sehingga lokasi tidak dicek.
+ */
 class BookkeepingEntryTest extends TestCase
 {
     use RefreshDatabase;
 
     private Outlet $outlet;
 
-    private User $tablet;
-
     protected function setUp(): void
     {
         parent::setUp();
-        config(['kasir.tablet_enabled' => true]); // tes alur tablet outlet (cadangan)
         $this->outlet = Outlet::factory()->withShifts()->create(); // pagi 08:30-16:00, sore 15:30-23:00
-        $this->tablet = User::factory()->outletDevice($this->outlet)->create();
     }
 
     private function shift(string $name): OutletShift
@@ -40,9 +40,15 @@ class BookkeepingEntryTest extends TestCase
         ScheduleSlot::create(['outlet_id' => $this->outlet->id, 'outlet_shift_id' => $this->shift($shift)->id, 'date' => $date, 'employee_id' => $employee->id, 'status' => ScheduleSlotStatus::Filled]);
     }
 
-    private function payload(string $shiftKey, array $staff, array $overrides = []): array
+    /**
+     * Kirim rekap dari portal sebagai $sender (otomatis petugas pertama).
+     *
+     * @param  list<array{code: string, pin: string}>  $coworkers
+     */
+    private function recap(Employee $sender, string $shiftKey, array $coworkers = []): \Illuminate\Testing\TestResponse
     {
-        return $overrides + [
+        return $this->actingAs($sender, 'employee')->post('/karyawan/rekap', [
+            'outlet_id' => $this->outlet->id,
             'shift_key' => $shiftKey,
             'start_time' => '08:30',
             'end_time' => '16:00',
@@ -50,8 +56,8 @@ class BookkeepingEntryTest extends TestCase
             'cash' => 'Rp 1.000.000',
             'qris' => '400.000',
             'gofood' => '',
-            'staff' => $staff,
-        ];
+            'staff' => $coworkers,
+        ]);
     }
 
     public function test_only_shifts_in_their_recap_window_are_open(): void
@@ -88,35 +94,31 @@ class BookkeepingEntryTest extends TestCase
         $this->assertSame('2026-11-10', $open[0]['date']);
     }
 
-    public function test_staff_confirm_with_pin_and_become_paid_shifts(): void
+    public function test_sender_and_coworker_become_paid_shifts(): void
     {
         $this->travelTo('2026-11-10 16:10');
         [$a, $b] = Employee::factory()->count(2)->create();
         $this->schedule($a, 'pagi', '2026-11-10');
         $this->schedule($b, 'pagi', '2026-11-10');
-        $key = $this->shift('pagi')->id.'|2026-11-10';
 
-        $this->actingAs($this->tablet)->get('/input')->assertOk()->assertSee($a->code);
-        $this->actingAs($this->tablet)->post('/input', $this->payload($key, [
-            ['code' => strtolower($a->code), 'pin' => '482913'],
-            ['code' => $b->code, 'pin' => '482913'],
-        ]))->assertRedirect(route('input'))->assertSessionHasNoErrors();
+        $this->recap($a, $this->shift('pagi')->id.'|2026-11-10', [['code' => strtolower($b->code), 'pin' => '482913']])
+            ->assertSessionHasNoErrors();
 
         $entry = BookkeepingEntry::sole();
         $this->assertSame('2026-11-10', $entry->entry_date->toDateString());
         $this->assertSame(-100000, (int) $entry->selisih);
         $this->assertFalse($entry->is_flagged);
+        $this->assertSame($a->id, $entry->submitted_by_employee_id);
         $this->assertSame([$a->id, $b->id], $entry->participants()->orderBy('employee_id')->pluck('employee_id')->all());
         $this->assertTrue($entry->participants()->first()->is_scheduled);
     }
 
-    public function test_wrong_pin_rejects_the_whole_recap(): void
+    public function test_wrong_coworker_pin_rejects_the_whole_recap(): void
     {
         $this->travelTo('2026-11-10 15:30');
-        $emp = Employee::factory()->create();
+        [$a, $b] = Employee::factory()->count(2)->create();
 
-        $this->actingAs($this->tablet)
-            ->post('/input', $this->payload($this->shift('pagi')->id.'|2026-11-10', [['code' => $emp->code, 'pin' => '000001']]))
+        $this->recap($a, $this->shift('pagi')->id.'|2026-11-10', [['code' => $b->code, 'pin' => '000001']])
             ->assertSessionHasErrors('staff.0.code');
 
         $this->assertSame(0, BookkeepingEntry::count());
@@ -127,7 +129,7 @@ class BookkeepingEntryTest extends TestCase
         $this->travelTo('2026-11-10 15:30');
         $emp = Employee::factory()->create();
 
-        $this->actingAs($this->tablet)->post('/input', $this->payload($this->shift('pagi')->id.'|2026-11-10', [['code' => $emp->code, 'pin' => '482913']]));
+        $this->recap($emp, $this->shift('pagi')->id.'|2026-11-10');
 
         $entry = BookkeepingEntry::sole();
         $this->assertTrue($entry->is_flagged);
@@ -139,9 +141,7 @@ class BookkeepingEntryTest extends TestCase
         $this->travelTo('2026-11-10 09:00'); // sore belum mulai
         $emp = Employee::factory()->create();
 
-        $this->actingAs($this->tablet)
-            ->post('/input', $this->payload($this->shift('sore')->id.'|2026-11-10', [['code' => $emp->code, 'pin' => '482913']]))
-            ->assertSessionHasErrors('outlet_shift_id');
+        $this->recap($emp, $this->shift('sore')->id.'|2026-11-10')->assertSessionHasErrors('outlet_shift_id');
 
         $this->assertSame(0, BookkeepingEntry::count());
     }
@@ -152,44 +152,39 @@ class BookkeepingEntryTest extends TestCase
         [$a, $b] = Employee::factory()->count(2)->create();
         $key = $this->shift('pagi')->id.'|2026-11-10';
 
-        $this->actingAs($this->tablet)->post('/input', $this->payload($key, [['code' => $a->code, 'pin' => '482913']]));
-        $this->actingAs($this->tablet)->post('/input', $this->payload($key, [['code' => $b->code, 'pin' => '482913']]))
-            ->assertSessionHasErrors('outlet_shift_id');
+        $this->recap($a, $key);
+        $this->recap($b, $key)->assertSessionHasErrors('outlet_shift_id');
 
         $this->assertSame(1, BookkeepingEntry::count());
     }
 
-    public function test_recap_change_by_employee_guard_is_attributed_in_audit_log(): void
+    public function test_recap_changes_are_attributed_in_audit_log(): void
     {
         $this->travelTo('2026-11-10 15:30');
         $emp = Employee::factory()->create();
-        $this->actingAs($this->tablet)->post('/input', $this->payload($this->shift('pagi')->id.'|2026-11-10', [['code' => $emp->code, 'pin' => '482913']]));
+        $this->recap($emp, $this->shift('pagi')->id.'|2026-11-10');
 
-        $this->assertSame('user', AuditLog::where('action', 'bookkeeping_entry_created')->value('actor_type'));
+        $created = AuditLog::where('action', 'bookkeeping_entry_created')->sole();
+        $this->assertSame('employee', $created->actor_type);
+        $this->assertSame($emp->code, $created->actor_label);
 
-        auth('web')->logout();
-        $this->actingAs($emp, 'employee');
+        auth('employee')->logout();
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin, 'web');
         BookkeepingEntry::sole()->update(['transaksi' => 1_400_000]);
 
         $log = AuditLog::where('action', 'bookkeeping_entry_updated')->sole();
-        $this->assertSame('employee', $log->actor_type);
-        $this->assertSame($emp->code, $log->actor_label);
+        $this->assertSame('user', $log->actor_type);
+        $this->assertSame($admin->username, $log->actor_label);
     }
 
-    public function test_admin_cannot_open_outlet_form_and_is_sent_to_panel_from_home(): void
+    public function test_admin_is_sent_to_panel_and_old_tablet_url_is_gone(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->admin()->create(['password' => 'admin-pass-123']);
 
-        $this->actingAs($admin)->get('/input')->assertForbidden();
-        $this->actingAs($admin)->get('/')->assertRedirect('/'.config('app.admin_path'));
-    }
-
-    public function test_user_login_redirects_by_role(): void
-    {
-        $this->tablet->update(['username' => 'keputih']);
-
-        $this->post('/login', ['username' => 'keputih', 'password' => 'password'])->assertRedirect(route('input'));
-        $this->assertAuthenticatedAs($this->tablet, 'web');
+        $this->post('/login', ['username' => $admin->username, 'password' => 'admin-pass-123'])->assertRedirect(route('home'));
+        $this->get('/')->assertRedirect('/'.config('app.admin_path'));
+        $this->get('/input')->assertNotFound();
     }
 
     public function test_missed_night_shift_can_be_recapped_next_morning_but_is_flagged(): void
@@ -207,8 +202,7 @@ class BookkeepingEntryTest extends TestCase
         $this->assertSame('2026-11-10', $open['date']);
         $this->assertTrue($open['late']);
 
-        $this->actingAs($this->tablet)->post('/input', $this->payload($this->shift('sore')->id.'|2026-11-10', [['code' => $emp->code, 'pin' => '482913']]))
-            ->assertSessionHasNoErrors();
+        $this->recap($emp, $this->shift('sore')->id.'|2026-11-10')->assertSessionHasNoErrors();
         $entry = BookkeepingEntry::sole();
         $this->assertSame('2026-11-10', $entry->entry_date->toDateString());
         $this->assertTrue($entry->is_flagged);

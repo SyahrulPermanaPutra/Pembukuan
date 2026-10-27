@@ -2,28 +2,37 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use App\Enums\AttendanceType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Catatan absensi (fondasi). Alur yang direncanakan: lihat App\Services\Absensi.
+ * Satu absen (masuk atau pulang) seorang karyawan pada satu shift outlet, dari HP.
+ * Dicatat oleh App\Services\Absensi\AttendanceRecorder.
  */
 class Attendance extends Model
 {
     protected $fillable = [
-        'employee_id', 'outlet_id', 'schedule_slot_id', 'type', 'recorded_at',
-        'latitude', 'longitude', 'accuracy_m', 'distance_m', 'qr_window',
-        'is_flagged', 'flag_reason', 'ip', 'user_agent',
+        'employee_id', 'outlet_id', 'outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
+        'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
+        'is_flagged', 'flag_reason', 'reviewed_by', 'reviewed_at', 'ip', 'user_agent',
     ];
 
     protected function casts(): array
     {
         return [
             'type' => AttendanceType::class,
+            'work_date' => DateOnly::class,
             'recorded_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+            'late_minutes' => 'integer',
+            'early_minutes' => 'integer',
             'latitude' => 'float',
             'longitude' => 'float',
+            'accuracy_m' => 'integer',
+            'distance_m' => 'integer',
             'is_flagged' => 'boolean',
         ];
     }
@@ -38,8 +47,35 @@ class Attendance extends Model
         return $this->belongsTo(Outlet::class);
     }
 
+    public function outletShift(): BelongsTo
+    {
+        return $this->belongsTo(OutletShift::class);
+    }
+
     public function scheduleSlot(): BelongsTo
     {
         return $this->belongsTo(ScheduleSlot::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function scopeFlagged(Builder $query): Builder
+    {
+        return $query->where('is_flagged', true);
+    }
+
+    /**
+     * "Telat 12 menit" / "Pulang 30 menit lebih awal" / null bila tepat waktu.
+     */
+    public function timingLabel(): ?string
+    {
+        return match (true) {
+            $this->late_minutes !== null => "Telat {$this->late_minutes} menit",
+            $this->early_minutes !== null => "Pulang {$this->early_minutes} menit lebih awal",
+            default => null,
+        };
     }
 }
