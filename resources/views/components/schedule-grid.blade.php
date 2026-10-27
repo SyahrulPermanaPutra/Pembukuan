@@ -1,0 +1,66 @@
+{{--
+  Grid jadwal ala spreadsheet. Data dari App\Services\Jadwal\ScheduleMatrix::build().
+  - mine:    employee_id yang selnya disorot (portal karyawan)
+  - editUrl: Closure(string $date): string untuk tombol edit per tanggal (panel admin)
+--}}
+@props(['grid', 'mine' => null, 'editUrl' => null])
+
+<link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}">
+
+<div class="sched-scroll">
+  <table class="sched-grid">
+    <thead>
+      <tr>
+        <th class="col-tgl" rowspan="2">TGL</th>
+        @foreach ($grid['columns'] as $column)
+          <th colspan="{{ max($column['width'], 1) }}" class="band band-{{ $loop->index % 6 }}">{{ $column['outlet']->shortName() }}</th>
+        @endforeach
+        <th class="col-off" rowspan="2">OFF</th>
+        @if ($editUrl)<th class="col-action" rowspan="2"></th>@endif
+      </tr>
+      <tr>
+        @foreach ($grid['columns'] as $column)
+          @foreach ($column['shifts'] as $shift)
+            <th colspan="{{ max($shift['width'], 1) }}" class="shift-label">{{ $shift['label'] }}</th>
+          @endforeach
+        @endforeach
+      </tr>
+    </thead>
+    <tbody>
+      @foreach ($grid['rows'] as $row)
+        <tr @class(['weekend' => $row['weekend']])>
+          <td class="col-tgl"><strong>{{ $row['day'] }}</strong><span class="hari">{{ $row['dayName'] }}</span></td>
+          @foreach ($row['cells'] as $shiftCells)
+            @foreach ($shiftCells as $slots)
+              @foreach ($slots as $slot)
+                <td @class(['slot', 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
+                    @if ($slot['note']) title="{{ $slot['note'] }}" @endif>
+                  @if ($slot['code'])
+                    <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>
+                  @else
+                    <span class="empty">–</span>
+                  @endif
+                </td>
+              @endforeach
+            @endforeach
+          @endforeach
+          <td @class(['col-off', 'mine' => $mine && collect($row['off'])->contains('employee_id', $mine)])><div class="off-list">
+            @foreach ($row['off'] as $off)
+              <span class="off-tag off-{{ $off['type'] }}" style="color: {{ $grid['colors'][$off['code']] ?? '#334155' }}"
+                    title="{{ $off['type'] === 'libur' ? 'Request libur' : 'Tidak dapat slot' }}">{{ $off['code'] }}</span>
+            @endforeach
+          </div></td>
+          @if ($editUrl)
+            <td class="col-action"><a href="{{ $editUrl($row['date']) }}" title="Edit tanggal {{ $row['day'] }}">✏️</a></td>
+          @endif
+        </tr>
+      @endforeach
+    </tbody>
+  </table>
+</div>
+<p class="sched-legend">
+  <strong>Kolom OFF:</strong>
+  <span class="off-tag off-libur">KODE</span> = request libur ·
+  <span class="off-tag off-unassigned">KODE</span> = tidak dapat shift (slot penuh / belum dipetakan).
+  Slot <span class="empty">–</span> = belum terisi. <sup>✎</sup> = disesuaikan manual / request dadakan.
+</p>

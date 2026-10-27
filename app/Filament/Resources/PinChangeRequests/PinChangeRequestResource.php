@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Filament\Resources\PinChangeRequests;
+
+use App\Enums\PinRequestStatus;
+use App\Filament\Resources\PinChangeRequests\Pages\ListPinChangeRequests;
+use App\Models\AuditLog;
+use App\Models\PinChangeRequest;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
+use UnitEnum;
+
+/**
+ * Approval pengajuan ganti PIN dari portal karyawan.
+ */
+class PinChangeRequestResource extends Resource
+{
+    protected static ?string $model = PinChangeRequest::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Jadwal';
+
+    protected static ?int $navigationSort = 6;
+
+    protected static ?string $navigationLabel = 'Approval PIN';
+
+    protected static ?string $modelLabel = 'pengajuan PIN';
+
+    protected static ?string $pluralModelLabel = 'pengajuan ganti PIN';
+
+    public static function getNavigationBadge(): ?string
+    {
+        $pending = PinChangeRequest::where('status', PinRequestStatus::Pending)->count();
+
+        return $pending ? (string) $pending : null;
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['employee', 'decider']))
+            ->defaultSort('created_at', 'desc')
+            ->columns([
+                TextColumn::make('employee.code')->label('Kode')->weight('bold')->searchable(),
+                TextColumn::make('employee.name')->label('Nama'),
+                TextColumn::make('status')->badge(),
+                TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('decided_at')->label('Diputuskan')->dateTime('d M Y H:i')->placeholder('—'),
+                TextColumn::make('decider.username')->label('Oleh')->placeholder('—'),
+            ])
+            ->filters([
+                SelectFilter::make('status')->options(PinRequestStatus::class)->default(PinRequestStatus::Pending->value),
+            ])
+            ->recordActions([
+                Action::make('approve')
+                    ->label('Setujui')
+                    ->color('success')
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->visible(fn (PinChangeRequest $record) => $record->status === PinRequestStatus::Pending)
+                    ->requiresConfirmation()
+                    ->action(fn (PinChangeRequest $record) => self::decide($record, PinRequestStatus::Approved)),
+                Action::make('reject')
+                    ->label('Tolak')
+                    ->color('danger')
+                    ->visible(fn (PinChangeRequest $record) => $record->status === PinRequestStatus::Pending)
+                    ->requiresConfirmation()
+                    ->action(fn (PinChangeRequest $record) => self::decide($record, PinRequestStatus::Rejected)),
+            ]);
+    }
+
+    public static function decide(PinChangeRequest $request, PinRequestStatus $decision): void
+    {
+        DB::transaction(function () use ($request, $decision) {
+            if ($decision === PinRequestStatus::Approved) {
+                $request->employee->forceFill(['pin' => $request->new_pin_hash, 'locked_until' => null])->save();
+            }
+            $request->update(['status' => $decision, 'decided_at' => now(), 'decided_by' => auth()->id()]);
+        });
+
+        AuditLog::record($decision === PinRequestStatus::Approved ? 'pin_change_approved' : 'pin_change_rejected', "employee:{$request->employee_id}");
+        Notification::make()
+            ->title($decision === PinRequestStatus::Approved ? "PIN {$request->employee->code} diperbarui" : 'Pengajuan ditolak')
+            ->success()
+            ->send();
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListPinChangeRequests::route('/'),
+        ];
+    }
+}

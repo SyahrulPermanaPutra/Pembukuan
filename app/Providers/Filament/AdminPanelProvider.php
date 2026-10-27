@@ -2,24 +2,30 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Middleware\AdminIdleTimeout;
+use App\Support\PortalDomains;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
-use Filament\Widgets\FilamentInfoWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use App\Http\Middleware\AdminIdleTimeout;
 
+/**
+ * Satu panel admin untuk semua modul (Kasir, Jadwal, nantinya Absensi).
+ * Login memakai halaman /login aplikasi (rate limit + login_logs), bukan login bawaan Filament.
+ */
 class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
@@ -27,10 +33,19 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->default()
             ->id('admin')
-            ->path('Rahasia')
-            ->login()
+            ->path(config('app.admin_path'))
+            ->domains(array_filter([PortalDomains::domain(PortalDomains::ADMIN)]))
+            ->brandName(config('app.name'))
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::Emerald,
+            ])
+            ->navigationGroups([
+                NavigationGroup::make('Kasir'),
+                NavigationGroup::make('Jadwal'),
+                NavigationGroup::make('Stok'),
+                NavigationGroup::make('Penggajian'),
+                NavigationGroup::make('Master Data'),
+                NavigationGroup::make('Keamanan')->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -40,8 +55,9 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 AccountWidget::class,
-                FilamentInfoWidget::class,
             ])
+            // Peringatan di setiap halaman selama masih ada password/PIN bawaan seeder.
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.default-credentials-warning'))
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

@@ -1,0 +1,164 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Filament\Resources\BonusTiers\BonusTierResource;
+use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
+use App\Models\AuditLog;
+use App\Models\PayrollPayment;
+use App\Models\ShiftRate;
+use App\Services\Payroll\PayrollCalculator;
+use App\Services\Payroll\SalarySummary;
+use BackedEnum;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
+use UnitEnum;
+
+/**
+ * Rekap gaji per karyawan pada rentang tanggal: jumlah shift × upah per shift + bonus omset.
+ * Belum dibayar → dihitung langsung dari rekap pembukuan. Sudah dibayar → snapshot pembayaran.
+ */
+class PayrollSummary extends Page
+{
+    protected string $view = 'filament.pages.payroll-summary';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalculator;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Penggajian';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Rekap Gaji';
+
+    protected static ?string $title = 'Rekap Gaji';
+
+    protected static ?string $slug = 'rekap-gaji';
+
+    #[Url]
+    public string $from = '';
+
+    #[Url]
+    public string $to = '';
+
+    public function mount(): void
+    {
+        [$from, $to] = PayrollCalculator::resolveRange($this->from, $this->to);
+        $this->from = $from->toDateString();
+        $this->to = $to->toDateString();
+    }
+
+    public function applyMonth(int $monthsAgo): void
+    {
+        $start = now()->toImmutable()->startOfMonth()->subMonthsNoOverflow($monthsAgo);
+        $this->from = $start->toDateString();
+        $this->to = $start->endOfMonth()->toDateString();
+    }
+
+    public function applyRange(string $from, string $to): void
+    {
+        $this->from = $from;
+        $this->to = $to;
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function range(): array
+    {
+        return PayrollCalculator::resolveRange($this->from, $this->to);
+    }
+
+    protected function getViewData(): array
+    {
+        [$from, $to] = $this->range();
+        $calculator = app(PayrollCalculator::class);
+        $summaries = $calculator->summarize($from, $to);
+
+        return [
+            'rangeFrom' => $from,
+            'rangeTo' => $to,
+            'currentRate' => ShiftRate::amountOn(today()),
+            'rates' => ShiftRate::timeline()->take(5),
+            'summaries' => $summaries,
+            'totals' => [
+                'shifts' => $summaries->sum(fn (SalarySummary $s) => $s->shiftCount),
+                'shiftPay' => $summaries->sum(fn (SalarySummary $s) => $s->shiftPay()),
+                'bonus' => $summaries->sum(fn (SalarySummary $s) => $s->bonusTotal()),
+                'total' => $summaries->sum(fn (SalarySummary $s) => $s->total()),
+            ],
+            'payment' => $calculator->payment($from, $to),
+            'overlapsPayment' => PayrollPayment::query()->overlapping($from, $to)->exists(),
+            'flagged' => $calculator->flaggedCount($from, $to),
+            'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
+            'bonusTiersUrl' => BonusTierResource::getUrl('index'),
+            'history' => PayrollPayment::query()
+                ->select('period_start', 'period_end', DB::raw('COUNT(*) as employees'), DB::raw('SUM(total) as total'), DB::raw('MIN(paid_at) as paid_at'))
+                ->groupBy('period_start', 'period_end')->orderByDesc('period_end')->limit(12)->get(),
+        ];
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('shiftRate')
+                ->label('Atur upah per shift')
+                ->icon(Heroicon::OutlinedBanknotes)
+                ->color('gray')
+                ->modalDescription('Upah baru berlaku mulai tanggal yang dipilih. Shift sebelum tanggal itu tetap memakai upah lama.')
+                ->fillForm(fn () => ['amount' => ShiftRate::amountOn(today()), 'effective_from' => today()->toDateString()])
+                ->schema([
+                    TextInput::make('amount')->label('Upah per shift')->numeric()->minValue(0)->prefix('Rp')->required(),
+                    DatePicker::make('effective_from')->label('Berlaku mulai')->required()
+                        ->minDate(fn () => ($last = PayrollPayment::lastPaidDate()) ? CarbonImmutable::parse($last)->addDay() : null)
+                        ->helperText(fn () => ($last = PayrollPayment::lastPaidDate())
+                            ? 'Tidak bisa sebelum '.CarbonImmutable::parse($last)->addDay()->translatedFormat('d M Y').' karena gaji sampai '.CarbonImmutable::parse($last)->translatedFormat('d M Y').' sudah dibayar.'
+                            : null),
+                ])
+                ->action(function (array $data) {
+                    $last = PayrollPayment::lastPaidDate();
+                    if ($last !== null && $data['effective_from'] <= $last) {
+                        Notification::make()->title('Tanggal berlaku jatuh di periode yang sudah dibayar')->danger()->send();
+
+                        return;
+                    }
+                    $rate = ShiftRate::updateOrCreate(['effective_from' => $data['effective_from']], ['amount' => (int) $data['amount'], 'created_by' => auth()->id()]);
+                    AuditLog::record('shift_rate_set', "shift_rate:{$rate->id}", "Rp{$rate->amount} mulai {$data['effective_from']}");
+                    Notification::make()->title('Upah per shift disimpan')->success()->send();
+                }),
+            Action::make('markPaid')
+                ->label('Tandai dibayar')
+                ->icon(Heroicon::OutlinedCheckBadge)
+                ->requiresConfirmation()
+                ->modalHeading('Tandai gaji rentang ini sudah dibayar?')
+                ->modalDescription(function () {
+                    [$from, $to] = $this->range();
+
+                    return "Angka gaji {$from->translatedFormat('d M')} – {$to->translatedFormat('d M Y')} disimpan sebagai bukti pembayaran, dan rekap pembukuan di rentang ini dikunci (tidak bisa diubah lagi).";
+                })
+                ->hidden(function () {
+                    [$from, $to] = $this->range();
+
+                    return PayrollPayment::query()->overlapping($from, $to)->exists();
+                })
+                ->action(function (PayrollCalculator $calculator) {
+                    [$from, $to] = $this->range();
+                    try {
+                        $count = $calculator->markPaid($from, $to, auth()->user());
+                    } catch (ValidationException $e) {
+                        Notification::make()->title('Belum bisa ditandai dibayar')->body(collect($e->errors())->flatten()->first())->danger()->send();
+
+                        return;
+                    }
+                    Notification::make()->title("Gaji {$count} karyawan ditandai dibayar")->success()->send();
+                }),
+        ];
+    }
+}

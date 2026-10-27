@@ -1,0 +1,394 @@
+<?php
+
+namespace App\Services\Stok;
+
+use App\Enums\StockMovementType;
+use App\Enums\StockTransferStatus;
+use App\Models\AuditLog;
+use App\Models\Employee;
+use App\Models\Outlet;
+use App\Models\OutletShift;
+use App\Models\ScheduleSlot;
+use App\Models\StockCount;
+use App\Models\StockItem;
+use App\Models\StockLevel;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
+use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Semua perubahan stok lewat kelas ini: setiap perubahan saldo (stock_levels) selalu
+ * disertai baris buku stok (stock_movements) dalam satu transaksi.
+ *
+ * Aturan:
+ *  - Karyawan hanya boleh mengubah stok outlet yang menjadi tanggung jawabnya (OutletRole::StockKeeper).
+ *  - Pemakaian & transfer keluar tidak boleh melebihi stok yang tercatat.
+ *  - Transfer: stok asal berkurang saat dikirim, stok tujuan bertambah saat diterima oleh
+ *    penanggung jawab outlet tujuan (bukan pengirimnya sendiri).
+ *  - Opname: stok disetel ke hasil hitung fisik; selisihnya dicatat sebagai pergerakan "count".
+ *  - Setiap pergerakan dari karyawan menyimpan shift-nya (outlet_shift_id) agar selisih bisa ditelusuri.
+ */
+class StockLedger
+{
+    /**
+     * Catat barang masuk atau pemakaian untuk beberapa barang sekaligus.
+     *
+     * @param  array<int|string, float|int|string|null>  $quantities  stock_item_id => jumlah (kosong/0 dilewati)
+     * @param  int|null  $outletShiftId  shift saat barang dipakai/diterima; kosong = ditebak dari jadwal & jam
+     * @return int jumlah baris yang dicatat
+     */
+    public function record(Outlet $outlet, StockMovementType $type, CarbonInterface $date, array $quantities, Employee|User $actor, ?string $note = null, ?int $outletShiftId = null): int
+    {
+        abort_unless(in_array($type, [StockMovementType::In, StockMovementType::Usage], true), 422);
+        $this->ensureKeeper($actor, $outlet);
+        $quantities = $this->cleanQuantities($quantities);
+        if ($quantities === []) {
+            throw ValidationException::withMessages(['items' => 'Isi jumlah minimal satu barang.']);
+        }
+        if ($outletShiftId !== null && ! $outlet->shifts()->whereKey($outletShiftId)->exists()) {
+            throw ValidationException::withMessages(['outlet_shift_id' => 'Shift tidak dikenal untuk outlet ini.']);
+        }
+        $shiftId = $outletShiftId ?? $this->shiftFor($outlet, $actor, $date);
+
+        return DB::transaction(function () use ($outlet, $type, $date, $quantities, $actor, $note, $shiftId) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $sign = $type === StockMovementType::Usage ? -1 : 1;
+
+            if ($type === StockMovementType::Usage) {
+                $this->ensureEnough($levels, $quantities);
+            }
+
+            foreach ($quantities as $itemId => $qty) {
+                $this->move($levels[$itemId], $type, $sign * $qty, $date, $actor, ['note' => $note, 'outlet_shift_id' => $shiftId]);
+            }
+            AuditLog::record("stock_{$type->value}", "outlet:{$outlet->id}", count($quantities).' barang');
+
+            return count($quantities);
+        });
+    }
+
+    /**
+     * Batalkan catatan barang masuk/pemakaian milik karyawan sendiri pada hari yang sama,
+     * selama outlet belum opname sesudahnya.
+     */
+    public function cancel(StockMovement $movement, Employee $employee): void
+    {
+        $allowed = in_array($movement->type, [StockMovementType::In, StockMovementType::Usage], true)
+            && $movement->employee_id === $employee->id
+            && $movement->created_at->isToday()
+            && $employee->isStockKeeperAt($movement->outlet_id);
+        if (! $allowed) {
+            throw ValidationException::withMessages(['stock' => 'Catatan ini tidak bisa dibatalkan.']);
+        }
+        if ($this->countedAfter($movement->outlet_id, $movement->created_at)) {
+            throw ValidationException::withMessages(['stock' => 'Outlet sudah opname setelah catatan ini dibuat.']);
+        }
+
+        DB::transaction(function () use ($movement) {
+            $level = $this->lockLevels($movement->outlet, [$movement->stock_item_id])[$movement->stock_item_id];
+            if ($level->quantity - $movement->quantity < 0) {
+                throw ValidationException::withMessages(['stock' => 'Stok sudah terpakai, catatan barang masuk ini tidak bisa dibatalkan.']);
+            }
+            $level->update(['quantity' => round($level->quantity - $movement->quantity, 2)]);
+            AuditLog::record('stock_cancelled', "stock_movement:{$movement->id}", "{$movement->type->value} {$movement->quantity}");
+            $movement->delete();
+        });
+    }
+
+    /**
+     * @param  array<int|string, float|int|string|null>  $quantities
+     */
+    public function sendTransfer(Outlet $from, Outlet $to, array $quantities, Employee $sender, ?string $note = null): StockTransfer
+    {
+        $this->ensureKeeper($sender, $from);
+        if ($from->is($to)) {
+            throw ValidationException::withMessages(['to_outlet_id' => 'Outlet tujuan harus berbeda dengan outlet asal.']);
+        }
+        $quantities = $this->cleanQuantities($quantities);
+        if ($quantities === []) {
+            throw ValidationException::withMessages(['items' => 'Isi jumlah minimal satu barang.']);
+        }
+
+        return DB::transaction(function () use ($from, $to, $quantities, $sender, $note) {
+            $levels = $this->lockLevels($from, array_keys($quantities));
+            $this->ensureEnough($levels, $quantities);
+
+            $transfer = StockTransfer::create([
+                'from_outlet_id' => $from->id, 'to_outlet_id' => $to->id, 'status' => StockTransferStatus::Sent,
+                'note' => $note, 'sent_by' => $sender->id, 'sent_at' => now(),
+            ]);
+            $shiftId = $this->shiftFor($from, $sender, today());
+            foreach ($quantities as $itemId => $qty) {
+                $transfer->items()->create(['stock_item_id' => $itemId, 'quantity' => $qty]);
+                $this->move($levels[$itemId], StockMovementType::TransferOut, -$qty, today(), $sender, [
+                    'stock_transfer_id' => $transfer->id, 'note' => "Ke {$to->name}", 'outlet_shift_id' => $shiftId,
+                ]);
+            }
+            AuditLog::record('stock_transfer_sent', "stock_transfer:{$transfer->id}", "{$from->name} → {$to->name}");
+
+            return $transfer;
+        });
+    }
+
+    public function receiveTransfer(StockTransfer $transfer, Employee $receiver): void
+    {
+        $this->closeTransfer($transfer, $receiver, StockTransferStatus::Received);
+    }
+
+    /**
+     * Pengirim membatalkan transfer yang belum diterima; stok kembali ke outlet asal.
+     */
+    public function cancelTransfer(StockTransfer $transfer, Employee $employee): void
+    {
+        $this->closeTransfer($transfer, $employee, StockTransferStatus::Cancelled);
+    }
+
+    /**
+     * Admin menyetel stok ke jumlah tertentu (stok awal / koreksi).
+     */
+    public function adjust(StockLevel $level, float $quantity, User $admin, ?string $note = null): void
+    {
+        if ($quantity < 0) {
+            throw ValidationException::withMessages(['quantity' => 'Stok tidak boleh minus.']);
+        }
+
+        DB::transaction(function () use ($level, $quantity, $admin, $note) {
+            $locked = StockLevel::whereKey($level->id)->lockForUpdate()->firstOrFail();
+            $before = $locked->quantity;
+            $diff = round($quantity - $before, 2);
+            if ($diff != 0) {
+                $this->move($locked, StockMovementType::Adjustment, $diff, today(), $admin, ['note' => $note]);
+            }
+            AuditLog::record('stock_adjusted', "stock_level:{$level->id}", "{$before} → {$quantity}");
+        });
+    }
+
+    /**
+     * Simpan hasil stok opname. Semua barang aktif wajib dihitung.
+     *
+     * @param  array<int|string, float|int|string|null>  $physical  stock_item_id => jumlah fisik
+     */
+    public function submitCount(Outlet $outlet, CarbonInterface $date, array $physical, Employee|User $actor, ?string $note = null): StockCount
+    {
+        $this->ensureKeeper($actor, $outlet);
+        $itemIds = StockItem::active()->pluck('id')->all();
+        $missing = array_filter($itemIds, fn (int $id) => ! isset($physical[$id]) || $physical[$id] === '' || ! is_numeric($physical[$id]) || $physical[$id] < 0);
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['items' => 'Isi jumlah fisik untuk semua barang (isi 0 bila habis).']);
+        }
+        if (StockCount::where('outlet_id', $outlet->id)->where('count_date', $date->toDateString())->exists()) {
+            throw ValidationException::withMessages(['items' => 'Opname outlet ini untuk tanggal tersebut sudah dilakukan.']);
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $physical, $actor, $note, $itemIds) {
+            $previous = StockCount::where('outlet_id', $outlet->id)->latest('id')->first();
+            $usage = StockMovement::query()
+                ->where('outlet_id', $outlet->id)->where('type', StockMovementType::Usage)
+                ->when($previous, fn ($q) => $q->where('created_at', '>', $previous->created_at))
+                ->groupBy('stock_item_id')->selectRaw('stock_item_id, -SUM(quantity) total')
+                ->pluck('total', 'stock_item_id');
+
+            $count = StockCount::create([
+                'outlet_id' => $outlet->id, 'count_date' => $date->toDateString(), 'note' => $note,
+                'employee_id' => $actor instanceof Employee ? $actor->id : null,
+                'user_id' => $actor instanceof User ? $actor->id : null,
+            ]);
+
+            $levels = $this->lockLevels($outlet, $itemIds);
+            foreach ($itemIds as $itemId) {
+                $level = $levels[$itemId];
+                $system = $level->quantity;
+                $counted = round((float) $physical[$itemId], 2);
+                $difference = round($counted - $system, 2);
+
+                $count->items()->create([
+                    'stock_item_id' => $itemId,
+                    'usage_quantity' => round((float) ($usage[$itemId] ?? 0), 2),
+                    'system_quantity' => $system,
+                    'physical_quantity' => $counted,
+                    'difference' => $difference,
+                ]);
+                if ($difference != 0) {
+                    $this->move($level, StockMovementType::Count, $difference, $date, $actor, ['stock_count_id' => $count->id]);
+                }
+            }
+            AuditLog::record('stock_counted', "stock_count:{$count->id}", "{$outlet->name} {$date->toDateString()}");
+
+            return $count;
+        });
+    }
+
+    private function closeTransfer(StockTransfer $transfer, Employee $employee, StockTransferStatus $status): void
+    {
+        DB::transaction(function () use ($transfer, $employee, $status) {
+            $locked = StockTransfer::whereKey($transfer->id)->lockForUpdate()->with('items', 'fromOutlet', 'toOutlet')->firstOrFail();
+            if (! $locked->isOpen()) {
+                throw ValidationException::withMessages(['stock' => 'Transfer ini sudah '.strtolower($locked->status->label()).'.']);
+            }
+            if ($status === StockTransferStatus::Cancelled) {
+                if ($locked->sent_by !== $employee->id) {
+                    throw ValidationException::withMessages(['stock' => 'Hanya pengirim yang bisa membatalkan transfer.']);
+                }
+                $this->ensureKeeper($employee, $locked->fromOutlet);
+            } else {
+                // Penerima = penanggung jawab outlet tujuan, dan bukan orang yang mengirim (empat mata).
+                $this->ensureKeeper($employee, $locked->toOutlet);
+                if ($locked->sent_by === $employee->id) {
+                    throw ValidationException::withMessages(['stock' => 'Pengirim tidak boleh mengonfirmasi penerimaan kirimannya sendiri.']);
+                }
+            }
+
+            // Diterima → masuk ke outlet tujuan. Dibatalkan → kembali ke outlet asal (pembalik transfer keluar).
+            [$outlet, $type, $label] = $status === StockTransferStatus::Received
+                ? [$locked->toOutlet, StockMovementType::TransferIn, "Dari {$locked->fromOutlet->name}"]
+                : [$locked->fromOutlet, StockMovementType::TransferOut, 'Transfer dibatalkan'];
+
+            $shiftId = $this->shiftFor($outlet, $employee, today());
+            $levels = $this->lockLevels($outlet, $locked->items->pluck('stock_item_id')->all());
+            foreach ($locked->items as $line) {
+                $this->move($levels[$line->stock_item_id], $type, $line->quantity, today(), $employee, [
+                    'stock_transfer_id' => $locked->id, 'note' => $label, 'outlet_shift_id' => $shiftId,
+                ]);
+            }
+            $locked->update(['status' => $status, 'closed_by' => $employee->id, 'closed_at' => now()]);
+            AuditLog::record("stock_transfer_{$status->value}", "stock_transfer:{$locked->id}");
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function move(StockLevel $level, StockMovementType $type, float $quantity, CarbonInterface $date, Employee|User $actor, array $extra = []): void
+    {
+        StockMovement::create([
+            'outlet_id' => $level->outlet_id,
+            'stock_item_id' => $level->stock_item_id,
+            'type' => $type,
+            'quantity' => round($quantity, 2),
+            'movement_date' => $date->toDateString(),
+            'employee_id' => $actor instanceof Employee ? $actor->id : null,
+            'user_id' => $actor instanceof User ? $actor->id : null,
+        ] + $extra);
+
+        $level->update(['quantity' => round($level->quantity + $quantity, 2)]);
+    }
+
+    /**
+     * Kunci baris saldo (dibuat bila belum ada) agar dua input bersamaan tidak saling menimpa.
+     *
+     * @param  list<int>  $itemIds
+     * @return array<int, StockLevel> stock_item_id => saldo
+     */
+    private function lockLevels(Outlet $outlet, array $itemIds): array
+    {
+        foreach ($itemIds as $itemId) {
+            StockLevel::firstOrCreate(['outlet_id' => $outlet->id, 'stock_item_id' => $itemId]);
+        }
+
+        return StockLevel::query()->with('item:id,name,unit')
+            ->where('outlet_id', $outlet->id)->whereIn('stock_item_id', $itemIds)
+            ->lockForUpdate()->get()->keyBy('stock_item_id')->all();
+    }
+
+    /**
+     * @param  array<int, StockLevel>  $levels
+     * @param  array<int, float>  $quantities
+     */
+    private function ensureEnough(array $levels, array $quantities): void
+    {
+        $short = [];
+        foreach ($quantities as $itemId => $qty) {
+            $level = $levels[$itemId];
+            if ($qty > $level->quantity) {
+                $short[] = "{$level->item->name} (stok ".Quantity::format($level->quantity)." {$level->item->unit})";
+            }
+        }
+        if ($short !== []) {
+            throw ValidationException::withMessages([
+                'items' => 'Stok tidak cukup: '.implode(', ', $short).'. Catat barang masuk dulu atau hubungi admin.',
+            ]);
+        }
+    }
+
+    /**
+     * Buang baris kosong/0, tolak angka negatif atau bukan angka, dan pastikan barangnya aktif.
+     *
+     * @param  array<int|string, mixed>  $quantities
+     * @return array<int, float>
+     */
+    private function cleanQuantities(array $quantities): array
+    {
+        $clean = [];
+        foreach ($quantities as $itemId => $qty) {
+            if ($qty === null || $qty === '' || (is_numeric($qty) && (float) $qty == 0)) {
+                continue;
+            }
+            if (! is_numeric($qty) || $qty < 0) {
+                throw ValidationException::withMessages(['items' => 'Jumlah harus berupa angka positif.']);
+            }
+            $clean[(int) $itemId] = round((float) $qty, 2);
+        }
+
+        $active = StockItem::active()->whereKey(array_keys($clean))->pluck('id')->all();
+        if (count($active) !== count($clean)) {
+            throw ValidationException::withMessages(['items' => 'Ada barang yang tidak dikenal atau sudah nonaktif.']);
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Admin selalu boleh; karyawan hanya untuk outlet yang menjadi tanggung jawab stoknya.
+     */
+    private function ensureKeeper(Employee|User $actor, Outlet $outlet): void
+    {
+        if ($actor instanceof Employee && ! $actor->isStockKeeperAt($outlet)) {
+            throw ValidationException::withMessages(['stock' => "Kamu bukan penanggung jawab stok {$outlet->name}."]);
+        }
+    }
+
+    /**
+     * Shift saat pergerakan terjadi: jadwal karyawan di outlet itu pada tanggal tersebut
+     * (yang jamnya mencakup sekarang bila ada), lalu shift outlet yang sedang berjalan.
+     */
+    public function shiftFor(Outlet $outlet, Employee|User $actor, CarbonInterface $date): ?int
+    {
+        $now = now();
+        $shifts = $outlet->shifts()->get();
+        $running = $shifts->first(function (OutletShift $shift) use ($now) {
+            foreach ([$now->copy()->subDay(), $now] as $day) {
+                [$start, $end] = $shift->windowOn($day);
+                if ($now->between($start, $end)) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+
+        if ($actor instanceof Employee) {
+            $scheduled = ScheduleSlot::query()->where('outlet_id', $outlet->id)
+                ->where('employee_id', $actor->id)->where('date', $date->toDateString())
+                ->pluck('outlet_shift_id');
+            if ($scheduled->count() === 1) {
+                return $scheduled->first();
+            }
+            if ($running && $scheduled->contains($running->id)) {
+                return $running->id;
+            }
+            if ($scheduled->isNotEmpty()) {
+                return $scheduled->first();
+            }
+        }
+
+        return $date->isSameDay($now) ? $running?->id : null;
+    }
+
+    private function countedAfter(int $outletId, CarbonInterface $moment): bool
+    {
+        return StockCount::where('outlet_id', $outletId)->where('created_at', '>=', $moment)->exists();
+    }
+}

@@ -1,0 +1,95 @@
+/* Portal karyawan — palet sama dengan form kasir (hijau Degan Ndhul). */
+:root {
+  --bg: #EEF3EC; --card: #fff; --ink: #1B2A21; --muted: #5B6B61; --line: #C9D6CB;
+  --green: #1F5C3A; --green-d: #174a2e; --danger: #B3261E; --ok-bg: #DDF0E3; --warn-bg: #FEF3C7;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--green); }
+
+.topbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 20px; background: var(--green); color: #fff; flex-wrap: wrap; }
+.topbar .brand { color: #fff; font-weight: 700; text-decoration: none; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.topbar nav a, .topbar nav button { color: rgba(255,255,255,.85); text-decoration: none; font: inherit; font-size: .92rem;
+  background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.topbar nav a.active, .topbar nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.nav-toggle { display: none; background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; }
+@media (max-width: 860px) {
+  .nav-toggle { display: block; }
+  .topbar nav { display: none; width: 100%; flex-direction: column; align-items: stretch; }
+  .topbar nav.open { display: flex; }
+  .topbar nav a, .topbar nav button { padding: 10px 0; border-top: 1px solid rgba(255,255,255,.15); text-align: left; }
+}
+
+.container { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+.narrow { max-width: 560px; }
+h1, h2 { margin: 0 0 12px; font-size: 1.35rem; }
+h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.center { text-align: center; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+
+.flash { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: .95rem; }
+.flash-ok { background: var(--ok-bg); border: 1px solid #9FCFB0; }
+.flash-error { background: #FDE2E0; border: 1px solid #F1A9A3; color: #7A1C16; }
+.flash-info { background: var(--warn-bg); border: 1px solid #F3D27A; }
+.flash ul { margin: 6px 0 0; padding-left: 18px; }
+
+label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: .92rem; }
+input[type=text], input[type=password], input[type=email], input[type=date], input[type=time], input[type=number], select {
+  width: 100%; padding: 11px 12px; font: inherit; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #8CC5A0; outline-offset: 1px; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
+.err { color: var(--danger); font-size: .88rem; margin: 4px 0 0; }
+
+.btn { display: inline-block; padding: 10px 16px; border-radius: 10px; border: 1.5px solid var(--green); background: var(--green);
+  color: #fff; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--green-d); }
+.btn-outline { background: #fff; color: var(--green); }
+.btn-outline:hover { background: var(--ok-bg); }
+.btn-danger { background: var(--danger); border-color: var(--danger); }
+.btn-sm { padding: 5px 10px; font-size: .82rem; }
+.btn-block { width: 100%; margin-top: 18px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.toolbar select, .toolbar input { width: auto; }
+
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.data-table th, .data-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .75rem; font-weight: 600; background: #E7EFE9; color: var(--green); }
+.badge-warn { background: var(--warn-bg); color: #92400e; }
+.badge-danger { background: #FDE2E0; color: #7A1C16; }
+
+/* Kalender request */
+.req-table th, .req-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: center; }
+.req-table td:first-child, .req-table td:nth-child(2) { text-align: left; }
+.req-table thead th { position: sticky; top: 52px; background: var(--card); font-size: .82rem; }
+.req-table tr.weekend td { background: #FBF7EC; }
+.req-table input[type=radio] { width: 20px; height: 20px; accent-color: var(--green); }
+.scroll-x { overflow-x: auto; }
+
+/* Stok outlet */
+.subnav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.subnav a { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; text-decoration: none; font-size: .88rem; font-weight: 600; }
+.subnav a.active { background: var(--green); border-color: var(--green); color: #fff; }
+.data-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.data-table input.qty { width: 110px; padding: 8px 10px; text-align: right; }
+.diff-minus { color: var(--danger); font-weight: 700; }
+.diff-plus { color: #92400e; font-weight: 700; }
+
+/* Rekap pembukuan dari HP */
+.recap-shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 4px; }
+.recap-shift { margin: 0; font-weight: 400; }
+.recap-shift input { position: absolute; opacity: 0; }
+.recap-shift > span { display: block; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; cursor: pointer; }
+.recap-shift > span small { display: block; }
+.recap-shift input:checked + span { border-color: var(--green); background: var(--ok-bg); }
+.recap-shift input:focus-visible + span { outline: 3px solid #8CC5A0; outline-offset: 1px; }
+input.money { text-align: right; font-variant-numeric: tabular-nums; }
+.recap-selisih { display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; font-weight: 700; }
+.recap-selisih output { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.recap-selisih.zero output { color: var(--green); }
+.recap-selisih.off output { color: var(--danger); }

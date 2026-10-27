@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Controllers\Karyawan;
+
+use App\Enums\StandardShift;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Karyawan\UpdateShiftRequestsRequest;
+use App\Models\RequestPeriod;
+use App\Services\Jadwal\ShiftRequestService;
+use App\Support\IndonesianCalendar;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/**
+ * Kalender request shift bulanan karyawan (hanya selama jendela request dibuka).
+ */
+class ShiftRequestController extends Controller
+{
+    public function edit(Request $request, ShiftRequestService $service): View
+    {
+        $employee = $request->user('employee');
+        [$year, $month] = $this->period($request);
+
+        $start = IndonesianCalendar::monthStart($year, $month);
+        $range = [$start->toDateString(), $start->endOfMonth()->toDateString()];
+
+        $selected = $employee->shiftRequests()->whereBetween('date', $range)->get()
+            ->mapWithKeys(fn ($r) => [$r->date->toDateString() => $r->shift]);
+        $generated = $service->generatedDates($year, $month);
+        $editable = $service->editableDates($year, $month);
+
+        $days = [];
+        for ($day = $start; $day->month === $month; $day = $day->addDay()) {
+            $date = $day->toDateString();
+            $days[] = [
+                'date' => $date,
+                'day' => $day->day,
+                'dayName' => IndonesianCalendar::dayName($day->dayOfWeekIso),
+                'weekend' => $day->isWeekend(),
+                'selected' => $selected[$date] ?? '',
+                'generated' => isset($generated[$date]),
+                'editable' => isset($editable[$date]),
+            ];
+        }
+
+        return view('karyawan.requests', [
+            'employee' => $employee->load('outlet'),
+            'shifts' => StandardShift::cases(),
+            'choices' => ShiftRequestService::choices(),
+            'days' => $days,
+            'year' => $year,
+            'month' => $month,
+            'requestPeriod' => RequestPeriod::forMonth($year, $month),
+            'hasEditable' => $editable !== [],
+            'changeRequests' => $employee->shiftChangeRequests()->with('substitute:id,code')
+                ->whereBetween('date', $range)->latest()->get(),
+        ]);
+    }
+
+    public function update(UpdateShiftRequestsRequest $request, ShiftRequestService $service): RedirectResponse
+    {
+        $year = $request->integer('year');
+        $month = $request->integer('month');
+
+        $changed = $service->saveMonth($request->user('employee'), $year, $month, $request->choices());
+
+        return redirect()->route('karyawan.home', compact('year', 'month'))
+            ->with('status', $changed ? "Request jadwal disimpan ({$changed} tanggal diubah)." : 'Tidak ada perubahan.');
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    private function period(Request $request): array
+    {
+        $year = (int) $request->query('year', now()->year);
+        $month = (int) $request->query('month', now()->month);
+
+        return [min(max($year, now()->year - 1), now()->year + 1), min(max($month, 1), 12)];
+    }
+}

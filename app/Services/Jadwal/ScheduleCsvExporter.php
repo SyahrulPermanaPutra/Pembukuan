@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Services\Jadwal;
+
+use App\Models\Outlet;
+use App\Models\ScheduleSlot;
+use App\Support\IndonesianCalendar;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class ScheduleCsvExporter
+{
+    public function download(int $year, int $month, ?int $outletId = null, ?string $from = null, ?string $to = null): StreamedResponse
+    {
+        [$startDay, $endDay, $from, $to] = IndonesianCalendar::clampRange($year, $month, $from, $to);
+
+        $slots = ScheduleSlot::query()
+            ->with(['outlet:id,name,sort_order', 'outletShift', 'employee:id,code,name'])
+            ->whereBetween('date', [$from, $to])
+            ->when($outletId, fn ($q) => $q->where('outlet_id', $outletId))
+            ->get()
+            ->sortBy(fn (ScheduleSlot $s) => sprintf('%s|%05d|%03d|%010d',
+                $s->date->toDateString(), $s->outlet->sort_order, $s->outletShift->sort_order, $s->id));
+
+        $filename = sprintf('jadwal_%04d-%02d', $year, $month);
+        if ($startDay !== 1 || $endDay !== IndonesianCalendar::daysInMonth($year, $month)) {
+            $filename .= sprintf('_tgl%02d-%02d', $startDay, $endDay);
+        }
+        if ($outletId && $outlet = Outlet::find($outletId)) {
+            $filename .= '_'.Str::slug($outlet->name, '_');
+        }
+
+        return response()->streamDownload(function () use ($slots) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Tanggal', 'Outlet', 'Shift', 'Jam Masuk', 'Jam Pulang', 'Kode Karyawan', 'Nama Karyawan', 'Status', 'Catatan']);
+            foreach ($slots as $slot) {
+                fputcsv($out, [
+                    $slot->date->toDateString(),
+                    $slot->outlet->name,
+                    $slot->outletShift->label,
+                    $slot->outletShift->startsAt(),
+                    $slot->outletShift->endsAt(),
+                    $slot->employee?->code ?? '- KOSONG -',
+                    $slot->employee?->name ?? '',
+                    $slot->status->value,
+                    $slot->note ?? '',
+                ]);
+            }
+            fclose($out);
+        }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}

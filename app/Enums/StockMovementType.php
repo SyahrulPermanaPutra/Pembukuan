@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
+/**
+ * Jenis pergerakan stok. Jumlah pada stock_movements bertanda (+ masuk, − keluar).
+ */
+enum StockMovementType: string implements HasColor, HasLabel
+{
+    case In = 'in';
+    case Usage = 'usage';
+    case TransferOut = 'transfer_out';
+    case TransferIn = 'transfer_in';
+    case Count = 'count';
+    case Adjustment = 'adjustment';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::In => 'Barang masuk',
+            self::Usage => 'Pemakaian',
+            self::TransferOut => 'Transfer keluar',
+            self::TransferIn => 'Transfer masuk',
+            self::Count => 'Selisih opname',
+            self::Adjustment => 'Penyesuaian admin',
+        };
+    }
+
+    public function color(): string
+    {
+        return match ($this) {
+            self::In, self::TransferIn => 'success',
+            self::Usage => 'info',
+            self::TransferOut => 'warning',
+            self::Count => 'danger',
+            self::Adjustment => 'gray',
+        };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label();
+    }
+
+    public function getColor(): string
+    {
+        return $this->color();
+    }
+}

@@ -28,3 +28,19 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Database SQLite lokal lama (jangan di-commit)
+/kasir_aman
+/laravel
+/database/*.sqlite
+
+# Tooling AI & editor lokal (Laravel Boost, Claude Code) — dibuat ulang dengan: php artisan boost:install
+/.claude
+/.mcp.json
+/CLAUDE.md
+/AGENTS.md
+/boost.json
+
+# Paket deploy hasil php artisan deploy:package
+/storage/app/deploy
+*.zip

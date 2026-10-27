@@ -13,14 +13,25 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class UserResource extends Resource
 {
     protected static ?string $model = User::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static ?string $recordTitleAttribute = 'Tablet Keputih';
+    protected static ?string $recordTitleAttribute = 'username';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Master Data';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $navigationLabel = 'Akun Login';
+
+    protected static ?string $modelLabel = 'akun';
+
+    protected static ?string $pluralModelLabel = 'akun login';
 
     public static function form(Schema $schema): Schema
     {

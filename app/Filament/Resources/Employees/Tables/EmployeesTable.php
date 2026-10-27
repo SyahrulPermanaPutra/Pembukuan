@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Filament\Resources\Employees\Tables;
+
+use App\Filament\Resources\Employees\Actions\SetPinAction;
+use App\Models\AuditLog;
+use App\Models\Employee;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ToggleColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Table;
+
+class EmployeesTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['outlet', 'teamOutlet', 'stockOutlets:outlets.id,outlets.name']))
+            ->defaultSort('code')
+            ->columns([
+                TextColumn::make('code')->label('Kode')->searchable()->sortable()->weight('bold'),
+                TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+                TextColumn::make('is_fulltime')
+                    ->label('Tipe')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state) => $state ? 'Fulltime' : 'Parttime')
+                    ->color(fn (bool $state) => $state ? 'primary' : 'info'),
+                TextColumn::make('outlet.name')->label('Outlet tetap')->placeholder('—'),
+                TextColumn::make('teamOutlet.name')->label('Tim utama')->placeholder('—'),
+                IconColumn::make('is_backup')->label('Backup')->boolean()->trueColor('warning'),
+                IconColumn::make('is_pic')->label('PIC')->boolean(),
+                TextColumn::make('stockOutlets.name')->label('PJ Stok')->badge()->color('warning')->placeholder('—')
+                    ->formatStateUsing(fn (string $state) => trim(preg_replace('/^(Outlet|Degan Ndhul)\s*-?\s*/i', '', $state)) ?: $state),
+                IconColumn::make('pin')
+                    ->label('PIN')
+                    ->state(fn (Employee $record) => $record->pin !== null)
+                    ->boolean()
+                    ->tooltip(fn (Employee $record) => $record->pin ? 'PIN sudah diatur' : 'PIN belum diatur — karyawan belum bisa login'),
+                TextColumn::make('locked_until')->label('Terkunci s/d')->dateTime('d M H:i')->placeholder('—')->color('danger')->toggleable(),
+                ToggleColumn::make('is_active')->label('Aktif'),
+            ])
+            ->filters([
+                TernaryFilter::make('is_active')->label('Status')->trueLabel('Aktif')->falseLabel('Nonaktif')->default(true),
+                TernaryFilter::make('is_fulltime')->label('Tipe')->trueLabel('Fulltime')->falseLabel('Parttime'),
+                SelectFilter::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                ActionGroup::make([
+                    SetPinAction::make(),
+                    Action::make('unlock')
+                        ->label('Buka kunci login')
+                        ->icon(Heroicon::OutlinedLockOpen)
+                        ->visible(fn (Employee $record) => $record->isLocked())
+                        ->requiresConfirmation()
+                        ->action(function (Employee $record) {
+                            $record->forceFill(['locked_until' => null])->save();
+                            AuditLog::record('employee_unlocked', "employee:{$record->id}");
+                            Notification::make()->title("Kunci login {$record->code} dibuka")->success()->send();
+                        }),
+                ]),
+            ]);
+    }
+}

@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Filament\Resources\Outlets\Schemas;
+
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+
+class OutletForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Outlet')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Nama outlet')
+                            ->required()
+                            ->maxLength(100)
+                            ->unique(ignoreRecord: true),
+                        TextInput::make('code')
+                            ->label('Kode')
+                            ->helperText('Huruf kecil tanpa spasi, mis. keputih')
+                            ->required()
+                            ->alphaDash()
+                            ->maxLength(30)
+                            ->unique(ignoreRecord: true),
+                        TextInput::make('sort_order')
+                            ->label('Urutan tampil')
+                            ->numeric()
+                            ->default(0),
+                        Toggle::make('is_active')
+                            ->label('Aktif')
+                            ->default(true)
+                            ->inline(false),
+                        Toggle::make('with_middle')
+                            ->label('Tambahkan shift Middle (11.30–19.00, diisi otomatis)')
+                            ->helperText('Shift Pagi & Sore dibuat otomatis. Atur detailnya di tab Shift setelah disimpan.')
+                            ->dehydrated(false)
+                            ->visibleOn('create')
+                            ->columnSpanFull(),
+                    ]),
+                Section::make('Lokasi')
+                    ->description('Dipakai untuk info jarak di portal karyawan dan geofence absensi.')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('address')->label('Alamat')->maxLength(255)->columnSpanFull(),
+                        TextInput::make('phone')->label('No. telepon')->tel()->maxLength(30),
+                        TextInput::make('opening_hours')->label('Jam operasional')->placeholder('08.00 – 23.00')->maxLength(100),
+                        TextInput::make('latitude')->numeric()->minValue(-90)->maxValue(90)->step('any'),
+                        TextInput::make('longitude')->numeric()->minValue(-180)->maxValue(180)->step('any'),
+                        TextInput::make('geofence_radius_m')
+                            ->label('Radius geofence (meter)')
+                            ->numeric()
+                            ->minValue(10)
+                            ->maxValue(2000)
+                            ->placeholder((string) config('absensi.default_radius_m'))
+                            ->helperText('Kosongkan untuk memakai radius default.'),
+                    ]),
+            ]);
+    }
+}

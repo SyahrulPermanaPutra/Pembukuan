@@ -15,6 +15,26 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // URL panel admin Filament (mis. https://domain/Rahasia). Ganti di .env bila perlu.
+    'admin_path' => env('ADMIN_PATH', 'Rahasia'),
+
+    /*
+    | Domain/subdomain terpisah per portal (opsional). Kosong = portal itu di alamat utama.
+    | Lihat App\Support\PortalDomains.
+    */
+    'domains' => [
+        'admin' => env('ADMIN_DOMAIN'),
+        'kasir' => env('KASIR_DOMAIN'),
+        'karyawan' => env('KARYAWAN_DOMAIN'),
+    ],
+
+    /*
+    | Proxy di depan server (lihat AppServiceProvider). Kosong = tanpa proxy (hosting cPanel biasa).
+    | "*" bila memakai Cloudflare/proxy, atau daftar IP/CIDR dipisah koma. Jangan isi "*" bila
+    | tidak ada proxy: pengunjung bisa memalsukan IP lewat header X-Forwarded-For.
+    */
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment
@@ -65,7 +85,8 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // Jam shift, tanggal rekap, dan periode request dihitung dalam zona waktu outlet.
+    'timezone' => env('APP_TIMEZONE', 'Asia/Jakarta'),
 
     /*
     |--------------------------------------------------------------------------

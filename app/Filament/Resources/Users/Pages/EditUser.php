@@ -13,7 +13,8 @@ class EditUser extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            // Admin tidak bisa menghapus akunnya sendiri (mencegah terkunci dari panel).
+            DeleteAction::make()->hidden(fn () => $this->record->is(auth()->user())),
         ];
     }
 }

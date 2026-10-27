@@ -6,6 +6,11 @@
 *.md diff=markdown
 *.php diff=php
 
+# Tidak ikut `git archive` (paket rilis). Paket hosting dibuat dengan: php artisan deploy:package
 /.github export-ignore
-CHANGELOG.md export-ignore
-.styleci.yml export-ignore
+/tests export-ignore
+/phpunit.xml export-ignore
+/.editorconfig export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/README.md export-ignore

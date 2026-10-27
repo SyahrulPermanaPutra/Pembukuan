@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Services\Jadwal;
+
+use App\Enums\ScheduleNoteType;
+use App\Enums\ScheduleSlotStatus;
+use App\Models\Employee;
+use App\Models\Outlet;
+use App\Models\ScheduleNote;
+use App\Models\ScheduleSlot;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Edit manual jadwal satu tanggal oleh admin (port dari admin_schedule_edit).
+ */
+class ScheduleEditor
+{
+    /**
+     * Pastikan jumlah baris slot sesuai kapasitas terbaru tiap shift outlet
+     * (mis. kapasitas dinaikkan setelah generate). Hanya untuk tanggal yang sudah digenerate.
+     */
+    public function ensureSlots(string $date): int
+    {
+        if (! ScheduleSlot::query()->where('date', $date)->exists()) {
+            return 0;
+        }
+
+        $existing = ScheduleSlot::query()->where('date', $date)
+            ->selectRaw('outlet_shift_id, COUNT(*) as n')->groupBy('outlet_shift_id')
+            ->pluck('n', 'outlet_shift_id');
+
+        $created = 0;
+        foreach (Outlet::active()->with('shifts')->get() as $outlet) {
+            foreach ($outlet->shifts as $shift) {
+                $missing = $shift->capacity - (int) ($existing[$shift->id] ?? 0);
+                for ($i = 0; $i < $missing; $i++) {
+                    ScheduleSlot::create(['outlet_id' => $outlet->id, 'outlet_shift_id' => $shift->id, 'date' => $date, 'status' => ScheduleSlotStatus::Empty]);
+                    $created++;
+                }
+            }
+        }
+
+        return $created;
+    }
+
+    /**
+     * @param  array<int, int|null>  $assignments  slot_id => employee_id (null = kosongkan)
+     * @return int jumlah slot yang berubah
+     *
+     * @throws ValidationException bila satu orang ditaruh dua kali di shift yang sama
+     */
+    public function apply(string $date, array $assignments): int
+    {
+        return DB::transaction(function () use ($date, $assignments) {
+            $slots = ScheduleSlot::query()->with(['outlet', 'outletShift', 'employee'])->where('date', $date)
+                ->lockForUpdate()->get()->keyBy('id');
+
+            // Validasi seluruh hasil akhir dulu (satu orang = maks. satu slot per shift per hari).
+            $final = $slots->map(fn (ScheduleSlot $s) => array_key_exists($s->id, $assignments)
+                ? ($assignments[$s->id] ? (int) $assignments[$s->id] : null)
+                : $s->employee_id);
+            $duplicates = $slots->filter(fn (ScheduleSlot $s) => $final[$s->id] !== null)
+                ->groupBy(fn (ScheduleSlot $s) => $final[$s->id].'|'.$s->outlet_shift_id)
+                ->filter(fn ($group) => $group->count() > 1);
+            if ($duplicates->isNotEmpty()) {
+                $codes = Employee::whereKey($duplicates->keys()->map(fn ($k) => (int) explode('|', $k)[0]))->pluck('code')->implode(', ');
+                throw ValidationException::withMessages(['assignments' => "Karyawan {$codes} dipilih lebih dari sekali pada shift yang sama."]);
+            }
+
+            $codes = Employee::query()->whereKey($final->filter()->unique()->values())->pluck('code', 'id');
+            $changed = 0;
+            foreach ($slots as $slot) {
+                $newId = $final[$slot->id];
+                if ($newId === $slot->employee_id) {
+                    continue;
+                }
+
+                $oldLabel = $slot->employee?->code ?? 'Kosong';
+                // Kosongkan dulu agar tidak bentrok unique index saat orang dipindah antar slot.
+                $slot->update(['employee_id' => null]);
+                $slot->update([
+                    'employee_id' => $newId,
+                    'status' => $newId ? ScheduleSlotStatus::Filled : ScheduleSlotStatus::Empty,
+                    'note' => 'Diedit manual oleh admin',
+                    'adjusted_by' => 'admin',
+                ]);
+                ScheduleNote::log($date, ScheduleNoteType::AdminEdit,
+                    "Admin mengubah {$slot->outletShift->label} di {$slot->outlet->name} dari {$oldLabel} menjadi ".($codes[$newId] ?? 'Kosong').'.',
+                    $slot->outlet_id, $newId);
+                $changed++;
+            }
+
+            return $changed;
+        });
+    }
+}

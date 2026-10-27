@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Filament\Resources\Outlets\RelationManagers;
+
+use App\Enums\ShiftFillMode;
+use App\Models\OutletShift;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Validation\Rules\Unique;
+
+class ShiftsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'shifts';
+
+    protected static ?string $title = 'Shift';
+
+    protected static ?string $modelLabel = 'shift';
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->columns(2)
+            ->components([
+                TextInput::make('name')
+                    ->label('Kode shift')
+                    ->helperText('pagi / middle / sore, atau nama lain')
+                    ->datalist(['pagi', 'middle', 'sore'])
+                    ->required()
+                    ->alphaDash()
+                    ->maxLength(20)
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->where('outlet_id', $this->getOwnerRecord()->id)),
+                TextInput::make('label')->required()->maxLength(50)->placeholder('Shift Pagi'),
+                TimePicker::make('start_time')->label('Jam masuk')->seconds(false)->required(),
+                TimePicker::make('end_time')->label('Jam pulang')->seconds(false)->required(),
+                TextInput::make('capacity')->label('Kapasitas (orang)')->numeric()->minValue(0)->maxValue(20)->default(2)->required(),
+                Select::make('fill_mode')->label('Cara pengisian')->options(ShiftFillMode::class)->default(ShiftFillMode::Request)->required(),
+                Toggle::make('requires_recap')->label('Wajib rekap pembukuan sendiri')
+                    ->helperText('Matikan untuk shift yang ikut rekap shift lain (mis. middle). Shift boleh melewati tengah malam, mis. 16:00–00:30.')
+                    ->default(true),
+            ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->recordTitleAttribute('label')
+            ->defaultSort('sort_order')
+            ->reorderable('sort_order')
+            ->columns([
+                TextColumn::make('label'),
+                TextColumn::make('name')->label('Kode')->badge()->color('gray'),
+                TextColumn::make('start_time')->label('Masuk')->time('H:i'),
+                TextColumn::make('end_time')->label('Pulang')->time('H:i'),
+                TextColumn::make('capacity')->label('Kapasitas')->alignCenter(),
+                TextColumn::make('fill_mode')->label('Pengisian')->badge(),
+                IconColumn::make('requires_recap')->label('Rekap')->boolean(),
+            ])
+            ->headerActions([
+                CreateAction::make(),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                // Shift yang sudah dipakai jadwal/rekap tidak boleh dihapus (jadwal & gaji ikut hilang).
+                DeleteAction::make()
+                    ->disabled(fn (OutletShift $record) => $record->isInUse())
+                    ->tooltip(fn (OutletShift $record) => $record->isInUse() ? 'Sudah dipakai jadwal atau rekap. Ubah jam/kapasitas, atau matikan "Rekap" bila tidak dipakai lagi.' : null),
+            ]);
+    }
+}

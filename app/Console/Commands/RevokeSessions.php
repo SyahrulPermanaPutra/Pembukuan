@@ -18,6 +18,7 @@ class RevokeSessions extends Command
 
         if (! $user) {
             $this->error('Akun tidak ditemukan.');
+
             return self::FAILURE;
         }
 
@@ -28,6 +29,7 @@ class RevokeSessions extends Command
         }
 
         $this->info("{$n} sesi diputus untuk {$user->username}.");
+
         return self::SUCCESS;
     }
 }

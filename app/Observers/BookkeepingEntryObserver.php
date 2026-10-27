@@ -2,14 +2,17 @@
 
 namespace App\Observers;
 
+use App\Models\AuditLog;
 use App\Models\BookkeepingEntry;
-use App\Models\EntryAudit;
 
+/**
+ * Jejak perubahan pembukuan ke audit_logs (pelaku dari guard web maupun employee).
+ */
 class BookkeepingEntryObserver
 {
     public function created(BookkeepingEntry $e): void
     {
-        $this->log('created', $e, null, $e->getAttributes());
+        AuditLog::recordChange($e, 'created', null, $e->getAttributes());
     }
 
     public function updated(BookkeepingEntry $e): void
@@ -18,25 +21,11 @@ class BookkeepingEntryObserver
         if (! $changes) {
             return;
         }
-        $old = array_intersect_key($e->getOriginal(), $changes);
-        $this->log('updated', $e, $old, $changes);
+        AuditLog::recordChange($e, 'updated', array_intersect_key($e->getOriginal(), $changes), $changes);
     }
 
     public function deleted(BookkeepingEntry $e): void
     {
-        $this->log('deleted', $e, $e->getOriginal(), null);
-    }
-
-    private function log(string $action, BookkeepingEntry $e, ?array $old, ?array $new): void
-    {
-        EntryAudit::create([
-            'entry_id'   => $e->id,
-            'user_id'    => auth()->id(),
-            'action'     => $action,
-            'old_values' => $old,
-            'new_values' => $new,
-            'ip'         => request()->ip(),
-            'user_agent' => substr((string) request()->userAgent(), 0, 255),
-        ]);
+        AuditLog::recordChange($e, 'deleted', $e->getOriginal(), null);
     }
 }

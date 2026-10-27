@@ -1,0 +1,23 @@
+@extends('layouts.karyawan')
+
+@section('title', 'Masuk')
+@section('container-class', 'narrow')
+
+@section('content')
+<div class="card">
+  <h1>Masuk Karyawan</h1>
+  <p class="muted small">Gunakan kode karyawan (mis. <strong>SGH</strong>) dan PIN dari admin.</p>
+  <form method="post" action="{{ route('karyawan.login') }}" autocomplete="off">
+    @csrf
+    <label for="code">Kode karyawan</label>
+    <input id="code" name="code" value="{{ old('code') }}" required autofocus autocapitalize="characters" style="text-transform:uppercase">
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" name="pin" inputmode="numeric" required autocomplete="current-password">
+    @error('code') <p class="err" role="alert">{{ $message }}</p> @enderror
+    <button class="btn btn-block" type="submit">Masuk</button>
+  </form>
+</div>
+@unless (\App\Support\PortalDomains::enabled())
+  <p class="center small muted">Akun tablet outlet / admin? <a href="{{ route('login') }}">Masuk di sini</a>.</p>
+@endunless
+@endsection

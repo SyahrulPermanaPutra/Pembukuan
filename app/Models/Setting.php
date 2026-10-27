@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Pengaturan key-value yang bisa diubah admin dari panel (bukan dari .env).
+ */
+class Setting extends Model
+{
+    /** Kuota maksimum karyawan libur per hari (kosong = tidak dibatasi). */
+    public const LEAVE_QUOTA_PER_DAY = 'jadwal.leave_quota_per_day';
+
+    protected $primaryKey = 'key';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $fillable = ['key', 'value'];
+
+    public static function get(string $key, ?string $default = null): ?string
+    {
+        return static::find($key)?->value ?? $default;
+    }
+
+    public static function put(string $key, ?string $value): void
+    {
+        static::updateOrCreate(['key' => $key], ['value' => $value]);
+    }
+
+    public static function leaveQuotaPerDay(): ?int
+    {
+        $value = (int) static::get(self::LEAVE_QUOTA_PER_DAY);
+
+        return $value > 0 ? $value : null;
+    }
+}

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\AuditLog;
+use App\Models\ScheduleSlot;
+use App\Models\Setting;
+use App\Services\Jadwal\ScheduleGenerator;
+use App\Support\IndonesianCalendar;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+/**
+ * Generate jadwal satu bulan dari request karyawan + pemetaan tim.
+ */
+class GenerateSchedule extends Page
+{
+    protected string $view = 'filament.pages.generate-schedule';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Jadwal';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static ?string $navigationLabel = 'Generate Jadwal';
+
+    protected static ?string $title = 'Generate Jadwal';
+
+    /** @var array{year?: int, month?: int, leave_quota?: ?int} */
+    public ?array $data = [];
+
+    public function mount(): void
+    {
+        $next = now()->addMonthNoOverflow();
+
+        $this->form->fill([
+            'year' => $next->year,
+            'month' => $next->month,
+            'leave_quota' => Setting::leaveQuotaPerDay(),
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->components([
+                Section::make()
+                    ->columns(3)
+                    ->schema([
+                        Select::make('month')->label('Bulan')->options(IndonesianCalendar::MONTHS)->required()->live(),
+                        Select::make('year')
+                            ->label('Tahun')
+                            ->options(collect(range(now()->year - 1, now()->year + 1))->mapWithKeys(fn ($y) => [$y => (string) $y]))
+                            ->required()
+                            ->live(),
+                        TextInput::make('leave_quota')
+                            ->label('Kuota libur per hari')
+                            ->numeric()
+                            ->minValue(1)
+                            ->helperText('Maks. karyawan yang boleh libur di tanggal yang sama (siapa cepat dia dapat). Kosong = tidak dibatasi.'),
+                    ]),
+            ]);
+    }
+
+    public function existingSlots(): int
+    {
+        $year = (int) ($this->data['year'] ?? 0);
+        $month = (int) ($this->data['month'] ?? 0);
+        if (! $year || ! $month) {
+            return 0;
+        }
+        $start = IndonesianCalendar::monthStart($year, $month);
+
+        return ScheduleSlot::query()->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->count();
+    }
+
+    public function generateAction(): Action
+    {
+        return Action::make('generate')
+            ->label('Generate sekarang')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->requiresConfirmation()
+            ->modalHeading('Generate jadwal?')
+            ->modalDescription(fn () => $this->existingSlots() > 0
+                ? 'Jadwal & catatan bulan ini yang sudah ada (termasuk edit manual & request dadakan) akan DIHAPUS dan disusun ulang.'
+                : 'Jadwal akan disusun dari request karyawan dan pemetaan tim.')
+            ->action(function (ScheduleGenerator $generator) {
+                $data = $this->form->getState();
+                Setting::put(Setting::LEAVE_QUOTA_PER_DAY, $data['leave_quota'] ? (string) (int) $data['leave_quota'] : null);
+
+                $result = $generator->generateMonth((int) $data['year'], (int) $data['month']);
+                AuditLog::record('schedule_generated', sprintf('%04d-%02d', $data['year'], $data['month']), "{$result['slots']} slot, {$result['notes']} catatan");
+
+                Notification::make()
+                    ->title('Jadwal '.IndonesianCalendar::monthName((int) $data['month'])." {$data['year']} berhasil digenerate")
+                    ->body("{$result['slots']} slot terisi/kosong, {$result['notes']} catatan (cek menu Catatan Generate).")
+                    ->success()
+                    ->send();
+
+                $this->redirect(ScheduleOverview::getUrl(['year' => $data['year'], 'month' => $data['month']]));
+            });
+    }
+}

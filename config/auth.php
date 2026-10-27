@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Employee;
 use App\Models\User;
 
 return [
@@ -42,6 +43,12 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Karyawan login dari HP sendiri dengan kode + PIN (portal jadwal, nantinya absensi)
+        'employee' => [
+            'driver' => 'session',
+            'provider' => 'employees',
+        ],
     ],
 
     /*
@@ -65,6 +72,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'employees' => [
+            'driver' => 'eloquent',
+            'model' => Employee::class,
         ],
 
         // 'users' => [
@@ -113,5 +125,9 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    // Sesi tablet outlet boleh panjang (SESSION_LIFETIME), tetapi sesi admin
+    // berakhir otomatis bila tidak aktif selama sekian menit.
+    'admin_idle_minutes' => (int) env('ADMIN_IDLE_MINUTES', 60),
 
 ];

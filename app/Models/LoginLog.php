@@ -10,13 +10,17 @@ class LoginLog extends Model
 
     protected $guarded = [];
 
-    public static function record(string $event, ?int $userId, ?string $username): void
+    /**
+     * @param  string  $guard  'web' (users) atau 'employee' (karyawan)
+     */
+    public static function record(string $event, ?int $userId, ?string $username, string $guard = 'web'): void
     {
         static::create([
-            'event'      => $event,
-            'user_id'    => $userId,
-            'username'   => $username,
-            'ip'         => request()->ip(),
+            'guard' => $guard,
+            'event' => $event,
+            'user_id' => $userId,
+            'username' => $username,
+            'ip' => request()->ip(),
             'user_agent' => substr((string) request()->userAgent(), 0, 255),
         ]);
     }

@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers\Karyawan;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Karyawan\StoreRecapRequest;
+use App\Models\BookkeepingEntry;
+use App\Models\BookkeepingEntryEmployee;
+use App\Models\Outlet;
+use App\Services\Kasir\RecapShiftResolver;
+use App\Services\Kasir\RecapSubmission;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/**
+ * Rekap pembukuan per shift dari HP karyawan (menggantikan tablet outlet).
+ * Outlet default = outlet jadwal hari ini; shift & tanggal kerja ditentukan server.
+ * Karyawan hanya melihat rekap yang ia ikuti, tanpa bisa mengubahnya.
+ */
+class RecapController extends Controller
+{
+    public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps): View
+    {
+        $employee = $request->user('employee');
+        $outlets = Outlet::active()->ordered()->get(['id', 'name', 'code', 'latitude', 'longitude']);
+        $outletId = (int) old('outlet_id', $request->integer('outlet') ?: $employee->currentOutletId());
+        $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
+        abort_if($outlet === null, 404);
+
+        $open = $resolver->openShifts($outlet);
+        $selectedKey = old('shift_key', $request->query('shift'));
+        $selected = collect($open)->first(fn (array $o) => $o['shift']->id.'|'.$o['date'] === $selectedKey) ?? ($open[0] ?? null);
+        $scheduled = $selected ? $recaps->scheduledFor($selected['shift']->id, $selected['date']) : collect();
+
+        return view('karyawan.recap', [
+            'employee' => $employee,
+            'outlet' => $outlet,
+            'outlets' => $outlets,
+            'openShifts' => $open,
+            'selected' => $selected,
+            'scheduled' => $scheduled,
+            'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
+            'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
+            'mine' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
+                ->where('employee_id', $employee->id)->latest('work_date')->limit(10)->get(),
+        ]);
+    }
+
+    public function store(StoreRecapRequest $request, RecapSubmission $recaps): RedirectResponse
+    {
+        [$outletShiftId, $date] = $request->shiftKey();
+        $outlet = Outlet::findOrFail($request->integer('outlet_id'));
+
+        $entry = $recaps->submit(
+            $request->user('employee'),
+            $outlet,
+            $outletShiftId,
+            $date,
+            $request->amounts(),
+            $request->validated('staff') ?? [],
+            $request->ip(),
+            $request->location(),
+        );
+
+        return redirect()->route('karyawan.recap.create', ['outlet' => $outlet->id])
+            ->with('status', 'Pembukuan tersimpan. Terima kasih!')
+            ->with('details', $entry->is_flagged ? ['Rekap ini akan ditinjau admin: '.$entry->flag_reason] : null);
+    }
+}

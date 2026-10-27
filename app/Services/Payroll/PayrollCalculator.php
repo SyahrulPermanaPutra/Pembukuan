@@ -1,0 +1,242 @@
+<?php
+
+namespace App\Services\Payroll;
+
+use App\Models\AuditLog;
+use App\Models\BonusTier;
+use App\Models\BookkeepingEntry;
+use App\Models\BookkeepingEntryEmployee;
+use App\Models\Employee;
+use App\Models\PayrollPayment;
+use App\Models\ShiftRate;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Menghitung gaji dari rekap pembukuan:
+ *  - Upah shift : jumlah shift × upah per shift yang berlaku pada tanggal shift (shift_rates)
+ *  - Bonus      : per shift, tingkat tertinggi yang tercapai oleh total transaksi shift
+ *                 (tingkat outlet mengalahkan tingkat umum), hanya bila selisih rekap tidak minus
+ * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
+ * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
+ */
+class PayrollCalculator
+{
+    /** Batas rentang agar perhitungan tetap ringan. */
+    public const MAX_RANGE_DAYS = 93;
+
+    /**
+     * Rentang tanggal yang valid: default bulan ini, tanggal terbalik ditukar, maksimal MAX_RANGE_DAYS hari.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function resolveRange(?string $from, ?string $to): array
+    {
+        $parse = function (?string $value): ?CarbonImmutable {
+            try {
+                return $value ? CarbonImmutable::createFromFormat('!Y-m-d', $value) ?: null : null;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        $start = $parse($from) ?? now()->toImmutable()->startOfMonth();
+        $end = $parse($to) ?? $start->endOfMonth();
+        if ($end->lessThan($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        if ($start->diffInDays($end) >= self::MAX_RANGE_DAYS) {
+            $end = $start->addDays(self::MAX_RANGE_DAYS - 1);
+        }
+
+        return [$start, $end];
+    }
+
+    /**
+     * Rekap semua karyawan pada rentang tanggal, urut kode karyawan.
+     * Bila rentang ini sudah dibayar, yang ditampilkan snapshot pembayarannya.
+     *
+     * @return Collection<int, SalarySummary>
+     */
+    public function summarize(CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        $payments = $this->paymentsFor($from, $to)->get();
+        if ($payments->isNotEmpty()) {
+            return $payments->sortBy(fn (PayrollPayment $p) => $p->employee->code)
+                ->map(fn (PayrollPayment $p) => $this->fromPayment($p))->values();
+        }
+
+        $shifts = $this->shiftsBetween($from, $to)->get()->groupBy('employee_id');
+        $tiers = $this->activeTiers();
+        $rates = ShiftRate::timeline();
+
+        return Employee::query()->whereKey($shifts->keys())->orderBy('code')->get()
+            ->map(fn (Employee $employee) => $this->build($employee, $shifts->get($employee->id), $tiers, $rates))
+            ->values();
+    }
+
+    public function summarizeFor(Employee $employee, CarbonInterface $from, CarbonInterface $to): SalarySummary
+    {
+        $payment = $this->paymentsFor($from, $to)->where('employee_id', $employee->id)->first();
+        if ($payment) {
+            return $this->fromPayment($payment->setRelation('employee', $employee));
+        }
+
+        $shifts = $this->shiftsBetween($from, $to)->where('employee_id', $employee->id)->get();
+
+        return $this->build($employee, $shifts, $this->activeTiers(), ShiftRate::timeline());
+    }
+
+    /**
+     * Rekap bertanda "perlu ditinjau" di rentang ini (tidak ikut dihitung gaji).
+     */
+    public function flaggedCount(CarbonInterface $from, CarbonInterface $to): int
+    {
+        return BookkeepingEntry::query()->where('is_flagged', true)
+            ->whereBetween('entry_date', [$from->toDateString(), $to->toDateString()])->count();
+    }
+
+    /**
+     * Pembayaran untuk rentang yang sama persis (null bila belum dibayar).
+     */
+    public function payment(CarbonInterface $from, CarbonInterface $to): ?PayrollPayment
+    {
+        return $this->paymentsFor($from, $to)->with('payer')->first();
+    }
+
+    /**
+     * Simpan snapshot gaji semua karyawan pada rentang ini; rekap di rentang ini lalu terkunci.
+     *
+     * @return int jumlah karyawan yang dibayar
+     */
+    public function markPaid(CarbonInterface $from, CarbonInterface $to, User $admin): int
+    {
+        if ($to->toDateString() >= today()->toDateString()) {
+            throw ValidationException::withMessages(['period' => 'Gaji hanya bisa ditandai dibayar setelah rentang tanggalnya selesai.']);
+        }
+        if (PayrollPayment::query()->overlapping($from, $to)->exists()) {
+            throw ValidationException::withMessages(['period' => 'Sebagian tanggal di rentang ini sudah termasuk pembayaran sebelumnya.']);
+        }
+        if (($flagged = $this->flaggedCount($from, $to)) > 0) {
+            throw ValidationException::withMessages(['period' => "Masih ada {$flagged} rekap yang perlu ditinjau di rentang ini."]);
+        }
+
+        return DB::transaction(function () use ($from, $to, $admin) {
+            $summaries = $this->summarize($from, $to);
+            if ($summaries->isEmpty()) {
+                throw ValidationException::withMessages(['period' => 'Tidak ada shift di rentang ini.']);
+            }
+
+            foreach ($summaries as $s) {
+                PayrollPayment::create([
+                    'employee_id' => $s->employee->id,
+                    'period_start' => $from->toDateString(),
+                    'period_end' => $to->toDateString(),
+                    'shift_count' => $s->shiftCount,
+                    'shift_pay' => $s->shiftPay(),
+                    'bonus_total' => $s->bonusTotal(),
+                    'total' => $s->total(),
+                    'details' => ['rates' => $s->rateCounts, 'bonus' => $s->bonusLines],
+                    'paid_at' => now(),
+                    'paid_by' => $admin->id,
+                ]);
+            }
+            AuditLog::record('payroll_paid', "{$from->toDateString()}..{$to->toDateString()}",
+                $summaries->count().' karyawan, total Rp'.number_format($summaries->sum(fn (SalarySummary $s) => $s->total()), 0, ',', '.'));
+
+            return $summaries->count();
+        });
+    }
+
+    /**
+     * @return Builder<PayrollPayment>
+     */
+    private function paymentsFor(CarbonInterface $from, CarbonInterface $to): Builder
+    {
+        return PayrollPayment::query()->with('employee')
+            ->where('period_start', $from->toDateString())->where('period_end', $to->toDateString());
+    }
+
+    private function fromPayment(PayrollPayment $payment): SalarySummary
+    {
+        $rates = [];
+        foreach ($payment->details['rates'] ?? [] as $rate => $count) {
+            $rates[(int) $rate] = (int) $count;
+        }
+
+        return new SalarySummary($payment->employee, $payment->shift_count, $rates, $payment->details['bonus'] ?? [], $payment->paid_at);
+    }
+
+    /**
+     * Shift dari rekap yang tidak ditandai "perlu ditinjau".
+     *
+     * @return Builder<BookkeepingEntryEmployee>
+     */
+    private function shiftsBetween(CarbonInterface $from, CarbonInterface $to): Builder
+    {
+        return BookkeepingEntryEmployee::query()
+            ->with(['entry:id,outlet_id,entry_date,transaksi,selisih', 'entry.outlet:id,name', 'outletShift:id,label'])
+            ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->whereHas('entry', fn ($q) => $q->where('is_flagged', false))
+            ->orderBy('work_date');
+    }
+
+    /**
+     * @return Collection<int, BonusTier> terurut min_sales menurun
+     */
+    private function activeTiers(): Collection
+    {
+        return BonusTier::active()->orderByDesc('min_sales')->get();
+    }
+
+    /**
+     * @param  Collection<int, BookkeepingEntryEmployee>  $shifts
+     * @param  Collection<int, BonusTier>  $tiers
+     * @param  Collection<int, ShiftRate>  $rates
+     */
+    private function build(Employee $employee, Collection $shifts, Collection $tiers, Collection $rates): SalarySummary
+    {
+        $rateCounts = [];
+        foreach ($shifts as $row) {
+            $rate = ShiftRate::amountOn($row->work_date, $rates);
+            $rateCounts[$rate] = ($rateCounts[$rate] ?? 0) + 1;
+        }
+
+        return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $tiers));
+    }
+
+    /**
+     * @param  Collection<int, BookkeepingEntryEmployee>  $shifts
+     * @param  Collection<int, BonusTier>  $tiers  terurut min_sales menurun
+     * @return list<array{date: string, outlet: string, shift: string, sales: int, amount: int}>
+     */
+    private function bonusLines(Collection $shifts, Collection $tiers): array
+    {
+        $lines = [];
+        foreach ($shifts as $row) {
+            $entry = $row->entry;
+            if ((int) $entry->selisih < 0) {
+                continue;
+            }
+            $outletTiers = $tiers->where('outlet_id', $entry->outlet_id);
+            $tier = ($outletTiers->isNotEmpty() ? $outletTiers : $tiers->whereNull('outlet_id'))
+                ->first(fn (BonusTier $t) => (int) $entry->transaksi >= $t->min_sales);
+            if ($tier && $tier->amount > 0) {
+                $lines[] = [
+                    'date' => $row->work_date->toDateString(),
+                    'outlet' => $entry->outlet->name,
+                    'shift' => $row->outletShift->label,
+                    'sales' => (int) $entry->transaksi,
+                    'amount' => $tier->amount,
+                ];
+            }
+        }
+
+        return $lines;
+    }
+}

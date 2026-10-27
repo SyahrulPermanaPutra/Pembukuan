@@ -1,0 +1,33 @@
+@php
+    $users = \App\Support\DefaultCredentials::users();
+    $employees = \App\Support\DefaultCredentials::employees();
+@endphp
+
+@if ($users->isNotEmpty() || $employees->isNotEmpty())
+    <x-filament::callout
+        color="danger"
+        icon="heroicon-o-exclamation-triangle"
+        heading="Masih ada password/PIN bawaan seeder"
+        style="margin-bottom: 1.5rem"
+    >
+        <x-slot name="description">
+            @if ($users->isNotEmpty())
+                <div>
+                    Akun:
+                    @foreach ($users as $user)
+                        <a href="{{ \App\Filament\Resources\Users\UserResource::getUrl('edit', ['record' => $user]) }}" style="text-decoration: underline; font-weight: 600">{{ $user->username }}</a>@if (! $loop->last), @endif
+                    @endforeach
+                    — ganti password lewat menu Akun Login.
+                </div>
+            @endif
+            @if ($employees->isNotEmpty())
+                <div>
+                    {{ $employees->count() }} karyawan masih ber-PIN awal
+                    ({{ $employees->take(12)->pluck('code')->join(', ') }}{{ $employees->count() > 12 ? ', …' : '' }}).
+                    Karyawan mengajukan PIN baru dari Profil portal, atau atur lewat
+                    <a href="{{ \App\Filament\Resources\Employees\EmployeeResource::getUrl('index') }}" style="text-decoration: underline; font-weight: 600">Karyawan → Atur PIN</a>.
+                </div>
+            @endif
+        </x-slot>
+    </x-filament::callout>
+@endif

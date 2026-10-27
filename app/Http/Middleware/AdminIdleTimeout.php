@@ -6,24 +6,25 @@ use App\Models\LoginLog;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Sesi tablet outlet boleh panjang (SESSION_LIFETIME), tetapi sesi admin
- * otomatis berakhir bila tidak aktif lebih dari ADMIN_IDLE_MINUTES.
+ * otomatis berakhir bila tidak aktif lebih dari auth.admin_idle_minutes.
  */
 class AdminIdleTimeout
 {
-    public function handle(Request $request, Closure $next)
+    public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
-        if ($user && $user->role === 'admin') {
-            $limit = (int) env('ADMIN_IDLE_MINUTES', 60) * 60;
-            $last  = $request->session()->get('last_activity', time());
+        if ($user?->isAdmin()) {
+            $limit = config('auth.admin_idle_minutes') * 60;
+            $last = $request->session()->get('last_activity', time());
 
             if (time() - $last > $limit) {
                 LoginLog::record('session_expired', $user->id, $user->username);
-                Auth::logout();
+                Auth::guard('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 

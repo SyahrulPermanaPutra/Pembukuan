@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\VisibilityMode;
+use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
+use App\Models\AuditLog;
+use App\Models\Outlet;
+use App\Models\ScheduleNote;
+use App\Models\ScheduleVisibility;
+use App\Services\Jadwal\ScheduleCsvExporter;
+use App\Services\Jadwal\ScheduleMatrix;
+use App\Support\IndonesianCalendar;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
+use Livewire\Attributes\Url;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use UnitEnum;
+
+/**
+ * Grid jadwal bulanan semua outlet + pengaturan publikasi ke karyawan.
+ */
+class ScheduleOverview extends Page
+{
+    protected string $view = 'filament.pages.schedule-overview';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Jadwal';
+
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Lihat Jadwal';
+
+    protected static ?string $slug = 'jadwal';
+
+    #[Url]
+    public int $year;
+
+    #[Url]
+    public int $month;
+
+    #[Url(as: 'outlet')]
+    public ?string $outletId = null;
+
+    #[Url(as: 'from')]
+    public ?string $dateFrom = null;
+
+    #[Url(as: 'to')]
+    public ?string $dateTo = null;
+
+    public function mount(): void
+    {
+        $this->year = request()->integer('year') ?: now()->year;
+        $this->month = request()->integer('month') ?: now()->month;
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return 'Jadwal '.IndonesianCalendar::monthName($this->month).' '.$this->year;
+    }
+
+    public function updated(string $property): void
+    {
+        // Rentang tanggal hanya berlaku di dalam bulan yang dipilih.
+        if (in_array($property, ['year', 'month'], true)) {
+            $this->dateFrom = $this->dateTo = null;
+        }
+    }
+
+    public function applyPreset(?string $from, ?string $to): void
+    {
+        $this->dateFrom = $from;
+        $this->dateTo = $to;
+    }
+
+    protected function getViewData(): array
+    {
+        $grid = app(ScheduleMatrix::class)->build($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo);
+
+        return [
+            'grid' => $grid,
+            'outlets' => Outlet::active()->ordered()->pluck('name', 'id'),
+            'presets' => IndonesianCalendar::weekPresets($this->year, $this->month),
+            'visibility' => ScheduleVisibility::forMonth($this->year, $this->month),
+            'noteCount' => ScheduleNote::query()->whereBetween('date', [$grid['from'], $grid['to']])->count(),
+            'notesUrl' => ScheduleNoteResource::getUrl('index'),
+        ];
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('visibility')
+                ->label('Visibilitas karyawan')
+                ->icon(Heroicon::OutlinedEye)
+                ->color('gray')
+                ->fillForm(function () {
+                    $v = ScheduleVisibility::forMonth($this->year, $this->month);
+
+                    return ['mode' => $v->mode, 'date_from' => $v->date_from, 'date_to' => $v->date_to];
+                })
+                ->schema([
+                    Radio::make('mode')->label('Jadwal bulan ini untuk karyawan')->options(VisibilityMode::class)->required()->live(),
+                    DatePicker::make('date_from')->label('Dari')
+                        ->visible(fn (Get $get) => $this->isRange($get('mode')))->required(fn (Get $get) => $this->isRange($get('mode')))
+                        ->minDate(fn () => IndonesianCalendar::monthStart($this->year, $this->month))
+                        ->maxDate(fn () => IndonesianCalendar::monthStart($this->year, $this->month)->endOfMonth()),
+                    DatePicker::make('date_to')->label('Sampai')
+                        ->visible(fn (Get $get) => $this->isRange($get('mode')))->required(fn (Get $get) => $this->isRange($get('mode')))
+                        ->afterOrEqual('date_from')
+                        ->maxDate(fn () => IndonesianCalendar::monthStart($this->year, $this->month)->endOfMonth()),
+                ])
+                ->action(function (array $data) {
+                    $range = $this->isRange($data['mode']);
+                    ScheduleVisibility::updateOrCreate(
+                        ['year' => $this->year, 'month' => $this->month],
+                        [
+                            'mode' => $data['mode'],
+                            'date_from' => $range ? $data['date_from'] : null,
+                            'date_to' => $range ? $data['date_to'] : null,
+                            'updated_by' => auth()->id(),
+                        ],
+                    );
+                    AuditLog::record('visibility_set', sprintf('%04d-%02d', $this->year, $this->month), json_encode($data));
+                    Notification::make()->title('Visibilitas jadwal disimpan')->success()->send();
+                }),
+            Action::make('export')
+                ->label('Export CSV')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->action(fn (ScheduleCsvExporter $exporter): StreamedResponse => $exporter->download($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo)),
+            Action::make('generate')
+                ->label('Generate')
+                ->icon(Heroicon::OutlinedArrowPath)
+                ->color('gray')
+                ->url(GenerateSchedule::getUrl()),
+        ];
+    }
+
+    private function outletFilter(): ?int
+    {
+        return $this->outletId ? (int) $this->outletId : null;
+    }
+
+    private function isRange(mixed $mode): bool
+    {
+        return ($mode instanceof VisibilityMode ? $mode : VisibilityMode::tryFrom((string) $mode)) === VisibilityMode::Range;
+    }
+}
