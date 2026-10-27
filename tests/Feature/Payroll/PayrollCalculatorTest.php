@@ -109,16 +109,33 @@ class PayrollCalculatorTest extends TestCase
         $this->assertSame(0, $this->november($emp)->bonusTotal());
     }
 
-    public function test_no_bonus_when_recap_selisih_is_minus(): void
+    public function test_minus_selisih_is_subtracted_from_sales_before_checking_the_target(): void
     {
         $emp = Employee::factory()->create();
-        BonusTier::factory()->create(['min_sales' => 2_000_000, 'amount' => 10_000]);
-        $this->recap('2026-11-03', [$emp], 2_500_000, 2_400_000); // kurang 100rb
-        $this->recap('2026-11-04', [$emp], 2_500_000, 2_550_000); // lebih → tetap dapat
+        BonusTier::factory()->create(['min_sales' => 2_100_000, 'amount' => 20_000]);
+        $this->recap('2026-11-03', [$emp], 2_100_000, 2_050_000); // 2.100.000 − 50.000 = 2.050.000 → tidak tercapai
+        $this->recap('2026-11-04', [$emp], 2_150_000, 2_100_000); // 2.150.000 − 50.000 = 2.100.000 → tercapai
+        $this->recap('2026-11-05', [$emp], 2_000_000, 2_200_000); // selisih lebih tidak menambah omset → tidak tercapai
 
         $summary = $this->november($emp);
-        $this->assertSame(2, $summary->shiftCount);
-        $this->assertSame(10_000, $summary->bonusTotal());
+        $this->assertSame(3, $summary->shiftCount);
+        $this->assertSame(20_000, $summary->bonusTotal());
+        $this->assertSame([['2026-11-04', 2_100_000, 50_000]], array_map(fn ($l) => [$l['date'], $l['sales'], $l['minus']], $summary->bonusLines));
+    }
+
+    public function test_bonus_is_one_tier_not_the_sum_of_lower_tiers(): void
+    {
+        $emp = Employee::factory()->create();
+        BonusTier::factory()->create(['min_sales' => 2_100_000, 'amount' => 20_000]);
+        BonusTier::factory()->create(['min_sales' => 2_600_000, 'amount' => 30_000]);
+        BonusTier::factory()->create(['min_sales' => 3_100_000, 'amount' => 40_000]);
+        $this->recap('2026-11-03', [$emp], 3_100_000, 3_100_000); // tepat 3.100.000 → 40rb saja
+        $this->recap('2026-11-04', [$emp], 3_600_000, 3_600_000); // di atas tingkat tertinggi → 40rb
+        $this->recap('2026-11-05', [$emp], 2_700_000, 2_700_000); // → 30rb
+        $this->recap('2026-11-06', [$emp], 3_150_000, 3_050_000); // 3.150.000 − 100.000 = 3.050.000 → turun ke 30rb
+
+        $this->assertSame([40_000, 40_000, 30_000, 30_000], array_column($this->november($emp)->bonusLines, 'amount'));
+        $this->assertSame(140_000, $this->november($emp)->bonusTotal());
     }
 
     public function test_only_shifts_inside_the_range_are_counted(): void

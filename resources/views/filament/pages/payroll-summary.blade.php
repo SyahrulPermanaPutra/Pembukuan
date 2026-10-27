@@ -18,7 +18,7 @@
                 (riwayat: {{ $rates->map(fn ($r) => $rp($r->amount).' mulai '.$r->effective_from->translatedFormat('d M Y'))->implode(', ') }})
             @endif
             · Bonus mengikuti <a href="{{ $bonusTiersUrl }}" style="text-decoration:underline">tingkat bonus omset</a>
-            (per shift, hanya bila selisih rekap tidak minus).
+            (per shift, satu tingkat tertinggi yang tercapai oleh omset bersih = total transaksi − minus selisih).
         </p>
     </x-filament::section>
 

@@ -143,7 +143,7 @@ Gaji dihitung dari rekap pembukuan (tanpa periode gaji dan tanpa kasbon):
 | Komponen | Sumber |
 | --- | --- |
 | Shift | shift karyawan di rekap pembukuan × upah per shift **yang berlaku pada tanggal shift** (*Rekap Gaji → Atur upah per shift*, dengan tanggal berlaku; default `PAYROLL_SHIFT_RATE` sebelum tarif pertama) |
-| Bonus omset | per shift: tingkat tertinggi di *Bonus Omset* yang tercapai oleh **total transaksi** shift, hanya bila **selisih rekap tidak minus**; tingkat per outlet mengalahkan tingkat umum; diberikan ke tiap petugas shift |
+| Bonus omset | per shift: **satu** tingkat tertinggi di *Bonus Omset* yang tercapai (tidak dijumlah dengan tingkat di bawahnya) oleh **omset bersih** = total transaksi − minus selisih rekap (selisih lebih tidak menambah; mis. 2.150.000 minus 50.000 → 2.100.000); tingkat per outlet mengalahkan tingkat umum; diberikan ke tiap petugas shift |
 
 - Rekap yang ditandai **perlu ditinjau** (mis. petugas tidak terjadwal) **tidak dihitung** sampai tandanya dimatikan; Rekap Gaji menampilkan jumlahnya.
 - **Tandai dibayar** (setelah rentang selesai, tanpa rekap bertanda) menyimpan snapshot per karyawan di `payroll_payments`. Rekap pembukuan di rentang itu **terkunci**, upah baru tidak bisa berlaku mundur ke rentang yang sudah dibayar, dan slip memakai angka snapshot.

@@ -66,10 +66,10 @@
   @if ($summary->bonusLines !== [])
     <h2>Rincian bonus</h2>
     <table class="items">
-      <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Transaksi</th><th class="num">Bonus</th></tr></thead>
+      <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Omset bersih</th><th class="num">Bonus</th></tr></thead>
       <tbody>
         @foreach ($summary->bonusLines as $line)
-          <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $rp($line['sales']) }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+          <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $rp($line['sales']) }}@if (($line['minus'] ?? 0) > 0)<br><small>minus {{ $rp($line['minus']) }}</small>@endif</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
       </tbody>
     </table>

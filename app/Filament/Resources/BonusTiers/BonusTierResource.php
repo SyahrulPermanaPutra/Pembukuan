@@ -56,7 +56,7 @@ class BonusTierResource extends Resource
         return $table
             ->modifyQueryUsing(fn ($query) => $query->with('outlet'))
             ->defaultSort(fn ($query) => $query->orderBy('outlet_id')->orderBy('min_sales'))
-            ->description('Bonus dihitung per shift: tingkat tertinggi yang tercapai oleh total transaksi shift, dan hanya bila selisih rekap tidak minus.')
+            ->description('Bonus per shift = SATU tingkat tertinggi yang tercapai (tidak dijumlah dengan tingkat di bawahnya). Omset yang dipakai = total transaksi dikurangi minus selisih rekap, mis. 2.150.000 dengan minus 50.000 dihitung 2.100.000.')
             ->columns([
                 TextColumn::make('outlet.name')->label('Outlet')->placeholder('Semua outlet'),
                 TextColumn::make('min_sales')->label('Transaksi ≥')->money('IDR', decimalPlaces: 0),

@@ -20,8 +20,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Menghitung gaji dari rekap pembukuan:
  *  - Upah shift : jumlah shift × upah per shift yang berlaku pada tanggal shift (shift_rates)
- *  - Bonus      : per shift, tingkat tertinggi yang tercapai oleh total transaksi shift
- *                 (tingkat outlet mengalahkan tingkat umum), hanya bila selisih rekap tidak minus
+ *  - Bonus      : per shift, SATU tingkat tertinggi yang tercapai oleh omset bersih shift (tidak dijumlah
+ *                 dengan tingkat di bawahnya). Omset bersih = total transaksi − minus selisih rekap
+ *                 (selisih lebih tidak menambah). Tingkat outlet mengalahkan tingkat umum.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
  */
@@ -211,27 +212,37 @@ class PayrollCalculator
     }
 
     /**
+     * Omset yang dipakai untuk bonus: total transaksi dikurangi minus selisih rekap.
+     * Mis. transaksi 2.150.000 minus 50.000 → 2.100.000; selisih lebih tidak menambah omset.
+     */
+    public static function bonusSales(int $transaksi, int $selisih): int
+    {
+        return $transaksi + min(0, $selisih);
+    }
+
+    /**
      * @param  Collection<int, BookkeepingEntryEmployee>  $shifts
      * @param  Collection<int, BonusTier>  $tiers  terurut min_sales menurun
-     * @return list<array{date: string, outlet: string, shift: string, sales: int, amount: int}>
+     * @return list<array{date: string, outlet: string, shift: string, sales: int, minus: int, amount: int}>
      */
     private function bonusLines(Collection $shifts, Collection $tiers): array
     {
         $lines = [];
         foreach ($shifts as $row) {
             $entry = $row->entry;
-            if ((int) $entry->selisih < 0) {
-                continue;
-            }
+            $minus = max(0, -(int) $entry->selisih);
+            $sales = self::bonusSales((int) $entry->transaksi, (int) $entry->selisih);
             $outletTiers = $tiers->where('outlet_id', $entry->outlet_id);
+            // $tiers terurut min_sales menurun → first() = satu tingkat tertinggi yang tercapai.
             $tier = ($outletTiers->isNotEmpty() ? $outletTiers : $tiers->whereNull('outlet_id'))
-                ->first(fn (BonusTier $t) => (int) $entry->transaksi >= $t->min_sales);
+                ->first(fn (BonusTier $t) => $sales >= $t->min_sales);
             if ($tier && $tier->amount > 0) {
                 $lines[] = [
                     'date' => $row->work_date->toDateString(),
                     'outlet' => $entry->outlet->name,
                     'shift' => $row->outletShift->label,
-                    'sales' => (int) $entry->transaksi,
+                    'sales' => $sales,
+                    'minus' => $minus,
                     'amount' => $tier->amount,
                 ];
             }
