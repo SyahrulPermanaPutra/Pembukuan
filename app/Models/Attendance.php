@@ -19,7 +19,7 @@ class Attendance extends Model
         'employee_id', 'outlet_id', 'outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
         'original_recorded_at', 'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
         'is_flagged', 'flag_reason', 'review_status', 'reviewed_by', 'reviewed_at', 'review_note',
-        'corrected_by', 'corrected_at', 'correction_note', 'ip', 'user_agent',
+        'corrected_by', 'corrected_at', 'correction_note', 'cancelled_at', 'ip', 'user_agent',
     ];
 
     protected function casts(): array
@@ -32,6 +32,7 @@ class Attendance extends Model
             'review_status' => AttendanceReviewStatus::class,
             'reviewed_at' => 'datetime',
             'corrected_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'late_minutes' => 'integer',
             'early_minutes' => 'integer',
             'latitude' => 'float',
@@ -75,6 +76,19 @@ class Attendance extends Model
     public function scopeFlagged(Builder $query): Builder
     {
         return $query->where('is_flagged', true);
+    }
+
+    /**
+     * Absen yang tidak dibatalkan karyawan (dibatalkan = salah pilih outlet, diabaikan di semua hitungan).
+     */
+    public function scopeNotCancelled(Builder $query): Builder
+    {
+        return $query->whereNull('cancelled_at');
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
     }
 
     public function isRejected(): bool

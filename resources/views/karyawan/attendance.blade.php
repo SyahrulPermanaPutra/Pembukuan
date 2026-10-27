@@ -53,6 +53,10 @@
       </tbody>
     </table>
 
+    @if ($s['blocked_reason'] && $s['blocked_reason'] !== $activeCheckInMessage)
+      <p class="small muted">{{ $s['blocked_reason'] }}</p>
+    @endif
+
     @if ($s['can_check_in'] || $s['can_check_out'])
       <form method="post" action="{{ route('karyawan.attendance.store') }}" class="attendance-form" style="margin-top:12px">
         @csrf
@@ -61,8 +65,16 @@
         <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
         <button class="btn btn-block" type="submit" disabled data-label="{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}">Menunggu lokasi HP…</button>
       </form>
-    @elseif (! $s['check_in'])
+    @elseif (! $s['check_in'] && ! $s['blocked_reason'])
       <p class="small muted">Absen masuk dibuka pukul {{ $time($s['starts_at']->subMinutes((int) config('absensi.check_in_opens_before_minutes'))) }}.</p>
+    @endif
+    @if ($s['can_cancel'])
+      <form method="post" action="{{ route('karyawan.attendance.cancel', $s['check_in']) }}" style="margin-top:8px"
+            data-confirm="Batalkan absen masuk {{ $s['shift']->label }} {{ $s['outlet']->name }}?" onsubmit="return confirm(this.dataset.confirm)">
+        @csrf
+        <button class="btn btn-outline btn-block" type="submit">Salah outlet? Batalkan absen masuk</button>
+        <p class="small muted" style="margin:4px 0 0">Bisa sampai pukul {{ $time($s['check_in']->recorded_at->addMinutes((int) config('absensi.cancel_window_minutes'))) }}.</p>
+      </form>
     @endif
   </div>
 @endforeach
@@ -101,7 +113,7 @@
             <td>
               @if ($h->timingLabel())<span class="badge badge-warn">{{ $h->timingLabel() }}</span>@endif
               @include('karyawan.partials.attendance-review', ['attendance' => $h])
-              @if (! $h->timingLabel() && ! $h->is_flagged && ! $h->review_status && ! $h->isCorrected())<span class="badge">Tepat waktu</span>@endif
+              @if (! $h->isCancelled() && ! $h->timingLabel() && ! $h->is_flagged && ! $h->review_status && ! $h->isCorrected())<span class="badge">Tepat waktu</span>@endif
             </td>
           </tr>
         @endforeach

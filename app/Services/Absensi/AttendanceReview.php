@@ -6,15 +6,18 @@ use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
 use App\Models\Attendance;
 use App\Models\AuditLog;
+use App\Models\OutletShift;
+use App\Models\ScheduleSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tindakan admin atas absen: terima / tolak (dengan catatan), koreksi jam, dan isi absen pulang
- * yang terlupa. Jam asli dari HP disimpan di original_recorded_at; semua tindakan masuk audit log.
+ * Tindakan admin atas absen: terima / tolak (dengan catatan), koreksi jam, isi absen pulang
+ * yang terlupa, dan pindahkan karyawan ke outlet/shift lain di tengah shift. Jam asli dari HP disimpan di original_recorded_at; semua tindakan masuk audit log.
  */
 class AttendanceReview
 {
@@ -89,9 +92,90 @@ class AttendanceReview
         return $checkOut;
     }
 
+    /**
+     * Pindah outlet di tengah shift: shift lama ditutup (absen pulang) dan shift tujuan dibuka (absen masuk)
+     * pada jam pindah. Keduanya dianggap diterima dan tidak dihitung terlambat/pulang awal.
+     *
+     * @return array{0: Attendance, 1: Attendance} [absen pulang shift lama, absen masuk shift tujuan]
+     *
+     * @throws ValidationException
+     */
+    public function moveToShift(Attendance $checkIn, User $admin, OutletShift $target, CarbonInterface $at, string $note): array
+    {
+        $at = CarbonImmutable::instance($at)->startOfMinute();
+        if ($checkIn->type !== AttendanceType::CheckIn || $checkIn->isCancelled()) {
+            $this->fail('Hanya absen masuk yang bisa dipindahkan.');
+        }
+        if ($this->partnerOf($checkIn)) {
+            $this->fail('Shift ini sudah absen pulang; pindahkan sebelum absen pulang.');
+        }
+        if ($target->id === $checkIn->outlet_shift_id) {
+            $this->fail('Pilih shift tujuan yang berbeda.');
+        }
+        if (! $target->outlet?->is_active) {
+            $this->fail('Outlet tujuan tidak aktif.');
+        }
+        if ($at->lte($checkIn->recorded_at) || $at->gt(now())) {
+            $this->fail('Jam pindah harus sesudah absen masuk ('.$checkIn->recorded_at->format('H:i').') dan tidak di masa depan.');
+        }
+        $this->assertPlausible($checkIn, AttendanceType::CheckOut, $at);
+
+        $date = $checkIn->work_date->toDateString();
+        [$targetStart, $targetEnd] = $target->windowOn($checkIn->work_date);
+        if ($at->lt($targetStart->subMinutes((int) config('absensi.check_in_opens_before_minutes'))) || $at->gt($targetEnd)) {
+            $this->fail("Jam pindah di luar jam {$target->label} {$target->outlet->name} ({$targetStart->format('H:i')}–{$targetEnd->format('H:i')}).");
+        }
+        $existing = Attendance::query()->where('employee_id', $checkIn->employee_id)->where('work_date', $date)
+            ->where('outlet_shift_id', $target->id)->where('type', AttendanceType::CheckIn)->first();
+        if ($existing && ! $existing->isCancelled()) {
+            $this->fail("Karyawan sudah absen masuk di {$target->label} {$target->outlet->name}.");
+        }
+
+        $from = "{$checkIn->outletShift->label} {$checkIn->outletShift->outlet->name}";
+        $to = "{$target->label} {$target->outlet->name}";
+        $adminFields = [
+            'is_flagged' => false,
+            'review_status' => AttendanceReviewStatus::Approved,
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+            'corrected_by' => $admin->id,
+            'corrected_at' => now(),
+        ];
+
+        [$checkOut, $newCheckIn] = DB::transaction(function () use ($checkIn, $target, $date, $at, $note, $from, $to, $existing, $adminFields) {
+            $existing?->delete();
+            $checkOut = Attendance::create($adminFields + [
+                'employee_id' => $checkIn->employee_id,
+                'outlet_id' => $checkIn->outlet_id,
+                'outlet_shift_id' => $checkIn->outlet_shift_id,
+                'work_date' => $date,
+                'schedule_slot_id' => $checkIn->schedule_slot_id,
+                'type' => AttendanceType::CheckOut,
+                'recorded_at' => $at,
+                'correction_note' => mb_substr("Dipindah ke {$to}: {$note}", 0, 255),
+            ]);
+            $newCheckIn = Attendance::create($adminFields + [
+                'employee_id' => $checkIn->employee_id,
+                'outlet_id' => $target->outlet_id,
+                'outlet_shift_id' => $target->id,
+                'work_date' => $date,
+                'schedule_slot_id' => ScheduleSlot::query()->where('employee_id', $checkIn->employee_id)
+                    ->where('date', $date)->where('outlet_shift_id', $target->id)->value('id'),
+                'type' => AttendanceType::CheckIn,
+                'recorded_at' => $at,
+                'correction_note' => mb_substr("Dipindah dari {$from}: {$note}", 0, 255),
+            ]);
+
+            return [$checkOut, $newCheckIn];
+        });
+        AuditLog::record('attendance_moved', "attendance:{$checkIn->id}", "{$from} → {$to} {$at->format('Y-m-d H:i')}: {$note}");
+
+        return [$checkOut, $newCheckIn];
+    }
+
     public function partnerOf(Attendance $attendance): ?Attendance
     {
-        return Attendance::query()
+        return Attendance::query()->notCancelled()
             ->where('employee_id', $attendance->employee_id)
             ->where('work_date', $attendance->work_date->toDateString())
             ->where('outlet_shift_id', $attendance->outlet_shift_id)

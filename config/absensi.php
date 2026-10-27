@@ -27,4 +27,11 @@ return [
     // Absen pulang kurang dari sekian menit setelah absen masuk = ditandai untuk ditinjau.
     'min_work_minutes' => (int) env('ABSENSI_MIN_WORK_MINUTES', 30),
 
+    // Shift yang jamnya bentrok lebih dari sekian menit dengan shift yang sudah diabsen tidak bisa diabsen
+    // (Pagi 08:30–16:00 → Sore 15:30–23:00 bentrok 30 menit: masih boleh).
+    'max_shift_overlap_minutes' => (int) env('ABSENSI_MAX_SHIFT_OVERLAP_MINUTES', 60),
+
+    // Absen masuk bisa dibatalkan karyawan sendiri dalam sekian menit (salah pilih outlet).
+    'cancel_window_minutes' => (int) env('ABSENSI_CANCEL_WINDOW_MINUTES', 10),
+
 ];

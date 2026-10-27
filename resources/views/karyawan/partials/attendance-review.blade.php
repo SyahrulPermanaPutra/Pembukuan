@@ -1,5 +1,7 @@
 {{-- Status tinjauan & koreksi admin untuk satu absen ($attendance), dilihat karyawan. --}}
-@if ($attendance->is_flagged)
+@if ($attendance->isCancelled())
+  <span class="badge">dibatalkan</span>
+@elseif ($attendance->is_flagged)
   <span class="badge badge-danger" title="{{ $attendance->flag_reason }}">ditinjau admin</span>
 @elseif ($attendance->isRejected())
   <span class="badge badge-danger" title="{{ $attendance->review_note }}">ditolak admin</span>

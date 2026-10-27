@@ -6,6 +6,7 @@ use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
 use App\Filament\Resources\Attendances\Pages\ListAttendances;
 use App\Models\Attendance;
+use App\Models\OutletShift;
 use App\Services\Absensi\AttendanceReview;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -13,6 +14,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -28,7 +30,7 @@ use UnitEnum;
 
 /**
  * Absen masuk & pulang karyawan dari HP. Admin meninjau (terima/tolak + catatan), mengoreksi jam,
- * dan mengisi absen pulang yang terlupa. Jam asli dari HP tetap disimpan.
+ * mengisi absen pulang yang terlupa, dan memindahkan karyawan ke outlet lain di tengah shift. Jam asli dari HP tetap disimpan.
  */
 class AttendanceResource extends Resource
 {
@@ -94,8 +96,16 @@ class AttendanceResource extends Resource
                 IconColumn::make('schedule_slot_id')->label('Terjadwal')->boolean()
                     ->state(fn (Attendance $r) => $r->schedule_slot_id !== null),
                 TextColumn::make('review')->label('Tinjau')->badge()
-                    ->state(fn (Attendance $r) => $r->is_flagged ? 'Perlu ditinjau' : ($r->review_status?->label() ?? 'Bersih'))
-                    ->color(fn (Attendance $r) => $r->is_flagged ? 'warning' : ($r->review_status?->color() ?? 'gray'))
+                    ->state(fn (Attendance $r) => match (true) {
+                        $r->isCancelled() => 'Dibatalkan karyawan',
+                        $r->is_flagged => 'Perlu ditinjau',
+                        default => $r->review_status?->label() ?? 'Bersih',
+                    })
+                    ->color(fn (Attendance $r) => match (true) {
+                        $r->isCancelled() => 'gray',
+                        $r->is_flagged => 'warning',
+                        default => $r->review_status?->color() ?? 'gray',
+                    })
                     ->description(fn (Attendance $r) => $r->flag_reason)
                     ->tooltip(fn (Attendance $r) => $r->reviewed_at ? "{$r->reviewer?->username} {$r->reviewed_at->format('d M H:i')}".($r->review_note ? ": {$r->review_note}" : '') : null)
                     ->wrap(),
@@ -146,6 +156,7 @@ class AttendanceResource extends Resource
                     Action::make('correct')
                         ->label('Koreksi jam')
                         ->icon(Heroicon::OutlinedClock)
+                        ->hidden(fn (Attendance $r) => $r->isCancelled())
                         ->fillForm(fn (Attendance $r) => ['recorded_at' => $r->recorded_at])
                         ->schema([
                             DateTimePicker::make('recorded_at')->label('Jam yang benar')->seconds(false)->required(),
@@ -158,7 +169,7 @@ class AttendanceResource extends Resource
                     Action::make('addCheckOut')
                         ->label('Isi absen pulang')
                         ->icon(Heroicon::OutlinedArrowRightOnRectangle)
-                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out)
+                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled())
                         ->fillForm(fn (Attendance $r) => ['recorded_at' => $r->outletShift->windowOn($r->work_date)[1]])
                         ->schema([
                             DateTimePicker::make('recorded_at')->label('Jam pulang')->seconds(false)->required(),
@@ -167,6 +178,26 @@ class AttendanceResource extends Resource
                         ->action(fn (Attendance $record, array $data) => self::attempt(
                             fn () => app(AttendanceReview::class)->addCheckOut($record, auth()->user(), CarbonImmutable::parse($data['recorded_at']), $data['note']),
                             'Absen pulang ditambahkan',
+                        )),
+                    Action::make('moveOutlet')
+                        ->label('Pindahkan outlet')
+                        ->icon(Heroicon::OutlinedArrowsRightLeft)
+                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled())
+                        ->modalDescription('Shift lama ditutup dan shift tujuan dibuka pada jam pindah. Tidak dihitung terlambat atau pulang awal.')
+                        ->fillForm(fn () => ['moved_at' => now()->startOfMinute()])
+                        ->schema([
+                            Select::make('outlet_shift_id')->label('Pindah ke')->required()->searchable()
+                                ->options(fn (Attendance $r) => OutletShift::query()->with('outlet')
+                                    ->whereHas('outlet', fn (Builder $q) => $q->where('is_active', true))
+                                    ->whereKeyNot($r->outlet_shift_id)->get()
+                                    ->sortBy(fn (OutletShift $s) => $s->outlet->name.$s->startsAt())
+                                    ->mapWithKeys(fn (OutletShift $s) => [$s->id => "{$s->outlet->name} · {$s->label} ({$s->startsAt()}–{$s->endsAt()})"])),
+                            DateTimePicker::make('moved_at')->label('Jam pindah')->seconds(false)->required(),
+                            TextInput::make('note')->label('Alasan pindah')->required()->maxLength(200),
+                        ])
+                        ->action(fn (Attendance $record, array $data) => self::attempt(
+                            fn () => app(AttendanceReview::class)->moveToShift($record, auth()->user(), OutletShift::with('outlet')->findOrFail($data['outlet_shift_id']), CarbonImmutable::parse($data['moved_at']), $data['note']),
+                            'Karyawan dipindahkan',
                         )),
                 ]),
             ]);

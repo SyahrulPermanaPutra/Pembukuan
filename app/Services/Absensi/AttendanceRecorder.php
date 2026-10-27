@@ -4,6 +4,7 @@ namespace App\Services\Absensi;
 
 use App\Enums\AttendanceType;
 use App\Models\Attendance;
+use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
@@ -27,6 +28,10 @@ use Illuminate\Validation\ValidationException;
  * - 1 absen masuk & 1 absen pulang per (karyawan, tanggal kerja, shift outlet).
  * - Tidak bisa absen masuk shift lain selama masih ada absen masuk yang belum absen pulang
  *   (dan jendela pulangnya belum tutup), mis. masih tercatat di outlet lain.
+ * - Tidak bisa absen masuk shift yang jamnya bentrok lebih dari `max_shift_overlap_minutes` dengan shift
+ *   yang sudah diabsen (mis. Sore Keputih lalu Sore Ketintang). Pindah outlet di tengah shift lewat admin.
+ * - Absen masuk bisa dibatalkan karyawan dalam `cancel_window_minutes` (salah pilih outlet); absen yang
+ *   dibatalkan tetap tersimpan tetapi diabaikan, dan shift itu boleh diabsen lagi.
  */
 class AttendanceRecorder
 {
@@ -36,14 +41,14 @@ class AttendanceRecorder
      * Shift jadwal karyawan hari ini (dan shift semalam yang belum lewat batas pulang), plus shift
      * tanpa jadwal yang sudah ia absen masuk. Shift yang belum dibuka tetap tampil (tombol nonaktif).
      *
-     * @return list<array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool}>
+     * @return list<array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string}>
      */
     public function openShifts(Employee $employee, ?CarbonInterface $now = null): array
     {
         $now = CarbonImmutable::instance($now ?? now());
         $dates = [$now->subDay()->toDateString(), $now->toDateString()];
 
-        $records = Attendance::query()->where('employee_id', $employee->id)->whereIn('work_date', $dates)->get();
+        $records = Attendance::query()->notCancelled()->where('employee_id', $employee->id)->whereIn('work_date', $dates)->get();
         $slots = ScheduleSlot::query()->with('outletShift.outlet')
             ->where('employee_id', $employee->id)->whereIn('date', $dates)->get();
 
@@ -58,7 +63,19 @@ class AttendanceRecorder
 
         return $candidates
             ->map(fn (array $c) => $this->describe($c[0], $c[1], $c[2], $records, $now))
-            ->map(fn (array $o) => $active && ! $this->isSameShift($active, $o['shift'], $o['date']) ? ['can_check_in' => false] + $o : $o)
+            ->map(function (array $o) use ($active, $employee) {
+                if (! $o['can_check_in']) {
+                    return $o;
+                }
+                $conflict = $this->conflictingCheckIn($employee, $o['shift'], $o['date']);
+                $reason = match (true) {
+                    $active && ! $this->isSameShift($active, $o['shift'], $o['date']) => $this->activeCheckInMessage($active),
+                    $conflict !== null => $this->conflictMessage($conflict),
+                    default => null,
+                };
+
+                return $reason ? ['can_check_in' => false, 'blocked_reason' => $reason] + $o : $o;
+            })
             ->filter(fn (array $o) => $now->lte($o['ends_at']->addMinutes($grace)))
             ->sortBy(fn (array $o) => $o['starts_at']->getTimestamp())
             ->values()
@@ -77,7 +94,7 @@ class AttendanceRecorder
             return [];
         }
         $taken = collect($this->openShifts($employee, $now))->map(fn (array $o) => $o['shift']->id.'|'.$o['date']);
-        $done = Attendance::query()->where('employee_id', $employee->id)->where('type', AttendanceType::CheckIn)
+        $done = Attendance::query()->notCancelled()->where('employee_id', $employee->id)->where('type', AttendanceType::CheckIn)
             ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])
             ->get()->map(fn (Attendance $a) => $a->outlet_shift_id.'|'.$a->work_date->toDateString());
 
@@ -86,7 +103,8 @@ class AttendanceRecorder
             foreach ([$now->subDay(), $now] as $day) {
                 $key = $shift->id.'|'.$day->toDateString();
                 [$start, $end] = $shift->windowOn($day);
-                if ($this->checkInOpen($start, $end, $now) && ! $taken->contains($key) && ! $done->contains($key)) {
+                if ($this->checkInOpen($start, $end, $now) && ! $taken->contains($key) && ! $done->contains($key)
+                    && ! $this->conflictingCheckIn($employee, $shift, $day->toDateString())) {
                     $list[] = ['shift' => $shift, 'date' => $day->toDateString(), 'starts_at' => $start, 'ends_at' => $end];
                 }
             }
@@ -114,8 +132,9 @@ class AttendanceRecorder
         }
 
         [$start, $end] = $shift->windowOn(CarbonImmutable::parse($date));
-        $existing = Attendance::query()->where('employee_id', $employee->id)
-            ->where('work_date', $date)->where('outlet_shift_id', $shift->id)->get()->keyBy(fn (Attendance $a) => $a->type->value);
+        $records = Attendance::query()->where('employee_id', $employee->id)->where('work_date', $date)->where('outlet_shift_id', $shift->id)->get();
+        $cancelled = $records->whereNotNull('cancelled_at');
+        $existing = $records->whereNull('cancelled_at')->keyBy(fn (Attendance $a) => $a->type->value);
         $durationReason = null;
 
         if ($type === AttendanceType::CheckIn) {
@@ -127,6 +146,9 @@ class AttendanceRecorder
             }
             if ($active = $this->activeCheckIn($employee, $now)) {
                 $fail($this->activeCheckInMessage($active));
+            }
+            if ($conflict = $this->conflictingCheckIn($employee, $shift, $date)) {
+                $fail($this->conflictMessage($conflict));
             }
         } else {
             if (! $existing->has(AttendanceType::CheckIn->value)) {
@@ -155,6 +177,9 @@ class AttendanceRecorder
         ]);
 
         try {
+            // Absen masuk yang dibatalkan memakai kunci unik yang sama; jejaknya sudah ada di audit log.
+            $cancelled->each->delete();
+
             return Attendance::create($timing + $position + [
                 'employee_id' => $employee->id,
                 'outlet_id' => $outlet->id,
@@ -199,7 +224,7 @@ class AttendanceRecorder
     {
         $now = CarbonImmutable::instance($now ?? now());
         $grace = (int) config('absensi.check_out_grace_minutes');
-        $records = Attendance::query()->with('outletShift.outlet')->where('employee_id', $employee->id)
+        $records = Attendance::query()->notCancelled()->with('outletShift.outlet')->where('employee_id', $employee->id)
             ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])->get();
         $checkedOut = $records->where('type', AttendanceType::CheckOut)
             ->map(fn (Attendance $a) => $a->outlet_shift_id.'|'.$a->work_date->toDateString());
@@ -217,6 +242,70 @@ class AttendanceRecorder
         return "Kamu masih tercatat masuk di {$active->outletShift->label} {$active->outletShift->outlet->name} sejak {$active->recorded_at->format('H:i')}. Absen pulang dulu di shift itu.";
     }
 
+    /**
+     * Absen masuk (tidak dibatalkan/ditolak) di shift lain yang jamnya bentrok lebih dari batas dengan shift ini.
+     */
+    public function conflictingCheckIn(Employee $employee, OutletShift $shift, string $date): ?Attendance
+    {
+        $day = CarbonImmutable::parse($date);
+        [$start, $end] = $shift->windowOn($day);
+        $limit = (int) config('absensi.max_shift_overlap_minutes');
+
+        return Attendance::query()->notCancelled()->with('outletShift.outlet')
+            ->where('employee_id', $employee->id)->where('type', AttendanceType::CheckIn)
+            ->whereIn('work_date', [$day->subDay()->toDateString(), $date, $day->addDay()->toDateString()])
+            ->get()
+            ->reject(fn (Attendance $a) => $a->isRejected() || $this->isSameShift($a, $shift, $date))
+            ->first(function (Attendance $a) use ($start, $end, $limit) {
+                [$otherStart, $otherEnd] = $a->outletShift->windowOn($a->work_date);
+                $overlapStart = $start->max($otherStart);
+                $overlapEnd = $end->min($otherEnd);
+
+                return $overlapEnd->gt($overlapStart) && $overlapStart->diffInMinutes($overlapEnd) > $limit;
+            });
+    }
+
+    public function conflictMessage(Attendance $conflict): string
+    {
+        return "Kamu sudah absen {$conflict->outletShift->label} di {$conflict->outletShift->outlet->name} pada jam yang sama. Bila dipindah outlet, minta admin memindahkan absenmu.";
+    }
+
+    /**
+     * Batalkan absen masuk sendiri (salah pilih outlet): maksimal `cancel_window_minutes` setelah absen,
+     * belum absen pulang, dan belum ditinjau/dikoreksi admin.
+     *
+     * @throws ValidationException
+     */
+    public function cancel(Employee $employee, Attendance $attendance, ?CarbonInterface $now = null): void
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+        $fail = fn (string $message) => throw ValidationException::withMessages(['attendance' => $message]);
+
+        if ($attendance->employee_id !== $employee->id || $attendance->type !== AttendanceType::CheckIn || $attendance->isCancelled()) {
+            $fail('Absen ini tidak bisa dibatalkan.');
+        }
+        if (! $this->canCancel($attendance, $now)) {
+            $fail('Absen masuk hanya bisa dibatalkan '.config('absensi.cancel_window_minutes').' menit setelah absen, sebelum absen pulang, dan sebelum ditinjau admin. Hubungi admin.');
+        }
+
+        $attendance->update(['cancelled_at' => $now, 'is_flagged' => false]);
+        AuditLog::record('attendance_cancelled', "attendance:{$attendance->id}", "{$attendance->outletShift->label} {$attendance->outletShift->outlet->name}, masuk {$attendance->recorded_at->format('Y-m-d H:i')}");
+    }
+
+    public function canCancel(Attendance $attendance, ?CarbonInterface $now = null): bool
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+
+        return $attendance->type === AttendanceType::CheckIn
+            && ! $attendance->isCancelled()
+            && $attendance->review_status === null
+            && ! $attendance->isCorrected()
+            && $now->lte($attendance->recorded_at->addMinutes((int) config('absensi.cancel_window_minutes')))
+            && ! Attendance::query()->notCancelled()->where('employee_id', $attendance->employee_id)
+                ->where('work_date', $attendance->work_date->toDateString())->where('outlet_shift_id', $attendance->outlet_shift_id)
+                ->where('type', AttendanceType::CheckOut)->exists();
+    }
+
     private function isSameShift(Attendance $attendance, OutletShift $shift, string $date): bool
     {
         return $attendance->outlet_shift_id === $shift->id && $attendance->work_date->toDateString() === $date;
@@ -224,7 +313,7 @@ class AttendanceRecorder
 
     /**
      * @param  Collection<int, Attendance>  $records
-     * @return array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool}
+     * @return array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string}
      */
     private function describe(OutletShift $shift, string $date, ?ScheduleSlot $slot, Collection $records, CarbonImmutable $now): array
     {
@@ -244,6 +333,8 @@ class AttendanceRecorder
             'check_out' => $out,
             'can_check_in' => ! $in && $this->checkInOpen($start, $end, $now),
             'can_check_out' => $in && ! $out && $this->checkOutOpen($start, $end, $now),
+            'can_cancel' => $in && ! $out && $this->canCancel($in, $now),
+            'blocked_reason' => null,
         ];
     }
 

@@ -4,8 +4,8 @@ namespace App\Filament\Widgets;
 
 use App\Enums\AttendanceType;
 use App\Enums\PinRequestStatus;
-use App\Models\Attendance;
 use App\Enums\ShiftChangeStatus;
+use App\Models\Attendance;
 use App\Models\BookkeepingEntry;
 use App\Models\Employee;
 use App\Models\LoginLog;
@@ -36,7 +36,7 @@ class OverviewStats extends StatsOverviewWidget
 
         $emptySlotsToday = ScheduleSlot::query()->where('date', $today)->whereNull('employee_id')->count();
         $scheduledToday = ScheduleSlot::query()->where('date', $today)->whereNotNull('employee_id')->count();
-        $checkIns = Attendance::query()->where('work_date', $today)->where('type', AttendanceType::CheckIn);
+        $checkIns = Attendance::query()->notCancelled()->where('work_date', $today)->where('type', AttendanceType::CheckIn);
         $checkedIn = (clone $checkIns)->count();
         $late = (clone $checkIns)->whereNotNull('late_minutes')->count();
         $attendanceFlagged = Attendance::flagged()->count();

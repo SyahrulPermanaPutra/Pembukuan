@@ -51,6 +51,9 @@ class AttendanceController extends Controller
         );
 
         $message = "Absen {$type->label()} {$shift->label} {$shift->outlet->name} tercatat pukul {$attendance->recorded_at->format('H:i')}.";
+        if ($type === AttendanceType::CheckIn) {
+            $message .= ' Salah pilih outlet? Batalkan dalam '.config('absensi.cancel_window_minutes').' menit.';
+        }
 
         return redirect()->route('karyawan.attendance.index')
             ->with('status', $message)
@@ -58,5 +61,16 @@ class AttendanceController extends Controller
                 $attendance->timingLabel(),
                 $attendance->is_flagged ? 'Akan ditinjau admin: '.$attendance->flag_reason : null,
             ])) ?: null);
+    }
+
+    /**
+     * Batalkan absen masuk sendiri (salah pilih outlet), lalu absen ulang di shift yang benar.
+     */
+    public function cancel(Request $request, Attendance $attendance, AttendanceRecorder $recorder): RedirectResponse
+    {
+        $recorder->cancel($request->user('employee'), $attendance);
+
+        return redirect()->route('karyawan.attendance.index')
+            ->with('status', "Absen masuk {$attendance->outletShift->label} {$attendance->outlet->name} dibatalkan. Silakan absen di shift yang benar.");
     }
 }

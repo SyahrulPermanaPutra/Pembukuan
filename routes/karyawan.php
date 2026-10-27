@@ -44,6 +44,7 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
         // Absen masuk & pulang dari HP (posisi dicek terhadap radius outlet)
         Route::get('/absensi', [AttendanceController::class, 'index'])->name('attendance.index');
         Route::post('/absensi', [AttendanceController::class, 'store'])->middleware('throttle:attendance')->name('attendance.store');
+        Route::post('/absensi/{attendance}/batal', [AttendanceController::class, 'cancel'])->middleware('throttle:attendance')->name('attendance.cancel');
 
         Route::get('/jadwal', ScheduleController::class)->name('schedule');
         Route::get('/slip', [PayslipController::class, 'index'])->name('payslips');

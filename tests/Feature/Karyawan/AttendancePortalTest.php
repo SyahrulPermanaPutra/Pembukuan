@@ -198,11 +198,151 @@ class AttendancePortalTest extends TestCase
             ->assertSessionHasErrors('attendance');
         $this->assertSame(1, Attendance::count());
 
+    }
+
+    private function upn(): Outlet
+    {
+        return Outlet::factory()->withShifts()->at(-7.3337, 112.7880, 100)->create(['name' => 'Outlet Upn']);
+    }
+
+    private function absenUpn(Outlet $upn, string $type, string $shift = 'pagi'): TestResponse
+    {
+        $shiftId = $upn->shifts()->where('name', $shift)->value('id');
+
+        return $this->post('/karyawan/absensi', ['type' => $type, 'shift_key' => $shiftId.'|2026-11-10', 'latitude' => -7.3337, 'longitude' => 112.7880, 'accuracy' => 10]);
+    }
+
+    public function test_cannot_check_in_a_clashing_shift_at_another_outlet_after_checking_out(): void
+    {
+        $upn = $this->upn();
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
         $this->travelTo('2026-11-10 10:00');
         $this->absen('check_out');
-        $this->post('/karyawan/absensi', ['type' => 'check_in', 'shift_key' => $upnPagi->id.'|2026-11-10', 'latitude' => -7.3337, 'longitude' => 112.7880, 'accuracy' => 10])
-            ->assertSessionHasNoErrors();
+
+        $this->get('/karyawan/absensi?outlet='.$upn->id)
+            ->assertDontSee('Absen masuk Shift Pagi (');
+        $this->absenUpn($upn, 'check_in')->assertSessionHasErrors(['attendance' => 'Kamu sudah absen Shift Pagi di '.$this->outlet->name.' pada jam yang sama. Bila dipindah outlet, minta admin memindahkan absenmu.']);
+        $this->assertSame(2, Attendance::count());
+    }
+
+    public function test_back_to_back_shifts_with_a_small_overlap_are_allowed(): void
+    {
+        $upn = $this->upn();
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $this->travelTo('2026-11-10 16:00');
+        $this->absen('check_out');
+
+        $this->absenUpn($upn, 'check_in', 'sore')->assertSessionHasNoErrors(); // Pagi & Sore bentrok 30 menit
         $this->assertSame(3, Attendance::count());
+    }
+
+    public function test_employee_cancels_a_wrong_outlet_check_in_and_checks_in_at_the_right_one(): void
+    {
+        $upn = $this->upn();
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $checkIn = Attendance::sole();
+
+        $this->travelTo('2026-11-10 08:38');
+        $this->get('/karyawan/absensi')->assertSee('Salah outlet? Batalkan absen masuk');
+        $this->post(route('karyawan.attendance.cancel', $checkIn))->assertSessionHasNoErrors();
+
+        $this->assertTrue($checkIn->refresh()->isCancelled());
+        $this->assertTrue(AuditLog::where('action', 'attendance_cancelled')->exists());
+        $this->get('/karyawan/absensi')->assertSee('dibatalkan')->assertSee('Absen masuk');
+
+        $this->absenUpn($upn, 'check_in')->assertSessionHasNoErrors();
+        $this->assertSame($upn->id, Attendance::notCancelled()->sole()->outlet_id);
+    }
+
+    public function test_cancelled_shift_can_be_checked_in_again(): void
+    {
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $this->post(route('karyawan.attendance.cancel', Attendance::sole()));
+
+        $this->travelTo('2026-11-10 08:45');
+        $this->absen('check_in')->assertSessionHasNoErrors();
+
+        $again = Attendance::sole();
+        $this->assertFalse($again->isCancelled());
+        $this->assertSame('08:45', $again->recorded_at->format('H:i'));
+    }
+
+    public function test_check_in_cannot_be_cancelled_late_after_check_out_or_by_someone_else(): void
+    {
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $checkIn = Attendance::sole();
+
+        $this->travelTo('2026-11-10 08:41');
+        $this->post(route('karyawan.attendance.cancel', $checkIn))->assertSessionHasErrors('attendance');
+
+        $other = Employee::factory()->create();
+        $this->actingAs($other, 'employee');
+        $this->travelTo('2026-11-10 08:31');
+        $this->post(route('karyawan.attendance.cancel', $checkIn))->assertSessionHasErrors('attendance');
+
+        $this->actingAs($this->employee, 'employee');
+        $this->travelTo('2026-11-10 08:35');
+        $this->absen('check_out');
+        $this->post(route('karyawan.attendance.cancel', $checkIn))->assertSessionHasErrors('attendance');
+
+        $this->assertFalse($checkIn->refresh()->isCancelled());
+    }
+
+    public function test_admin_moves_an_employee_to_another_outlet_mid_shift(): void
+    {
+        $upn = $this->upn();
+        $upnPagi = $upn->shifts()->where('name', 'pagi')->first();
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $checkIn = Attendance::sole();
+        $this->travelTo('2026-11-10 11:05');
+        $admin = User::factory()->admin()->create();
+
+        Livewire::actingAs($admin)->test(ListAttendances::class)
+            ->callTableAction('moveOutlet', $checkIn, ['outlet_shift_id' => $upnPagi->id, 'moved_at' => '2026-11-10 11:00', 'note' => 'Upn kekurangan orang'])
+            ->assertHasNoTableActionErrors();
+
+        $out = Attendance::where('type', 'check_out')->sole();
+        $this->assertSame($this->outlet->id, $out->outlet_id);
+        $this->assertSame('11:00', $out->recorded_at->format('H:i'));
+        $this->assertNull($out->early_minutes);
+
+        $moved = Attendance::where('type', 'check_in')->where('outlet_id', $upn->id)->sole();
+        $this->assertSame('11:00', $moved->recorded_at->format('H:i'));
+        $this->assertNull($moved->late_minutes);
+        $this->assertSame(AttendanceReviewStatus::Approved, $moved->review_status);
+        $this->assertStringContainsString('Upn kekurangan orang', $moved->correction_note);
+        $this->assertTrue(AuditLog::where('action', 'attendance_moved')->exists());
+
+        $this->actingAs($this->employee, 'employee')->get('/karyawan/absensi')
+            ->assertSee('Shift Pagi · Outlet Upn')
+            ->assertSee('Absen pulang');
+    }
+
+    public function test_move_before_check_in_or_after_check_out_is_refused(): void
+    {
+        $upn = $this->upn();
+        $upnPagi = $upn->shifts()->where('name', 'pagi')->first();
+        $this->travelTo('2026-11-10 08:30');
+        $this->absen('check_in');
+        $checkIn = Attendance::sole();
+        $this->travelTo('2026-11-10 11:05');
+        $admin = User::factory()->admin()->create();
+
+        Livewire::actingAs($admin)->test(ListAttendances::class)
+            ->callTableAction('moveOutlet', $checkIn, ['outlet_shift_id' => $upnPagi->id, 'moved_at' => '2026-11-10 08:00', 'note' => 'x']);
+        $this->assertSame(1, Attendance::count());
+
+        $this->actingAs($this->employee, 'employee');
+        $this->absen('check_out')->assertSessionHasNoErrors();
+        Livewire::actingAs($admin)->test(ListAttendances::class)
+            ->assertTableActionHidden('moveOutlet', $checkIn);
+        $this->assertSame(2, Attendance::count());
     }
 
     public function test_rejected_or_expired_check_in_does_not_block_a_new_check_in(): void
