@@ -68,7 +68,10 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 /* Kalender request */
 .req-table th, .req-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: center; }
 .req-table td:first-child, .req-table td:nth-child(2) { text-align: left; }
-.req-table thead th { position: sticky; top: 52px; background: var(--card); font-size: .82rem; }
+/* Header tabel tetap terlihat saat digulir. Sticky di dalam .scroll-x (overflow) dihitung dari kotak tabel,
+   bukan dari layar, jadi kotaknya yang digulir (top: 0); top > 0 akan menutupi baris tanggal 1. */
+.req-scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.req-table thead th { position: sticky; top: 0; z-index: 1; background: var(--card); font-size: .82rem; box-shadow: inset 0 -1px 0 var(--line); }
 .req-table tr.weekend td { background: #FBF7EC; }
 .req-table input[type=radio] { width: 20px; height: 20px; accent-color: var(--green); }
 .scroll-x { overflow-x: auto; }

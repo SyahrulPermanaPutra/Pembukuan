@@ -40,7 +40,7 @@
     @error('shifts') <p class="err" role="alert">{{ $message }}</p> @enderror
     @error('shifts.*') <p class="err" role="alert">{{ $message }}</p> @enderror
 
-    <div class="scroll-x">
+    <div class="scroll-x req-scroll">
       <table class="req-table">
         <thead>
           <tr>
