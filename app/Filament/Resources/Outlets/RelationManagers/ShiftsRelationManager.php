@@ -12,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -46,7 +47,14 @@ class ShiftsRelationManager extends RelationManager
                 Select::make('fill_mode')->label('Cara pengisian')->options(ShiftFillMode::class)->default(ShiftFillMode::Request)->required(),
                 Toggle::make('requires_recap')->label('Wajib rekap pembukuan sendiri')
                     ->helperText('Matikan untuk shift yang ikut rekap shift lain (mis. middle). Shift boleh melewati tengah malam, mis. 16:00–00:30.')
-                    ->default(true),
+                    ->default(true)
+                    ->live(),
+                Select::make('recap_opens_before_end_minutes')
+                    ->label('Rekap mulai bisa dikirim')
+                    ->options(OutletShift::recapOpeningOptions())
+                    ->placeholder(fn () => 'Default ('.(OutletShift::recapOpeningOptions()[(int) config('kasir.recap_opens_before_end_minutes')] ?? config('kasir.recap_opens_before_end_minutes').' menit sebelum selesai').')')
+                    ->helperText('Sebelum jam ini shift tampil "Belum dibuka" di HP karyawan. Batas akhir rekap tetap '.((int) config('kasir.recap_grace_minutes') / 60).' jam setelah shift selesai, lalu susulan sampai '.(config('kasir.late_recap_until') ?: '-').' besoknya.')
+                    ->visible(fn (Get $get) => (bool) $get('requires_recap')),
             ]);
     }
 
@@ -64,6 +72,9 @@ class ShiftsRelationManager extends RelationManager
                 TextColumn::make('capacity')->label('Kapasitas')->alignCenter(),
                 TextColumn::make('fill_mode')->label('Pengisian')->badge(),
                 IconColumn::make('requires_recap')->label('Rekap')->boolean(),
+                TextColumn::make('recap_opens_before_end_minutes')->label('Rekap dibuka')
+                    ->state(fn (OutletShift $record) => $record->requires_recap ? $record->recapOpeningLabel() : '—')
+                    ->color(fn (OutletShift $record) => $record->recap_opens_before_end_minutes === null ? 'gray' : null),
             ])
             ->headerActions([
                 CreateAction::make(),

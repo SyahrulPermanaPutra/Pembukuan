@@ -18,12 +18,50 @@
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
-@if (! $selected)
-  <div class="card center">
-    <strong>Belum ada shift {{ $outlet->name }} yang bisa direkap sekarang.</strong>
-    <p class="small muted">Rekap dibuka {{ config('kasir.recap_opens_before_end_minutes') }} menit sebelum shift selesai sampai {{ config('kasir.recap_grace_minutes') / 60 }} jam sesudahnya{{ config('kasir.late_recap_until') ? ', lalu masih bisa disusulkan sampai pukul '.config('kasir.late_recap_until').' hari berikutnya' : '' }}. Satu shift hanya direkap sekali.</p>
+@php($when = fn ($t) => $t->isSameDay(now()) ? $t->format('H:i') : $t->translatedFormat('D d M H:i'))
+<div class="card">
+  <h3>Shift {{ $outlet->name }}</h3>
+  @if ($statuses === [])
+    <p class="small muted">Outlet ini belum punya shift yang wajib direkap.</p>
+  @endif
+  <div class="recap-shifts" role="radiogroup" aria-label="Pilih shift">
+    @foreach ($statuses as $st)
+      @php($key = $st['shift']->id.'|'.$st['date'])
+      @php($selectable = in_array($st['status'], ['open', 'late'], true))
+      <label @class(['recap-shift', 'disabled' => ! $selectable])>
+        @if ($selectable)
+          <input type="radio" name="shift_key" value="{{ $key }}" form="recap-form" @checked($selected && $selected['shift']->id.'|'.$selected['date'] === $key)
+                 onchange="location.href='{{ route('karyawan.recap.create', ['outlet' => $outlet->id]) }}&shift=' + encodeURIComponent(this.value)">
+        @endif
+        <span>
+          <strong>{{ $st['shift']->label }}</strong>
+          <small class="muted">{{ \Illuminate\Support\Carbon::parse($st['date'])->translatedFormat('D, d M') }} · {{ $st['shift']->startsAt() }}–{{ $st['shift']->endsAt() }}</small>
+          <small class="recap-status">
+            @switch($st['status'])
+              @case('recapped')
+                <span class="badge badge-muted">✓ Sudah direkap</span> oleh {{ $st['entry']->submitter?->code ?? 'admin' }} · {{ $when($st['entry']->created_at) }}
+                @break
+              @case('open')
+                <span class="badge badge-ok">Bisa direkap</span> sampai {{ $when($st['closes_at']) }}
+                @break
+              @case('late')
+                <span class="badge badge-warn">Susulan · ditinjau admin</span> sampai {{ $when($st['late_closes_at']) }}
+                @break
+              @case('upcoming')
+                <span class="badge badge-muted">Belum dibuka</span> dibuka pukul {{ $when($st['opens_at']) }}
+                @break
+              @default
+                <span class="badge badge-danger">Ditutup</span> hubungi admin untuk mengisi dari panel
+            @endswitch
+          </small>
+        </span>
+      </label>
+    @endforeach
   </div>
-@else
+  <p class="small muted" style="margin-bottom:0">Satu shift hanya direkap sekali. Rekap lewat dari batas normal tetap bisa dikirim sebagai susulan dan ditinjau admin.</p>
+</div>
+
+@if ($selected)
   <form method="post" action="{{ route('karyawan.recap.store') }}" autocomplete="off" id="recap-form">
     @csrf
     <input type="hidden" name="outlet_id" value="{{ $outlet->id }}">
@@ -32,21 +70,7 @@
     <input type="hidden" name="accuracy" id="acc">
 
     <div class="card">
-      <h3>Shift</h3>
-      <div class="recap-shifts" role="radiogroup" aria-label="Pilih shift">
-        @foreach ($openShifts as $open)
-          @php($key = $open['shift']->id.'|'.$open['date'])
-          <label class="recap-shift">
-            <input type="radio" name="shift_key" value="{{ $key }}" @checked($selected['shift']->id.'|'.$selected['date'] === $key)
-                   onchange="location.href='{{ route('karyawan.recap.create', ['outlet' => $outlet->id]) }}&shift=' + encodeURIComponent(this.value)">
-            <span>
-              <strong>{{ $open['shift']->label }}</strong>
-              @if ($open['late'])<span class="badge badge-warn">susulan · ditinjau admin</span>@endif
-              <small class="muted">{{ \Illuminate\Support\Carbon::parse($open['date'])->translatedFormat('D, d M') }} · {{ $open['shift']->startsAt() }}–{{ $open['shift']->endsAt() }}</small>
-            </span>
-          </label>
-        @endforeach
-      </div>
+      <h3>Jam kerja</h3>
       <div class="form-row">
         <div>
           <label for="start_time">Jam mulai</label>

@@ -220,4 +220,63 @@ class BookkeepingEntryTest extends TestCase
         $this->travelTo('2026-11-11 09:00');
         $this->assertSame([], collect(app(RecapShiftResolver::class)->openShifts($this->outlet))->filter(fn (array $o) => $o['date'] === '2026-11-10')->all());
     }
+
+    /**
+     * Skenario layar Rekap Ketintang: semua shift tampil dengan status, bukan hanya yang bisa dipilih.
+     *
+     * @return array<string, string> "nama@tanggal" => status
+     */
+    private function statuses(): array
+    {
+        return collect(app(RecapShiftResolver::class)->shiftStatuses($this->outlet))
+            ->mapWithKeys(fn (array $s) => [$s['shift']->name.'@'.substr($s['date'], 5) => $s['status']])->all();
+    }
+
+    public function test_recap_page_statuses_cover_every_shift_through_the_day(): void
+    {
+        // Pagi: shift kemarin yang belum direkap masih bisa disusulkan sampai 12:00, shift hari ini belum dibuka.
+        $this->travelTo('2026-11-10 10:00');
+        $this->assertSame(['pagi@11-09' => 'late', 'sore@11-09' => 'late', 'pagi@11-10' => 'upcoming', 'sore@11-10' => 'upcoming'], $this->statuses());
+
+        // 20:59: susulan kemarin ditutup; pagi lewat masa normal (16:00 + 3 jam) → susulan; sore belum dibuka.
+        $this->travelTo('2026-11-10 20:59');
+        $this->assertSame(['pagi@11-09' => 'closed', 'sore@11-09' => 'closed', 'pagi@11-10' => 'late', 'sore@11-10' => 'upcoming'], $this->statuses());
+
+        $this->recap(Employee::factory()->create(), $this->shift('pagi')->id.'|2026-11-10');
+        $this->assertSame('recapped', $this->statuses()['pagi@11-10']);
+
+        $this->travelTo('2026-11-11 09:00'); // pagi kemarin (direkap kemarin) hilang; sore kemarin susulan
+        $this->assertSame(['sore@11-10' => 'late', 'pagi@11-11' => 'upcoming', 'sore@11-11' => 'upcoming'], $this->statuses());
+
+        $this->travelTo('2026-11-11 13:00'); // lewat batas susulan 12:00 → ditutup, masih ditampilkan hari ini
+        $this->assertSame(['sore@11-10' => 'closed', 'pagi@11-11' => 'upcoming', 'sore@11-11' => 'upcoming'], $this->statuses());
+    }
+
+    public function test_recap_opening_can_be_set_per_shift(): void
+    {
+        $this->shift('sore')->update(['recap_opens_before_end_minutes' => OutletShift::RECAP_FROM_START]);
+        $this->shift('pagi')->update(['recap_opens_before_end_minutes' => 120]);
+
+        $this->travelTo('2026-11-10 13:55'); // pagi dibuka 2 jam sebelum 16:00 = 14:00
+        $this->assertSame('upcoming', $this->statuses()['pagi@11-10']);
+        $this->travelTo('2026-11-10 14:05');
+        $this->assertSame('open', $this->statuses()['pagi@11-10']);
+
+        $this->travelTo('2026-11-10 15:35'); // sore baru mulai 15:30 → sudah bisa direkap
+        $this->assertSame('open', $this->statuses()['sore@11-10']);
+        $this->assertSame('Sejak shift mulai', $this->shift('sore')->recapOpeningLabel());
+        $this->assertStringStartsWith('Default', $this->outlet->shifts()->create(['name' => 'middle', 'label' => 'Middle', 'start_time' => '11:00', 'end_time' => '19:00', 'capacity' => 1])->fresh()->recapOpeningLabel());
+    }
+
+    public function test_recap_page_explains_shifts_that_cannot_be_picked_yet(): void
+    {
+        $this->travelTo('2026-11-10 20:59');
+        $emp = Employee::factory()->create();
+
+        $this->actingAs($emp, 'employee')->get('/karyawan/rekap?outlet='.$this->outlet->id)->assertOk()
+            ->assertSee('Susulan · ditinjau admin')
+            ->assertSee('Belum dibuka')
+            ->assertSee('dibuka pukul 22:00')
+            ->assertSee('Simpan pembukuan');
+    }
 }

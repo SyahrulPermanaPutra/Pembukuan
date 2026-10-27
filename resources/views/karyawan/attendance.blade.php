@@ -19,14 +19,16 @@
 
 @if ($shifts === [])
   <div class="card center">
-    <strong>Tidak ada shift terjadwal untukmu saat ini.</strong>
-    <p class="small muted">Absen masuk dibuka {{ config('absensi.check_in_opens_before_minutes') }} menit sebelum shift mulai. Lihat <a href="{{ route('karyawan.schedule') }}">Jadwal Saya</a>.</p>
+    <strong>Kamu tidak punya jadwal shift hari ini.</strong>
+    <p class="small muted">Bila kamu tetap masuk (mis. menggantikan teman), pilih shift di bagian <strong>Tidak ada di jadwal?</strong> di bawah. Cek juga <a href="{{ route('karyawan.schedule') }}">Jadwal Saya</a>.</p>
   </div>
 @endif
 
 @foreach ($shifts as $s)
   @php($key = $s['shift']->id.'|'.$s['date'])
   <div class="card">
+    @php($badge = ['check_in' => ['badge-ok', 'Bisa absen masuk'], 'check_out' => ['badge-ok', 'Bisa absen pulang'], 'upcoming' => ['badge-muted', 'Belum dibuka'], 'done' => ['badge-muted', '✓ Selesai'], 'missed' => ['badge-danger', 'Terlewat'], 'blocked' => ['badge-warn', 'Belum bisa absen']][$s['status']])
+    <p class="shift-status"><span class="badge {{ $badge[0] }}">{{ $badge[1] }}</span></p>
     <h3 style="margin-bottom:4px">{{ $s['shift']->label }} · {{ $s['outlet']->name }}</h3>
     <p class="small muted" style="margin-top:0">
       {{ \Illuminate\Support\Carbon::parse($s['date'])->translatedFormat('l, d M') }} · {{ $time($s['starts_at']) }}–{{ $time($s['ends_at']) }}
@@ -65,9 +67,10 @@
         <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
         <button class="btn btn-block" type="submit" disabled data-label="{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}">Menunggu lokasi HP…</button>
       </form>
-    @elseif (! $s['check_in'] && ! $s['blocked_reason'])
-      <p class="small muted">Absen masuk dibuka pukul {{ $time($s['starts_at']->subMinutes((int) config('absensi.check_in_opens_before_minutes'))) }}.</p>
     @endif
+    @unless ($s['status'] === 'blocked')
+      <p class="small muted" style="margin-bottom:0">{{ $s['note'] }}</p>
+    @endunless
     @if ($s['can_cancel'])
       <form method="post" action="{{ route('karyawan.attendance.cancel', $s['check_in']) }}" style="margin-top:8px"
             data-confirm="Batalkan absen masuk {{ $s['shift']->label }} {{ $s['outlet']->name }}?" onsubmit="return confirm(this.dataset.confirm)">
@@ -79,7 +82,7 @@
   </div>
 @endforeach
 
-<details class="card">
+<details class="card" @if ($shifts === []) open @endif>
   <summary><strong>Tidak ada di jadwal?</strong> <span class="small muted">(mis. menggantikan teman)</span></summary>
   <p class="small muted">Absen tetap tercatat, tetapi ditinjau admin. Bila kamu menggantikan teman, sebaiknya ajukan perubahan jadwal juga.</p>
   <form method="get" class="toolbar" style="margin:0 0 8px">
@@ -88,15 +91,19 @@
     </select>
   </form>
   @forelse ($unscheduled as $u)
-    <form method="post" action="{{ route('karyawan.attendance.store') }}" class="attendance-form" style="margin-bottom:8px">
-      @csrf
-      <input type="hidden" name="shift_key" value="{{ $u['shift']->id }}|{{ $u['date'] }}">
-      <input type="hidden" name="type" value="check_in">
-      <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
-      <button class="btn btn-outline btn-block" type="submit" disabled data-label="Absen masuk {{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }})">Menunggu lokasi HP…</button>
-    </form>
+    @if ($u['can_check_in'])
+      <form method="post" action="{{ route('karyawan.attendance.store') }}" class="attendance-form" style="margin-bottom:8px">
+        @csrf
+        <input type="hidden" name="shift_key" value="{{ $u['shift']->id }}|{{ $u['date'] }}">
+        <input type="hidden" name="type" value="check_in">
+        <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
+        <button class="btn btn-outline btn-block" type="submit" disabled data-label="Absen masuk {{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }})">Menunggu lokasi HP…</button>
+      </form>
+    @else
+      <p class="small" style="margin:0 0 8px">{{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }}) · <span class="muted">absen masuk {{ $u['note'] }}</span></p>
+    @endif
   @empty
-    <p class="small muted">Belum ada shift {{ $outlet?->name }} yang bisa diabsen sekarang.</p>
+    <p class="small muted">Tidak ada shift lain di {{ $outlet?->name }} hari ini.</p>
   @endforelse
 </details>
 

@@ -15,7 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class OutletShift extends Model
 {
-    protected $fillable = ['outlet_id', 'name', 'label', 'start_time', 'end_time', 'capacity', 'fill_mode', 'requires_recap', 'sort_order'];
+    /** Nilai recap_opens_before_end_minutes untuk "rekap boleh sejak shift mulai". */
+    public const RECAP_FROM_START = 1440;
+
+    protected $fillable = ['outlet_id', 'name', 'label', 'start_time', 'end_time', 'capacity', 'fill_mode', 'requires_recap', 'recap_opens_before_end_minutes', 'sort_order'];
 
     protected function casts(): array
     {
@@ -24,12 +27,47 @@ class OutletShift extends Model
             'sort_order' => 'integer',
             'fill_mode' => ShiftFillMode::class,
             'requires_recap' => 'boolean',
+            'recap_opens_before_end_minutes' => 'integer',
         ];
     }
 
     public function outlet(): BelongsTo
     {
         return $this->belongsTo(Outlet::class);
+    }
+
+    /**
+     * Berapa menit sebelum shift selesai rekap pembukuan boleh dikirim (diatur per shift di
+     * Outlet → Shift; kosong = default KASIR_RECAP_OPENS_BEFORE_END_MINUTES).
+     */
+    /**
+     * Pilihan jam buka rekap di panel (menit sebelum shift selesai).
+     *
+     * @return array<int, string>
+     */
+    public static function recapOpeningOptions(): array
+    {
+        return [
+            30 => '30 menit sebelum shift selesai',
+            60 => '1 jam sebelum shift selesai',
+            90 => '1,5 jam sebelum shift selesai',
+            120 => '2 jam sebelum shift selesai',
+            180 => '3 jam sebelum shift selesai',
+            self::RECAP_FROM_START => 'Sejak shift mulai',
+        ];
+    }
+
+    public function recapOpeningLabel(): string
+    {
+        $minutes = $this->recapOpensBeforeEndMinutes();
+        $label = self::recapOpeningOptions()[$minutes] ?? "{$minutes} menit sebelum shift selesai";
+
+        return $this->recap_opens_before_end_minutes === null ? "Default ({$label})" : $label;
+    }
+
+    public function recapOpensBeforeEndMinutes(): int
+    {
+        return $this->recap_opens_before_end_minutes ?? (int) config('kasir.recap_opens_before_end_minutes');
     }
 
     /**

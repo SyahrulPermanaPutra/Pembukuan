@@ -477,4 +477,26 @@ class AttendancePortalTest extends TestCase
         Livewire::actingAs($admin)->test(ListAttendances::class)
             ->assertTableActionHidden('addCheckOut', $checkIn);
     }
+
+    public function test_shift_status_tells_when_check_in_opens_or_was_missed(): void
+    {
+        $this->travelTo('2026-11-10 06:00');
+        $this->get('/karyawan/absensi')->assertOk()->assertSee('Belum dibuka')->assertSee('Absen masuk dibuka pukul 07:30');
+
+        $this->travelTo('2026-11-10 17:00'); // shift pagi selesai 16:00 tanpa absen masuk
+        $this->get('/karyawan/absensi')->assertOk()
+            ->assertSee('Terlewat')
+            ->assertSee('Absen masuk terlewat')
+            ->assertDontSee('dibuka pukul 07:30');
+    }
+
+    public function test_without_schedule_the_page_points_to_unscheduled_shifts_with_their_opening_time(): void
+    {
+        $this->travelTo('2026-11-11 08:00'); // tidak ada jadwal di tanggal ini
+
+        $this->get('/karyawan/absensi?outlet='.$this->outlet->id)->assertOk()
+            ->assertSee('Kamu tidak punya jadwal shift hari ini')
+            ->assertSee('Absen masuk Shift Pagi')
+            ->assertSee('absen masuk dibuka pukul 14:30');
+    }
 }

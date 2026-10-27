@@ -28,6 +28,7 @@ class RecapController extends Controller
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
         abort_if($outlet === null, 404);
 
+        $statuses = $resolver->shiftStatuses($outlet);
         $open = $resolver->openShifts($outlet);
         $selectedKey = old('shift_key', $request->query('shift'));
         $selected = collect($open)->first(fn (array $o) => $o['shift']->id.'|'.$o['date'] === $selectedKey) ?? ($open[0] ?? null);
@@ -37,7 +38,7 @@ class RecapController extends Controller
             'employee' => $employee,
             'outlet' => $outlet,
             'outlets' => $outlets,
-            'openShifts' => $open,
+            'statuses' => $statuses,
             'selected' => $selected,
             'scheduled' => $scheduled,
             'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),

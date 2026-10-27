@@ -15,6 +15,7 @@ use App\Filament\Resources\StockCounts\Pages\ListStockCounts;
 use App\Models\BookkeepingEntry;
 use App\Models\Employee;
 use App\Models\Outlet;
+use App\Models\OutletShift;
 use App\Models\PinChangeRequest;
 use App\Models\ScheduleSlot;
 use App\Models\StockCount;
@@ -153,6 +154,20 @@ class AdminPanelTest extends TestCase
 
         $this->assertTrue($pagi->isInUse());
         $this->assertModelExists($pagi);
+    }
+
+    public function test_admin_sets_when_recap_opens_per_shift(): void
+    {
+        $outlet = Outlet::factory()->withShifts()->create();
+        $sore = $outlet->shifts()->where('name', 'sore')->first();
+
+        Livewire::actingAs($this->admin)
+            ->test(ShiftsRelationManager::class, ['ownerRecord' => $outlet, 'pageClass' => EditOutlet::class])
+            ->assertSee('Rekap dibuka')
+            ->callTableAction('edit', $sore, ['recap_opens_before_end_minutes' => OutletShift::RECAP_FROM_START])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(OutletShift::RECAP_FROM_START, $sore->fresh()->recap_opens_before_end_minutes);
     }
 
     public function test_inactive_admin_cannot_open_payslips(): void

@@ -94,7 +94,8 @@ Rekap pembukuan per shift **diisi karyawan dari HP masing-masing** lewat portal 
 - Karyawan hanya melihat daftar shift yang tercatat atas namanya, tanpa bisa mengubah rekap.
 - Tablet outlet (`/input`, akun role *outlet*) dimatikan secara default; `KASIR_TABLET_ENABLED=true` untuk memakainya sebagai cadangan.
 
-- Shift yang **sedang dibuka**: mulai `KASIR_RECAP_OPENS_BEFORE_END_MINUTES` (default 60) sebelum jam selesai sampai `KASIR_RECAP_GRACE_MINUTES` (default 180) sesudahnya, agar rekap tidak terkirim pagi-pagi dengan omzet hampir nol.
+- **Kapan rekap dibuka** diatur per shift di panel (*Outlet → Shift → Rekap mulai bisa dikirim*): 30 menit–3 jam sebelum shift selesai, atau *sejak shift mulai*. Kosong = default `KASIR_RECAP_OPENS_BEFORE_END_MINUTES` (60). Batas rekap normal `KASIR_RECAP_GRACE_MINUTES` (180) sesudah selesai.
+- Halaman Rekap menampilkan **semua shift beserta statusnya**: *Sudah direkap* (oleh siapa, jam berapa), *Bisa direkap* (sampai jam berapa), *Susulan · ditinjau admin*, *Belum dibuka* (dibuka pukul berapa), dan *Ditutup* (hubungi admin). Hanya *Bisa direkap* dan *Susulan* yang bisa dipilih. Shift hari ini selalu tampil; shift kemarin tampil selama masih bisa disusulkan, baru direkap hari ini, atau baru ditutup.
 - **Rekap susulan**: shift yang terlewat (mis. shift sore 23:00 yang lupa direkap) masih bisa direkap sampai `KASIR_LATE_RECAP_UNTIL` (default 12:00) hari berikutnya, tetap tercatat di tanggal shift dimulai, dan otomatis ditandai *perlu ditinjau* (belum dihitung gaji sampai dicek admin). Lewat dari itu, admin mengisi rekap dari panel, dihitung server dari `outlet_shifts`. Shift yang tidak wajib rekap (mis. middle) diatur lewat toggle *Wajib rekap* di konfigurasi shift.
 - Rekap pada tanggal yang gajinya sudah ditandai dibayar terkunci (tidak bisa diubah/dihapus).
 - Shift yang sudah dipakai jadwal atau rekap tidak bisa dihapus dari konfigurasi outlet.

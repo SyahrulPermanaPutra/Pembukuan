@@ -35,13 +35,25 @@ use Illuminate\Validation\ValidationException;
  */
 class AttendanceRecorder
 {
+    public const UPCOMING = 'upcoming';   // belum dibuka
+
+    public const CHECK_IN = 'check_in';   // bisa absen masuk
+
+    public const CHECK_OUT = 'check_out'; // bisa absen pulang
+
+    public const DONE = 'done';           // masuk & pulang tercatat
+
+    public const MISSED = 'missed';       // jendela absen sudah lewat
+
+    public const BLOCKED = 'blocked';     // jendela buka, tetapi masih tercatat di shift lain / bentrok
+
     public function __construct(private Geofence $geofence) {}
 
     /**
      * Shift jadwal karyawan hari ini (dan shift semalam yang belum lewat batas pulang), plus shift
      * tanpa jadwal yang sudah ia absen masuk. Shift yang belum dibuka tetap tampil (tombol nonaktif).
      *
-     * @return list<array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string}>
+     * @return list<array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string, status: string, note: string}>
      */
     public function openShifts(Employee $employee, ?CarbonInterface $now = null): array
     {
@@ -74,7 +86,7 @@ class AttendanceRecorder
                     default => null,
                 };
 
-                return $reason ? ['can_check_in' => false, 'blocked_reason' => $reason] + $o : $o;
+                return $reason ? ['can_check_in' => false, 'blocked_reason' => $reason, 'status' => self::BLOCKED, 'note' => $reason] + $o : $o;
             })
             ->filter(fn (array $o) => $now->lte($o['ends_at']->addMinutes($grace)))
             ->sortBy(fn (array $o) => $o['starts_at']->getTimestamp())
@@ -83,9 +95,11 @@ class AttendanceRecorder
     }
 
     /**
-     * Shift di outlet tertentu yang bisa diabsen masuk TANPA jadwal (mis. menggantikan teman).
+     * Shift di outlet tertentu untuk absen masuk TANPA jadwal (mis. menggantikan teman):
+     * semua shift hari ini (plus shift semalam yang masih berjalan) beserta kapan absen masuknya dibuka.
+     * Shift yang sudah tampil di daftar jadwal karyawan tidak diulang.
      *
-     * @return list<array{shift: OutletShift, date: string, starts_at: CarbonImmutable, ends_at: CarbonImmutable}>
+     * @return list<array{shift: OutletShift, date: string, starts_at: CarbonImmutable, ends_at: CarbonImmutable, can_check_in: bool, note: ?string}>
      */
     public function unscheduledShifts(Employee $employee, Outlet $outlet, ?CarbonInterface $now = null): array
     {
@@ -97,18 +111,33 @@ class AttendanceRecorder
         $done = Attendance::query()->notCancelled()->where('employee_id', $employee->id)->where('type', AttendanceType::CheckIn)
             ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])
             ->get()->map(fn (Attendance $a) => $a->outlet_shift_id.'|'.$a->work_date->toDateString());
+        $opensBefore = (int) config('absensi.check_in_opens_before_minutes');
 
         $list = [];
         foreach ($outlet->shifts()->get() as $shift) {
             foreach ([$now->subDay(), $now] as $day) {
                 $key = $shift->id.'|'.$day->toDateString();
                 [$start, $end] = $shift->windowOn($day);
-                if ($this->checkInOpen($start, $end, $now) && ! $taken->contains($key) && ! $done->contains($key)
-                    && ! $this->conflictingCheckIn($employee, $shift, $day->toDateString())) {
-                    $list[] = ['shift' => $shift, 'date' => $day->toDateString(), 'starts_at' => $start, 'ends_at' => $end];
+                $isToday = $day->isSameDay($now);
+                $open = $this->checkInOpen($start, $end, $now);
+                // Shift kemarin hanya relevan bila masih berjalan (lewat tengah malam).
+                if ((! $isToday && ! $open) || $taken->contains($key) || $done->contains($key)
+                    || $this->conflictingCheckIn($employee, $shift, $day->toDateString())) {
+                    continue;
                 }
+                $list[] = [
+                    'shift' => $shift, 'date' => $day->toDateString(), 'starts_at' => $start, 'ends_at' => $end,
+                    'can_check_in' => $open,
+                    'note' => match (true) {
+                        $open => null,
+                        $now->lt($start) => 'dibuka pukul '.$start->subMinutes($opensBefore)->format('H:i'),
+                        default => 'sudah lewat',
+                    },
+                ];
             }
         }
+
+        usort($list, fn (array $a, array $b) => $a['starts_at'] <=> $b['starts_at']);
 
         return $list;
     }
@@ -313,7 +342,7 @@ class AttendanceRecorder
 
     /**
      * @param  Collection<int, Attendance>  $records
-     * @return array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string}
+     * @return array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string, status: string, note: string}
      */
     private function describe(OutletShift $shift, string $date, ?ScheduleSlot $slot, Collection $records, CarbonImmutable $now): array
     {
@@ -321,6 +350,22 @@ class AttendanceRecorder
         $mine = $records->where('outlet_shift_id', $shift->id)->filter(fn (Attendance $a) => $a->work_date->toDateString() === $date);
         $in = $mine->firstWhere('type', AttendanceType::CheckIn);
         $out = $mine->firstWhere('type', AttendanceType::CheckOut);
+
+        $canIn = ! $in && $this->checkInOpen($start, $end, $now);
+        $canOut = $in && ! $out && $this->checkOutOpen($start, $end, $now);
+        $inOpensAt = $start->subMinutes((int) config('absensi.check_in_opens_before_minutes'));
+        $outClosesAt = $end->addMinutes((int) config('absensi.check_out_grace_minutes'));
+        $at = fn (CarbonImmutable $t) => $t->isSameDay($now) ? $t->format('H:i') : $t->translatedFormat('D d M H:i');
+
+        [$status, $note] = match (true) {
+            $in && $out => [self::DONE, 'Absen masuk & pulang sudah tercatat.'],
+            $canIn => [self::CHECK_IN, 'Absen masuk dibuka sampai '.$at($end).'.'],
+            $canOut => [self::CHECK_OUT, 'Absen pulang bisa sampai '.$at($outClosesAt).'.'],
+            ! $in && $now->lt($inOpensAt) => [self::UPCOMING, 'Absen masuk dibuka pukul '.$at($inOpensAt).'.'],
+            ! $in => [self::MISSED, 'Absen masuk terlewat (ditutup '.$at($end).'). Hubungi admin bila kamu masuk kerja.'],
+            $now->lt($start) => [self::UPCOMING, 'Sudah absen masuk. Absen pulang dibuka pukul '.$at($start).'.'],
+            default => [self::MISSED, 'Absen pulang terlewat (ditutup '.$at($outClosesAt).'). Hubungi admin.'],
+        };
 
         return [
             'shift' => $shift,
@@ -331,10 +376,12 @@ class AttendanceRecorder
             'ends_at' => $end,
             'check_in' => $in,
             'check_out' => $out,
-            'can_check_in' => ! $in && $this->checkInOpen($start, $end, $now),
-            'can_check_out' => $in && ! $out && $this->checkOutOpen($start, $end, $now),
+            'can_check_in' => $canIn,
+            'can_check_out' => $canOut,
             'can_cancel' => $in && ! $out && $this->canCancel($in, $now),
             'blocked_reason' => null,
+            'status' => $status,
+            'note' => $note,
         ];
     }
 

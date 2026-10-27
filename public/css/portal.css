@@ -62,6 +62,8 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .75rem; font-weight: 600; background: #E7EFE9; color: var(--green); }
 .badge-warn { background: var(--warn-bg); color: #92400e; }
 .badge-danger { background: #FDE2E0; color: #7A1C16; }
+.badge-ok { background: var(--ok-bg); color: var(--green); border: 1px solid var(--green); }
+.badge-muted { background: #EEF0EE; color: #4B5563; }
 
 /* Kalender request */
 .req-table th, .req-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: center; }
@@ -88,6 +90,9 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .recap-shift > span small { display: block; }
 .recap-shift input:checked + span { border-color: var(--green); background: var(--ok-bg); }
 .recap-shift input:focus-visible + span { outline: 3px solid #8CC5A0; outline-offset: 1px; }
+.recap-shift.disabled > span { cursor: default; background: #F7F8F7; color: #4B5563; }
+.recap-shift .recap-status { margin-top: 6px; }
+.shift-status { margin: 0 0 4px; }
 input.money { text-align: right; font-variant-numeric: tabular-nums; }
 .recap-selisih { display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; font-weight: 700; }
 .recap-selisih output { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
