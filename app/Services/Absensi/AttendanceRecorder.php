@@ -21,9 +21,12 @@ use Illuminate\Validation\ValidationException;
  *   pulang dibuka sejak shift mulai (setelah absen masuk) sampai `check_out_grace_minutes` sesudahnya.
  * - Tanggal kerja = tanggal shift dimulai (shift lewat tengah malam tetap di tanggal mulainya).
  * - Masuk lewat dari jam mulai + toleransi → late_minutes; pulang sebelum jam selesai − toleransi → early_minutes.
- * - Ditandai untuk ditinjau admin bila: tidak terjadwal di shift itu, di luar radius outlet,
- *   lokasi HP tidak tersedia, atau akurasi GPS rendah. Absen tetap tersimpan.
+ * - Ditandai untuk ditinjau admin bila: tidak terjadwal di shift itu, outlet belum punya koordinat,
+ *   di luar radius outlet, lokasi HP tidak tersedia, akurasi GPS rendah, atau durasi kerja di bawah
+ *   `min_work_minutes`. Absen tetap tersimpan.
  * - 1 absen masuk & 1 absen pulang per (karyawan, tanggal kerja, shift outlet).
+ * - Tidak bisa absen masuk shift lain selama masih ada absen masuk yang belum absen pulang
+ *   (dan jendela pulangnya belum tutup), mis. masih tercatat di outlet lain.
  */
 class AttendanceRecorder
 {
@@ -51,9 +54,11 @@ class AttendanceRecorder
         }
 
         $grace = (int) config('absensi.check_out_grace_minutes');
+        $active = $this->activeCheckIn($employee, $now);
 
         return $candidates
             ->map(fn (array $c) => $this->describe($c[0], $c[1], $c[2], $records, $now))
+            ->map(fn (array $o) => $active && ! $this->isSameShift($active, $o['shift'], $o['date']) ? ['can_check_in' => false] + $o : $o)
             ->filter(fn (array $o) => $now->lte($o['ends_at']->addMinutes($grace)))
             ->sortBy(fn (array $o) => $o['starts_at']->getTimestamp())
             ->values()
@@ -68,6 +73,9 @@ class AttendanceRecorder
     public function unscheduledShifts(Employee $employee, Outlet $outlet, ?CarbonInterface $now = null): array
     {
         $now = CarbonImmutable::instance($now ?? now());
+        if ($this->activeCheckIn($employee, $now)) {
+            return [];
+        }
         $taken = collect($this->openShifts($employee, $now))->map(fn (array $o) => $o['shift']->id.'|'.$o['date']);
         $done = Attendance::query()->where('employee_id', $employee->id)->where('type', AttendanceType::CheckIn)
             ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])
@@ -108,7 +116,7 @@ class AttendanceRecorder
         [$start, $end] = $shift->windowOn(CarbonImmutable::parse($date));
         $existing = Attendance::query()->where('employee_id', $employee->id)
             ->where('work_date', $date)->where('outlet_shift_id', $shift->id)->get()->keyBy(fn (Attendance $a) => $a->type->value);
-        $tolerance = (int) config('absensi.late_tolerance_minutes');
+        $durationReason = null;
 
         if ($type === AttendanceType::CheckIn) {
             if ($existing->has(AttendanceType::CheckIn->value)) {
@@ -117,8 +125,9 @@ class AttendanceRecorder
             if (! $this->checkInOpen($start, $end, $now)) {
                 $fail('Absen masuk shift ini dibuka '.config('absensi.check_in_opens_before_minutes').' menit sebelum mulai ('.$start->format('H:i').') sampai shift selesai ('.$end->format('H:i').').');
             }
-            $late = (int) floor($start->diffInMinutes($now, false));
-            $timing = ['late_minutes' => $late > $tolerance ? $late : null];
+            if ($active = $this->activeCheckIn($employee, $now)) {
+                $fail($this->activeCheckInMessage($active));
+            }
         } else {
             if (! $existing->has(AttendanceType::CheckIn->value)) {
                 $fail('Absen masuk dulu sebelum absen pulang.');
@@ -129,9 +138,12 @@ class AttendanceRecorder
             if (! $this->checkOutOpen($start, $end, $now)) {
                 $fail('Absen pulang shift ini sudah ditutup (batas '.$end->addMinutes((int) config('absensi.check_out_grace_minutes'))->format('d M H:i').'). Hubungi admin.');
             }
-            $early = (int) floor($now->diffInMinutes($end, false));
-            $timing = ['early_minutes' => $early > $tolerance ? $early : null];
+            $worked = (int) floor($existing->get(AttendanceType::CheckIn->value)->recorded_at->diffInMinutes($now, false));
+            if ($worked < (int) config('absensi.min_work_minutes')) {
+                $durationReason = "Durasi kerja hanya {$worked} menit";
+            }
         }
+        $timing = $this->timing($type, $start, $end, $now);
 
         $slot = ScheduleSlot::query()->where('employee_id', $employee->id)
             ->where('date', $date)->where('outlet_shift_id', $shift->id)->first();
@@ -139,6 +151,7 @@ class AttendanceRecorder
         $reasons = array_filter([
             $slot ? null : "Tidak terjadwal di {$shift->label} {$outlet->name}",
             $locationReason,
+            $durationReason,
         ]);
 
         try {
@@ -151,13 +164,62 @@ class AttendanceRecorder
                 'type' => $type,
                 'recorded_at' => $now,
                 'is_flagged' => $reasons !== [],
-                'flag_reason' => $reasons ? implode(' · ', $reasons) : null,
+                'flag_reason' => $reasons ? mb_substr(implode(' · ', $reasons), 0, 255) : null,
                 'ip' => $ip,
                 'user_agent' => $userAgent !== null ? substr($userAgent, 0, 255) : null,
             ]);
         } catch (UniqueConstraintViolationException) {
             $fail($type === AttendanceType::CheckIn ? 'Kamu sudah absen masuk di shift ini.' : 'Kamu sudah absen pulang di shift ini.');
         }
+    }
+
+    /**
+     * Kolom terlambat/pulang awal untuk absen pada jam $at di shift [$start, $end].
+     *
+     * @return array{late_minutes?: ?int, early_minutes?: ?int}
+     */
+    public function timing(AttendanceType $type, CarbonInterface $start, CarbonInterface $end, CarbonInterface $at): array
+    {
+        $tolerance = (int) config('absensi.late_tolerance_minutes');
+
+        if ($type === AttendanceType::CheckIn) {
+            $late = (int) floor($start->diffInMinutes($at, false));
+
+            return ['late_minutes' => $late > $tolerance ? $late : null];
+        }
+        $early = (int) floor($at->diffInMinutes($end, false));
+
+        return ['early_minutes' => $early > $tolerance ? $early : null];
+    }
+
+    /**
+     * Absen masuk karyawan yang belum absen pulang dan jendela pulangnya masih buka (absen yang ditolak admin diabaikan).
+     */
+    public function activeCheckIn(Employee $employee, ?CarbonInterface $now = null): ?Attendance
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+        $grace = (int) config('absensi.check_out_grace_minutes');
+        $records = Attendance::query()->with('outletShift.outlet')->where('employee_id', $employee->id)
+            ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])->get();
+        $checkedOut = $records->where('type', AttendanceType::CheckOut)
+            ->map(fn (Attendance $a) => $a->outlet_shift_id.'|'.$a->work_date->toDateString());
+
+        return $records
+            ->where('type', AttendanceType::CheckIn)
+            ->reject(fn (Attendance $a) => $a->isRejected() || $checkedOut->contains($a->outlet_shift_id.'|'.$a->work_date->toDateString()))
+            ->filter(fn (Attendance $a) => $now->lte($a->outletShift->windowOn($a->work_date)[1]->addMinutes($grace)))
+            ->sortByDesc('recorded_at')
+            ->first();
+    }
+
+    public function activeCheckInMessage(Attendance $active): string
+    {
+        return "Kamu masih tercatat masuk di {$active->outletShift->label} {$active->outletShift->outlet->name} sejak {$active->recorded_at->format('H:i')}. Absen pulang dulu di shift itu.";
+    }
+
+    private function isSameShift(Attendance $attendance, OutletShift $shift, string $date): bool
+    {
+        return $attendance->outlet_shift_id === $shift->id && $attendance->work_date->toDateString() === $date;
     }
 
     /**
@@ -207,7 +269,7 @@ class AttendanceRecorder
         $position = ['latitude' => $lat, 'longitude' => $lng, 'accuracy_m' => $acc];
 
         if (! $outlet->hasCoordinates()) {
-            return [$position, null]; // outlet belum diatur koordinatnya: lokasi tidak dicek
+            return [$position, 'Outlet belum punya koordinat, lokasi tidak bisa dicek'];
         }
 
         $check = $this->geofence->check($outlet, $lat, $lng, $location['accuracy'] ?? null);

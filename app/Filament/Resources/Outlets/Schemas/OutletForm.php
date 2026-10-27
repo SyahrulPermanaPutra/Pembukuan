@@ -50,8 +50,9 @@ class OutletForm
                         TextInput::make('address')->label('Alamat')->maxLength(255)->columnSpanFull(),
                         TextInput::make('phone')->label('No. telepon')->tel()->maxLength(30),
                         TextInput::make('opening_hours')->label('Jam operasional')->placeholder('08.00 – 23.00')->maxLength(100),
-                        TextInput::make('latitude')->numeric()->minValue(-90)->maxValue(90)->step('any'),
-                        TextInput::make('longitude')->numeric()->minValue(-180)->maxValue(180)->step('any'),
+                        TextInput::make('latitude')->numeric()->minValue(-90)->maxValue(90)->step('any')->required()
+                            ->helperText('Wajib: tanpa koordinat, lokasi absen tidak bisa dicek. Ambil dari Google Maps (klik kanan titik outlet).'),
+                        TextInput::make('longitude')->numeric()->minValue(-180)->maxValue(180)->step('any')->required(),
                         TextInput::make('geofence_radius_m')
                             ->label('Radius geofence (meter)')
                             ->numeric()

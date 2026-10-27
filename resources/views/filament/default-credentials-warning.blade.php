@@ -31,3 +31,20 @@
         </x-slot>
     </x-filament::callout>
 @endif
+
+@php($outletsWithoutCoordinates = \App\Models\Outlet::active()->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude'))->orderBy('name')->get(['id', 'name']))
+@if ($outletsWithoutCoordinates->isNotEmpty())
+    <x-filament::callout
+        color="warning"
+        icon="heroicon-o-map-pin"
+        heading="Outlet belum punya koordinat"
+        style="margin-bottom: 1.5rem"
+    >
+        <x-slot name="description">
+            Lokasi absen di outlet ini tidak bisa dicek, jadi semua absennya ditandai untuk ditinjau:
+            @foreach ($outletsWithoutCoordinates as $outletWithoutCoordinates)
+                <a href="{{ \App\Filament\Resources\Outlets\OutletResource::getUrl('edit', ['record' => $outletWithoutCoordinates]) }}" style="text-decoration: underline; font-weight: 600">{{ $outletWithoutCoordinates->name }}</a>@if (! $loop->last), @endif
+            @endforeach
+        </x-slot>
+    </x-filament::callout>
+@endif

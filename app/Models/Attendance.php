@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\DateOnly;
+use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,8 +17,9 @@ class Attendance extends Model
 {
     protected $fillable = [
         'employee_id', 'outlet_id', 'outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
-        'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
-        'is_flagged', 'flag_reason', 'reviewed_by', 'reviewed_at', 'ip', 'user_agent',
+        'original_recorded_at', 'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
+        'is_flagged', 'flag_reason', 'review_status', 'reviewed_by', 'reviewed_at', 'review_note',
+        'corrected_by', 'corrected_at', 'correction_note', 'ip', 'user_agent',
     ];
 
     protected function casts(): array
@@ -26,7 +28,10 @@ class Attendance extends Model
             'type' => AttendanceType::class,
             'work_date' => DateOnly::class,
             'recorded_at' => 'datetime',
+            'original_recorded_at' => 'datetime',
+            'review_status' => AttendanceReviewStatus::class,
             'reviewed_at' => 'datetime',
+            'corrected_at' => 'datetime',
             'late_minutes' => 'integer',
             'early_minutes' => 'integer',
             'latitude' => 'float',
@@ -62,9 +67,24 @@ class Attendance extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
+    public function corrector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'corrected_by');
+    }
+
     public function scopeFlagged(Builder $query): Builder
     {
         return $query->where('is_flagged', true);
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->review_status === AttendanceReviewStatus::Rejected;
+    }
+
+    public function isCorrected(): bool
+    {
+        return $this->corrected_at !== null;
     }
 
     /**

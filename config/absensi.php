@@ -24,4 +24,7 @@ return [
     // Absen pulang masih bisa sampai sekian menit setelah shift selesai.
     'check_out_grace_minutes' => (int) env('ABSENSI_CHECKOUT_GRACE_MINUTES', 180),
 
+    // Absen pulang kurang dari sekian menit setelah absen masuk = ditandai untuk ditinjau.
+    'min_work_minutes' => (int) env('ABSENSI_MIN_WORK_MINUTES', 30),
+
 ];

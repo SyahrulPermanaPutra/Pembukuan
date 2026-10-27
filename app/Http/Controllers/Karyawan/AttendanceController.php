@@ -25,6 +25,7 @@ class AttendanceController extends Controller
         $outlets = Outlet::active()->ordered()->get(['id', 'name']);
         $outletId = $request->integer('outlet') ?: $employee->currentOutletId();
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
+        $active = $recorder->activeCheckIn($employee);
 
         return view('karyawan.attendance', [
             'employee' => $employee,
@@ -32,6 +33,7 @@ class AttendanceController extends Controller
             'outlets' => $outlets,
             'outlet' => $outlet,
             'unscheduled' => $outlet ? $recorder->unscheduledShifts($employee, $outlet) : [],
+            'activeCheckInMessage' => $active ? $recorder->activeCheckInMessage($active) : null,
             'history' => Attendance::query()->with(['outlet:id,name', 'outletShift:id,label'])
                 ->where('employee_id', $employee->id)->latest('recorded_at')->limit(14)->get(),
         ]);

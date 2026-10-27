@@ -13,6 +13,10 @@
 
 <p class="small muted" id="loc-status" role="status">Mengambil lokasi HP… (dipakai untuk memastikan absen dari outlet)</p>
 
+@if ($activeCheckInMessage)
+  <div class="flash flash-error" role="status">{{ $activeCheckInMessage }}</div>
+@endif
+
 @if ($shifts === [])
   <div class="card center">
     <strong>Tidak ada shift terjadwal untukmu saat ini.</strong>
@@ -39,7 +43,7 @@
               @if ($rec)
                 <strong>{{ $time($rec->recorded_at) }}</strong>
                 @if ($rec->timingLabel())<span class="badge badge-warn">{{ $rec->timingLabel() }}</span>@endif
-                @if ($rec->is_flagged)<span class="badge badge-danger" title="{{ $rec->flag_reason }}">ditinjau admin</span>@endif
+                @include('karyawan.partials.attendance-review', ['attendance' => $rec])
               @else
                 <span class="muted">belum</span>
               @endif
@@ -55,7 +59,7 @@
         <input type="hidden" name="shift_key" value="{{ $key }}">
         <input type="hidden" name="type" value="{{ $s['can_check_in'] ? 'check_in' : 'check_out' }}">
         <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
-        <button class="btn btn-block" type="submit">{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}</button>
+        <button class="btn btn-block" type="submit" disabled data-label="{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}">Menunggu lokasi HP…</button>
       </form>
     @elseif (! $s['check_in'])
       <p class="small muted">Absen masuk dibuka pukul {{ $time($s['starts_at']->subMinutes((int) config('absensi.check_in_opens_before_minutes'))) }}.</p>
@@ -77,7 +81,7 @@
       <input type="hidden" name="shift_key" value="{{ $u['shift']->id }}|{{ $u['date'] }}">
       <input type="hidden" name="type" value="check_in">
       <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
-      <button class="btn btn-outline btn-block" type="submit">Absen masuk {{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }})</button>
+      <button class="btn btn-outline btn-block" type="submit" disabled data-label="Absen masuk {{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }})">Menunggu lokasi HP…</button>
     </form>
   @empty
     <p class="small muted">Belum ada shift {{ $outlet?->name }} yang bisa diabsen sekarang.</p>
@@ -96,7 +100,8 @@
             <td>{{ $h->outlet->name }} · {{ $h->outletShift->label }}</td>
             <td>
               @if ($h->timingLabel())<span class="badge badge-warn">{{ $h->timingLabel() }}</span>@endif
-              @if ($h->is_flagged)<span class="badge badge-danger" title="{{ $h->flag_reason }}">ditinjau</span>@elseif (! $h->timingLabel())<span class="badge">Tepat waktu</span>@endif
+              @include('karyawan.partials.attendance-review', ['attendance' => $h])
+              @if (! $h->timingLabel() && ! $h->is_flagged && ! $h->review_status && ! $h->isCorrected())<span class="badge">Tepat waktu</span>@endif
             </td>
           </tr>
         @endforeach
@@ -107,20 +112,28 @@
 
 <script>
   (function () {
-    // Lokasi HP diisi ke semua form absen; bila tidak diizinkan, absen tetap bisa dikirim tetapi ditinjau admin.
+    // Tombol absen baru aktif setelah lokasi HP terbaca (atau gagal dibaca), agar absen tidak terkirim tanpa lokasi.
+    // Bila lokasi tidak diizinkan, absen tetap bisa dikirim tetapi ditinjau admin.
     const status = document.getElementById('loc-status');
+    const ready = () => document.querySelectorAll('.attendance-form button[data-label]').forEach(b => {
+      b.disabled = false; b.textContent = b.dataset.label;
+    });
     const fill = (lat, lng, acc) => document.querySelectorAll('.attendance-form').forEach(f => {
       f.elements.latitude.value = lat; f.elements.longitude.value = lng; f.elements.accuracy.value = acc;
     });
     if (!navigator.geolocation) {
       status.textContent = 'HP tidak mendukung lokasi — absen akan ditinjau admin.';
+      ready();
       return;
     }
     navigator.geolocation.getCurrentPosition(pos => {
       fill(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
-      status.textContent = 'Lokasi HP terbaca (±' + Math.round(pos.coords.accuracy) + ' m).';
+      status.textContent = 'Lokasi HP terbaca (±' + Math.round(pos.coords.accuracy) + ' m).'
+        + (pos.coords.accuracy > {{ (int) config('absensi.max_accuracy_m') }} ? ' Akurasi rendah — coba di luar ruangan / nyalakan GPS lalu muat ulang.' : '');
+      ready();
     }, () => {
       status.textContent = 'Lokasi tidak diizinkan — absen tetap bisa dikirim, tetapi akan ditinjau admin. Izinkan lokasi di browser agar langsung tercatat.';
+      ready();
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   })();
 </script>
