@@ -48,7 +48,7 @@ class ScheduleEditor
      * @param  array<int, int|null>  $assignments  slot_id => employee_id (null = kosongkan)
      * @return int jumlah slot yang berubah
      *
-     * @throws ValidationException bila satu orang ditaruh dua kali di shift yang sama
+     * @throws ValidationException bila satu orang ditaruh dua kali di shift yang sama, atau di dua outlet berbeda di hari yang sama
      */
     public function apply(string $date, array $assignments): int
     {
@@ -66,6 +66,18 @@ class ScheduleEditor
             if ($duplicates->isNotEmpty()) {
                 $codes = Employee::whereKey($duplicates->keys()->map(fn ($k) => (int) explode('|', $k)[0]))->pluck('code')->implode(', ');
                 throw ValidationException::withMessages(['assignments' => "Karyawan {$codes} dipilih lebih dari sekali pada shift yang sama."]);
+            }
+
+            // Satu orang hanya boleh di satu outlet per hari (shift apa pun). Double shift di outlet yang sama tetap boleh.
+            $crossOutlet = $slots->filter(fn (ScheduleSlot $s) => $final[$s->id] !== null)
+                ->groupBy(fn (ScheduleSlot $s) => $final[$s->id])
+                ->filter(fn ($group) => $group->pluck('outlet_id')->unique()->count() > 1);
+            if ($crossOutlet->isNotEmpty()) {
+                $codes = Employee::query()->whereKey($crossOutlet->keys())->pluck('code', 'id');
+                $details = $crossOutlet->map(fn ($group, $employeeId) => ($codes[$employeeId] ?? '?').' ('
+                    .$group->map(fn (ScheduleSlot $s) => "{$s->outlet->name} {$s->outletShift->label}")->implode(' & ').')')
+                    ->implode(', ');
+                throw ValidationException::withMessages(['assignments' => "Satu karyawan tidak boleh ditempatkan di dua outlet berbeda pada hari yang sama: {$details}."]);
             }
 
             $codes = Employee::query()->whereKey($final->filter()->unique()->values())->pluck('code', 'id');
