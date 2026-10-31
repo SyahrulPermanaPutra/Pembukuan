@@ -4,7 +4,6 @@ namespace App\Filament\Resources\BookkeepingEntries\Pages;
 
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Models\BookkeepingEntry;
-use App\Models\BookkeepingEntryEmployee;
 use App\Models\PayrollPayment;
 use App\Models\ScheduleSlot;
 use Filament\Actions\DeleteAction;
@@ -37,11 +36,12 @@ class EditBookkeepingEntry extends EditRecord
     {
         try {
             return DB::transaction(function () use ($record, $data) {
+                $oldShiftId = (int) $record->outlet_shift_id;
                 $record->update($data);
                 $changed = array_keys($record->getChanges());
 
                 if (array_intersect($changed, ['entry_date', 'outlet_id', 'outlet_shift_id']) !== []) {
-                    $this->moveParticipants($record);
+                    $this->moveParticipants($record, $oldShiftId);
                 }
 
                 $changedSections = array_intersect($changed, array_keys(BookkeepingEntry::checkSections()));
@@ -58,19 +58,29 @@ class EditBookkeepingEntry extends EditRecord
         }
     }
 
-    private function moveParticipants(BookkeepingEntry $entry): void
+    /**
+     * Pindahkan shift kerja petugas (dasar gaji) mengikuti rekap yang diedit.
+     * Hanya petugas yang tercatat di shift rekap lama yang ikut pindah shift; petugas shift lain
+     * (mis. Middle yang ikut rekap Pagi) tetap di shift-nya, hanya tanggalnya yang ikut berubah.
+     */
+    private function moveParticipants(BookkeepingEntry $entry, int $oldShiftId): void
     {
-        $slots = ScheduleSlot::query()
-            ->where('outlet_shift_id', $entry->outlet_shift_id)
-            ->where('date', $entry->entry_date->toDateString())
-            ->whereNotNull('employee_id')
-            ->pluck('id', 'employee_id');
+        $date = $entry->entry_date->toDateString();
 
-        $entry->participants()->get()->each(fn (BookkeepingEntryEmployee $participant) => $participant->update([
-            'outlet_shift_id' => $entry->outlet_shift_id,
-            'work_date' => $entry->entry_date->toDateString(),
-            'schedule_slot_id' => $slots[$participant->employee_id] ?? null,
-            'is_scheduled' => isset($slots[$participant->employee_id]),
-        ]));
+        foreach ($entry->participants()->get() as $participant) {
+            $shiftId = (int) $participant->outlet_shift_id === $oldShiftId ? $entry->outlet_shift_id : $participant->outlet_shift_id;
+            $slotId = ScheduleSlot::query()
+                ->where('outlet_shift_id', $shiftId)
+                ->where('date', $date)
+                ->where('employee_id', $participant->employee_id)
+                ->value('id');
+
+            $participant->update([
+                'outlet_shift_id' => $shiftId,
+                'work_date' => $date,
+                'schedule_slot_id' => $slotId,
+                'is_scheduled' => $slotId !== null,
+            ]);
+        }
     }
 }

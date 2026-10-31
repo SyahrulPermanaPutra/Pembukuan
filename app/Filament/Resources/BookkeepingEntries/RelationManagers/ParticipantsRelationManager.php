@@ -58,11 +58,25 @@ class ParticipantsRelationManager extends RelationManager
                             'is_scheduled' => false,
                         ];
                     })
-                    ->after(fn (BookkeepingEntryEmployee $record) => AuditLog::record('bookkeeping_participant_added', "bookkeeping_entry:{$record->bookkeeping_entry_id}", "employee:{$record->employee_id}")),
+                    ->after(function (BookkeepingEntryEmployee $record): void {
+                        AuditLog::record('bookkeeping_participant_added', "bookkeeping_entry:{$record->bookkeeping_entry_id}", "employee:{$record->employee_id}");
+                        $this->resetParticipantsCheck();
+                    }),
             ])
             ->recordActions([
                 DeleteAction::make()
-                    ->after(fn (BookkeepingEntryEmployee $record) => AuditLog::record('bookkeeping_participant_removed', "bookkeeping_entry:{$record->bookkeeping_entry_id}", "employee:{$record->employee_id}")),
+                    ->after(function (BookkeepingEntryEmployee $record): void {
+                        AuditLog::record('bookkeeping_participant_removed', "bookkeeping_entry:{$record->bookkeeping_entry_id}", "employee:{$record->employee_id}");
+                        $this->resetParticipantsCheck();
+                    }),
             ]);
+    }
+
+    /**
+     * Petugas = dasar gaji: setiap perubahan petugas membatalkan centang krosscek "Petugas" agar manajer mengecek ulang.
+     */
+    private function resetParticipantsCheck(): void
+    {
+        $this->getOwnerRecord()->checks()->where('section', 'participants')->delete();
     }
 }
