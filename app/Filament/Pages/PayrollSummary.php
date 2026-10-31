@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\PayrollPayment;
 use App\Models\ShiftRate;
 use App\Services\Payroll\PayrollCalculator;
+use App\Services\Payroll\PayrollPeriod;
 use App\Services\Payroll\SalarySummary;
 use App\Support\PanelAccess;
 use BackedEnum;
@@ -56,11 +57,11 @@ class PayrollSummary extends Page
         $this->to = $to->toDateString();
     }
 
-    public function applyMonth(int $monthsAgo): void
+    public function applyPeriod(int $periodsAgo): void
     {
-        $start = now()->toImmutable()->startOfMonth()->subMonthsNoOverflow($monthsAgo);
+        [$start, $end] = PayrollPeriod::before(today(), max($periodsAgo, 0));
         $this->from = $start->toDateString();
-        $this->to = $start->endOfMonth()->toDateString();
+        $this->to = $end->toDateString();
     }
 
     public function applyRange(string $from, string $to): void
@@ -86,6 +87,7 @@ class PayrollSummary extends Page
         return [
             'rangeFrom' => $from,
             'rangeTo' => $to,
+            'cutoffDay' => PayrollPeriod::cutoffDay(),
             'currentRate' => ShiftRate::amountOn(today()),
             'rates' => ShiftRate::timeline()->take(5),
             'summaries' => $summaries,

@@ -159,14 +159,16 @@ Hanya karyawan dengan role **Penanggung Jawab Stok** (*Stok → Penanggung Jawab
 
 Admin (*Stok*): **Stok Terkini** (stok per outlet, minimum bisa diedit langsung, badge jumlah stok menipis, tombol *Atur stok* untuk stok awal/koreksi), **Riwayat Stok**, **Transfer Antar Outlet**, **Hasil Opname** (rincian: pemakaian tercatat sejak opname sebelumnya, stok catatan, fisik, selisih, % dari pemakaian, plus petugas yang bertugas dan pemakaian per shift untuk menelusuri selisih; tombol *Opname oleh admin*), **Barang** (master). Dashboard menampilkan stok menipis, outlet yang belum opname, selisih minus opname terakhir, dan transfer yang belum diterima.
 
-## Modul Absensi (rencana, fondasi sudah ada)
+## Modul Absensi
 
-- Tabel `attendances` (terhubung ke `schedule_slots`), kolom geofence di `outlets`, `config/absensi.php`.
-- `DynamicQrToken`: token HMAC per outlet yang berganti tiap `ABSENSI_QR_ROTATION_SECONDS`; screenshot cepat kedaluwarsa, unique index mencegah satu QR dipakai dua kali.
-- `Geofence`: jarak haversine ke outlet + penanda akurasi GPS rendah.
-- `SecurityHeaders` sudah mengizinkan `geolocation` & `camera` untuk situs sendiri.
+Karyawan absen **masuk** dan **pulang** dari HP (portal → *Absensi*, `/karyawan/absensi`), dengan lokasi HP dan **foto selfie**:
 
-Langkah berikutnya: layar QR di tablet outlet (route `role:outlet`), halaman scan di portal karyawan (kamera + `navigator.geolocation`), endpoint check-in/out yang memanggil kedua service, lalu resource rekap absensi di panel.
+- Absen masuk dibuka `ABSENSI_CHECKIN_OPENS_BEFORE_MINUTES` (60) sebelum shift mulai sampai shift selesai; absen pulang sampai `ABSENSI_CHECKOUT_GRACE_MINUTES` (180) sesudahnya. Terlambat / pulang awal di luar toleransi `ABSENSI_LATE_TOLERANCE_MINUTES` (10) tercatat.
+- Lokasi HP dicek terhadap titik & radius outlet; di luar radius, tanpa lokasi, atau tanpa jadwal → tetap tersimpan tetapi ditandai perlu ditinjau.
+- **Foto selfie** (`ABSENSI_PHOTO_REQUIRED=true`): tombol *Foto & absen masuk/pulang* membuka kamera depan, foto diperkecil di HP (±1280 px JPEG, ±100–250 KB) lalu langsung terkirim. Server menolak absen tanpa foto atau file bukan gambar (maks. `ABSENSI_PHOTO_MAX_KB`, 4 MB).
+- Foto disimpan di disk `ABSENSI_PHOTO_DISK` (default `local` = `storage/app/private`, tidak bisa dibuka dari luar) di `attendance-photos/<tahun>/<bulan>/`. Hanya akun panel (admin / manajer aktif) yang bisa membukanya: kolom *Foto* di *Jadwal → Absensi*, klik untuk ukuran penuh.
+- Foto dihapus setelah `ABSENSI_PHOTO_RETENTION_DAYS` (90) hari oleh `php artisan absensi:prune-photos`; data absennya tetap ada. Absen masuk yang dibatalkan lalu diulang tidak meninggalkan foto lama.
+- Perkiraan ruang: 30 karyawan × 26 shift × 2 foto × ±200 KB ≈ 300 MB per bulan, jadi ±1 GB dengan masa simpan 90 hari.
 
 ## Setup
 
@@ -222,7 +224,10 @@ Bila situs lewat Cloudflare/proxy, isi `TRUSTED_PROXIES=*` supaya IP asli pengun
 
 ## Deploy ke Rumahweb (cPanel)
 
-Kebutuhan: PHP **8.3+** dengan ekstensi `intl`, `zip`, `fileinfo`, `pdo_mysql`, `mbstring`, `openssl` (cPanel → *Select PHP Version*), MySQL/MariaDB, SSL (AutoSSL). Tidak butuh Node/npm (tampilan portal memakai `public/css`), queue worker, atau cron.
+Kebutuhan: PHP **8.3+** dengan ekstensi `intl`, `zip`, `fileinfo`, `pdo_mysql`, `mbstring`, `openssl` (cPanel → *Select PHP Version*), MySQL/MariaDB, SSL (AutoSSL). Tidak butuh Node/npm (tampilan portal memakai `public/css`) atau queue worker.
+
+**Cron (sekali sehari, untuk menghapus foto absen lama):** cPanel → *Cron Jobs* → *Once Per Day*, perintah:
+`php ~/kasir-aman/artisan absensi:prune-photos >> /dev/null 2>&1`. Perintah dijalankan langsung (bukan `schedule:run`) karena hosting mematikan `proc_open`.
 
 ### 1. Siapkan di cPanel
 

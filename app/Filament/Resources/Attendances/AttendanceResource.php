@@ -21,6 +21,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -83,6 +84,11 @@ class AttendanceResource extends Resource
                 TextColumn::make('work_date')->label('Tanggal')->date('d M Y')->sortable(),
                 TextColumn::make('employee.code')->label('Karyawan')->searchable()
                     ->description(fn (Attendance $r) => $r->employee->name),
+                ImageColumn::make('photo')->label('Foto')
+                    ->state(fn (Attendance $r) => $r->photoUrl())
+                    ->imageHeight(44)->square()->checkFileExistence(false)
+                    ->url(fn (Attendance $r) => $r->photoUrl(), shouldOpenInNewTab: true)
+                    ->placeholder('—'),
                 TextColumn::make('outlet.name')->label('Outlet')
                     ->description(fn (Attendance $r) => $r->outletShift->label),
                 TextColumn::make('type')->label('Jenis')->badge()

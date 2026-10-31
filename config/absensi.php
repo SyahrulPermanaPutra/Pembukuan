@@ -34,4 +34,16 @@ return [
     // Absen masuk bisa dibatalkan karyawan sendiri dalam sekian menit (salah pilih outlet).
     'cancel_window_minutes' => (int) env('ABSENSI_CANCEL_WINDOW_MINUTES', 10),
 
+    // Foto selfie wajib saat absen masuk & pulang. Foto diperkecil di HP (±1280 px, JPEG) sebelum dikirim.
+    'photo_required' => (bool) env('ABSENSI_PHOTO_REQUIRED', true),
+
+    // Disk penyimpanan foto: "local" = storage/app/private (tidak bisa dibuka publik). Bisa diganti disk s3/R2.
+    'photo_disk' => env('ABSENSI_PHOTO_DISK', 'local'),
+
+    // Ukuran maksimum foto yang diterima server (KB), untuk HP yang tidak bisa memperkecil foto.
+    'photo_max_kb' => (int) env('ABSENSI_PHOTO_MAX_KB', 4096),
+
+    // Foto dihapus otomatis setelah sekian hari (perintah absensi:prune-photos); data absennya tetap ada.
+    'photo_retention_days' => (int) env('ABSENSI_PHOTO_RETENTION_DAYS', 90),
+
 ];

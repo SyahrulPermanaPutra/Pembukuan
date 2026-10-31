@@ -12,16 +12,17 @@
   <h1 style="margin:0 auto 0 0">Gaji {{ $months[$month] }} {{ $year }}</h1>
   <form method="get" class="toolbar" style="margin:0">
     <select name="year" onchange="this.form.submit()" aria-label="Tahun">
-      @foreach (range(now()->year - 1, now()->year) as $y)<option value="{{ $y }}" @selected($y === $year)>{{ $y }}</option>@endforeach
+      @foreach (range(now()->year - 1, max(now()->year, $year)) as $y)<option value="{{ $y }}" @selected($y === $year)>{{ $y }}</option>@endforeach
     </select>
     <select name="month" onchange="this.form.submit()" aria-label="Bulan">
       @foreach ($months as $m => $label)<option value="{{ $m }}" @selected($m === $month)>{{ $label }}</option>@endforeach
     </select>
   </form>
 </div>
+<p class="small muted">Periode {{ $from->translatedFormat('d M') }} – {{ $to->translatedFormat('d M Y') }}</p>
 
 @if ($summary->shiftCount === 0)
-  <div class="card center muted">Belum ada shift tercatat di rekap pembukuan bulan ini.</div>
+  <div class="card center muted">Belum ada shift tercatat di rekap pembukuan periode ini.</div>
 @else
   <div class="card">
     <table class="data-table">
@@ -33,8 +34,8 @@
     </table>
     @if ($summary->isPaid())
       <p class="small"><span class="badge">Sudah dibayar</span> {{ $summary->paidAt->translatedFormat('d M Y') }}</p>
-    @elseif ($from->isSameMonth(now()))
-      <p class="small muted">Bulan berjalan — angka bertambah mengikuti rekap pembukuan.</p>
+    @elseif (today()->between($from, $to))
+      <p class="small muted">Periode berjalan — angka bertambah mengikuti rekap pembukuan.</p>
     @endif
     <p><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}" target="_blank" rel="noopener">Lihat / cetak slip</a></p>
   </div>

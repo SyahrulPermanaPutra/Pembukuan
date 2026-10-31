@@ -8,11 +8,12 @@
             <x-filament::input.wrapper>
                 <x-filament::input type="date" wire:model.live="to" aria-label="Sampai tanggal" />
             </x-filament::input.wrapper>
-            <x-filament::button size="sm" color="gray" wire:click="applyMonth(0)">Bulan ini</x-filament::button>
-            <x-filament::button size="sm" color="gray" wire:click="applyMonth(1)">Bulan lalu</x-filament::button>
+            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(0)">Periode ini</x-filament::button>
+            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(1)">Periode lalu</x-filament::button>
         </div>
         <p style="margin-top:.75rem; font-size:.875rem; opacity:.75">
-            {{ $rangeFrom->translatedFormat('d M Y') }} – {{ $rangeTo->translatedFormat('d M Y') }} ·
+            {{ $rangeFrom->translatedFormat('d M Y') }} – {{ $rangeTo->translatedFormat('d M Y') }}
+            (tutup buku gaji tiap tanggal {{ $cutoffDay }}) ·
             Upah per shift saat ini <strong>{{ $rp($currentRate) }}</strong>
             @if ($rates->isNotEmpty())
                 (riwayat: {{ $rates->map(fn ($r) => $rp($r->amount).' mulai '.$r->effective_from->translatedFormat('d M Y'))->implode(', ') }})

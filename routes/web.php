@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AttendancePhotoController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PayslipPrintController;
@@ -20,6 +21,9 @@ Route::middleware('guest:web')->group(function () {
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth:web')->name('logout');
+
+// Foto bukti absen: hanya akun panel (admin / manajer).
+Route::get('/absensi/foto/{attendance}', AttendancePhotoController::class)->middleware('auth:web')->name('attendances.photo');
 
 // Slip gaji siap cetak (?from=&to=): admin, atau karyawan pemilik slip.
 Route::get('/slip-gaji/{employee}', PayslipPrintController::class)->name('payslips.print');

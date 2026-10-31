@@ -6,18 +6,26 @@
 .sched-grid .col-tgl { position: sticky; left: 0; z-index: 3; background: #fff; min-width: 56px; text-align: left; border-right: 2px solid #e2e8f0; }
 .sched-grid thead .col-tgl { background: #f8fafc; z-index: 4; }
 .sched-grid .hari { display: block; font-size: .65rem; color: #64748b; }
-.sched-grid .band { font-weight: 700; font-size: .82rem; padding: 8px; }
-.sched-grid .band-0 { background: #ddd6fe; } .sched-grid .band-1 { background: #bfdbfe; } .sched-grid .band-2 { background: #bbf7d0; }
-.sched-grid .band-3 { background: #fde68a; } .sched-grid .band-4 { background: #fbcfe8; } .sched-grid .band-5 { background: #c7d2fe; }
-.sched-grid .shift-label { background: #f1f5f9; font-weight: 600; font-size: .7rem; color: #64748b; text-transform: uppercase; }
+/* Warna per outlet: --o-head (judul), --o-sub (baris shift), --o-tint (sel), --o-tint-we (sel weekend), --o-accent (garis & teks). */
+.sched-grid .o-0 { --o-head: #ddd6fe; --o-sub: #ede9fe; --o-tint: #f6f3ff; --o-tint-we: #ece6ff; --o-accent: #7c3aed; }
+.sched-grid .o-1 { --o-head: #bfdbfe; --o-sub: #dbeafe; --o-tint: #eef5ff; --o-tint-we: #dfebff; --o-accent: #2563eb; }
+.sched-grid .o-2 { --o-head: #bbf7d0; --o-sub: #dcfce7; --o-tint: #edfbf2; --o-tint-we: #dcf6e5; --o-accent: #16a34a; }
+.sched-grid .o-3 { --o-head: #fed7aa; --o-sub: #ffedd5; --o-tint: #fff5eb; --o-tint-we: #ffead5; --o-accent: #ea580c; }
+.sched-grid .o-4 { --o-head: #fbcfe8; --o-sub: #fce7f3; --o-tint: #fdf1f8; --o-tint-we: #fbe3f0; --o-accent: #db2777; }
+.sched-grid .o-5 { --o-head: #a5f3fc; --o-sub: #cffafe; --o-tint: #ebfbfd; --o-tint-we: #d9f5fa; --o-accent: #0891b2; }
+.sched-grid .band { font-weight: 700; font-size: .82rem; padding: 8px; background: var(--o-head); color: #1e293b; border-bottom: 3px solid var(--o-accent); letter-spacing: .02em; }
+.sched-grid .shift-label { background: var(--o-sub); font-weight: 600; font-size: .7rem; color: var(--o-accent); text-transform: uppercase; }
+.sched-grid .slot { background: var(--o-tint); }
+.sched-grid .outlet-start { border-left: 3px solid #94a3b8; }
+.sched-grid .shift-start { border-left: 1px dashed #cbd5e1; }
 .sched-grid .slot { min-width: 46px; }
 .sched-grid .code { font-weight: 700; }
 .sched-grid .code sup { font-size: .6em; color: #2563eb; }
 .sched-grid .empty { color: #cbd5e1; }
-.sched-grid .weekend td:not(.col-tgl) { background: #fffbeb; }
-.sched-grid .edited { background: #eff6ff; }
-.sched-grid .mine { background: #fef08a !important; }
-.sched-grid .col-off { min-width: 280px; width: 280px; text-align: left; background: #fefce8; white-space: normal; line-height: 1.7; }
+.sched-grid .weekend .slot { background: var(--o-tint-we); }
+.sched-grid .weekend .col-tgl { background: #f8fafc; }
+.sched-grid .mine { background: #fde047 !important; box-shadow: inset 0 0 0 2px #ca8a04; }
+.sched-grid .col-off { min-width: 280px; width: 280px; text-align: left; background: #fefce8; border-left: 3px solid #94a3b8; white-space: normal; line-height: 1.7; }
 .sched-grid .col-off .off-list { min-width: 260px; }
 .sched-grid thead .col-off { background: #fef9c3; color: #78350f; }
 .sched-grid .col-action { background: #fff; }

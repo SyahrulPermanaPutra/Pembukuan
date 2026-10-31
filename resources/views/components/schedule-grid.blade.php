@@ -13,7 +13,7 @@
       <tr>
         <th class="col-tgl" rowspan="2">TGL</th>
         @foreach ($grid['columns'] as $column)
-          <th colspan="{{ max($column['width'], 1) }}" class="band band-{{ $loop->index % 6 }}">{{ $column['outlet']->shortName() }}</th>
+          <th colspan="{{ max($column['width'], 1) }}" class="band band-{{ $loop->index % 6 }} o-{{ $loop->index % 6 }} outlet-start">{{ $column['outlet']->shortName() }}</th>
         @endforeach
         <th class="col-off" rowspan="2">OFF</th>
         @if ($editUrl)<th class="col-action" rowspan="2"></th>@endif
@@ -21,7 +21,7 @@
       <tr>
         @foreach ($grid['columns'] as $column)
           @foreach ($column['shifts'] as $shift)
-            <th colspan="{{ max($shift['width'], 1) }}" class="shift-label">{{ $shift['label'] }}</th>
+            <th colspan="{{ max($shift['width'], 1) }}" @class(['shift-label', 'o-'.($loop->parent->index % 6), 'outlet-start' => $loop->first])>{{ $shift['label'] }}</th>
           @endforeach
         @endforeach
       </tr>
@@ -31,9 +31,11 @@
         <tr @class(['weekend' => $row['weekend']])>
           <td class="col-tgl"><strong>{{ $row['day'] }}</strong><span class="hari">{{ $row['dayName'] }}</span></td>
           @foreach ($row['cells'] as $shiftCells)
+            @php($outletClass = 'o-'.($loop->index % 6))
             @foreach ($shiftCells as $slots)
+              @php($isFirstShift = $loop->first)
               @foreach ($slots as $slot)
-                <td @class(['slot', 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
+                <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
                     @if ($slot['note']) title="{{ $slot['note'] }}" @endif>
                   @if ($slot['code'])
                     <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>

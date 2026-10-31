@@ -29,6 +29,7 @@ class AttendanceController extends Controller
 
         return view('karyawan.attendance', [
             'employee' => $employee,
+            'photoRequired' => (bool) config('absensi.photo_required'),
             'shifts' => $recorder->openShifts($employee),
             'outlets' => $outlets,
             'outlet' => $outlet,
@@ -47,7 +48,7 @@ class AttendanceController extends Controller
 
         $attendance = $recorder->record(
             $request->user('employee'), $type, $shift, $date,
-            $request->location(), $request->ip(), $request->userAgent(),
+            $request->location(), $request->ip(), $request->userAgent(), photo: $request->file('photo'),
         );
 
         $message = "Absen {$type->label()} {$shift->label} {$shift->outlet->name} tercatat pukul {$attendance->recorded_at->format('H:i')}.";

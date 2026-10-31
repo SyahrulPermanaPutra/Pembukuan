@@ -34,7 +34,7 @@ class PayrollCalculator
     public const MAX_RANGE_DAYS = 93;
 
     /**
-     * Rentang tanggal yang valid: default bulan ini, tanggal terbalik ditukar, maksimal MAX_RANGE_DAYS hari.
+     * Rentang tanggal yang valid: default periode gaji berjalan, tanggal terbalik ditukar, maksimal MAX_RANGE_DAYS hari.
      *
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}
      */
@@ -48,8 +48,13 @@ class PayrollCalculator
             }
         };
 
-        $start = $parse($from) ?? now()->toImmutable()->startOfMonth();
-        $end = $parse($to) ?? $start->endOfMonth();
+        $start = $parse($from);
+        $end = $parse($to);
+        if ($start === null) {
+            [$start, $periodEnd] = PayrollPeriod::containing($end ?? today());
+            $end ??= $periodEnd;
+        }
+        $end ??= PayrollPeriod::containing($start)[1];
         if ($end->lessThan($start)) {
             [$start, $end] = [$end, $start];
         }

@@ -7,11 +7,14 @@
 @php($time = fn ($t) => $t->format('H:i'))
 <h1>Absensi</h1>
 
-@foreach (['type', 'shift_key'] as $key)
+@foreach (['type', 'shift_key', 'photo', 'attendance'] as $key)
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
 <p class="small muted" id="loc-status" role="status">Mengambil lokasi HP… (dipakai untuk memastikan absen dari outlet)</p>
+@if ($photoRequired)
+  <p class="small muted">Saat menekan tombol absen, kamera depan terbuka untuk foto selfie sebagai bukti kehadiran. Foto hanya bisa dilihat admin dan dihapus otomatis setelah {{ config('absensi.photo_retention_days') }} hari.</p>
+@endif
 
 @if ($activeCheckInMessage)
   <div class="flash flash-error" role="status">{{ $activeCheckInMessage }}</div>
@@ -60,11 +63,11 @@
     @endif
 
     @if ($s['can_check_in'] || $s['can_check_out'])
-      <form method="post" action="{{ route('karyawan.attendance.store') }}" class="attendance-form" style="margin-top:12px">
+      <form method="post" action="{{ route('karyawan.attendance.store') }}" enctype="multipart/form-data" class="attendance-form" style="margin-top:12px">
         @csrf
         <input type="hidden" name="shift_key" value="{{ $key }}">
         <input type="hidden" name="type" value="{{ $s['can_check_in'] ? 'check_in' : 'check_out' }}">
-        <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
+        <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy"><input type="file" name="photo" accept="image/*" capture="user" class="photo-input" hidden>
         <button class="btn btn-block" type="submit" disabled data-label="{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}">Menunggu lokasi HP…</button>
       </form>
     @endif
@@ -92,11 +95,11 @@
   </form>
   @forelse ($unscheduled as $u)
     @if ($u['can_check_in'])
-      <form method="post" action="{{ route('karyawan.attendance.store') }}" class="attendance-form" style="margin-bottom:8px">
+      <form method="post" action="{{ route('karyawan.attendance.store') }}" enctype="multipart/form-data" class="attendance-form" style="margin-bottom:8px">
         @csrf
         <input type="hidden" name="shift_key" value="{{ $u['shift']->id }}|{{ $u['date'] }}">
         <input type="hidden" name="type" value="check_in">
-        <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
+        <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy"><input type="file" name="photo" accept="image/*" capture="user" class="photo-input" hidden>
         <button class="btn btn-outline btn-block" type="submit" disabled data-label="Absen masuk {{ $u['shift']->label }} ({{ $time($u['starts_at']) }}–{{ $time($u['ends_at']) }})">Menunggu lokasi HP…</button>
       </form>
     @else
@@ -133,13 +136,48 @@
   (function () {
     // Tombol absen baru aktif setelah lokasi HP terbaca (atau gagal dibaca), agar absen tidak terkirim tanpa lokasi.
     // Bila lokasi tidak diizinkan, absen tetap bisa dikirim tetapi ditinjau admin.
+    const photoRequired = @json($photoRequired);
     const status = document.getElementById('loc-status');
     const ready = () => document.querySelectorAll('.attendance-form button[data-label]').forEach(b => {
-      b.disabled = false; b.textContent = b.dataset.label;
+      b.disabled = false;
+      b.textContent = photoRequired ? 'Foto & ' + b.dataset.label.charAt(0).toLowerCase() + b.dataset.label.slice(1) : b.dataset.label;
     });
     const fill = (lat, lng, acc) => document.querySelectorAll('.attendance-form').forEach(f => {
       f.elements.latitude.value = lat; f.elements.longitude.value = lng; f.elements.accuracy.value = acc;
     });
+
+    // Foto selfie: diperkecil di HP (sisi terpanjang 1280 px, JPEG) supaya cepat terkirim dan hemat penyimpanan.
+    const shrink = async (file) => {
+      const max = 1280;
+      const img = 'createImageBitmap' in window
+        ? await createImageBitmap(file, { imageOrientation: 'from-image' })
+        : await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); });
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.75));
+      return blob ? new File([blob], 'selfie.jpg', { type: 'image/jpeg' }) : file;
+    };
+    document.querySelectorAll('.attendance-form').forEach(form => {
+      const input = form.querySelector('.photo-input');
+      const button = form.querySelector('button[type=submit]');
+      form.addEventListener('submit', e => {
+        if (photoRequired && input && !input.files.length) { e.preventDefault(); input.click(); return; }
+        button.disabled = true; button.textContent = 'Mengirim…';
+      });
+      input?.addEventListener('change', async () => {
+        if (!input.files.length) return;
+        button.disabled = true; button.textContent = 'Menyiapkan foto…';
+        try {
+          const small = await shrink(input.files[0]);
+          const dt = new DataTransfer(); dt.items.add(small); input.files = dt.files;
+        } catch (err) { /* HP lama: kirim foto asli, server tetap membatasi ukurannya */ }
+        button.textContent = 'Mengirim…';
+        form.submit();
+      });
+    });
+
     if (!navigator.geolocation) {
       status.textContent = 'HP tidak mendukung lokasi — absen akan ditinjau admin.';
       ready();

@@ -24,6 +24,19 @@ class StoreAttendanceRequest extends FormRequest
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0'],
+            'photo' => [config('absensi.photo_required') ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp',
+                'max:'.(int) config('absensi.photo_max_kb'), 'dimensions:max_width=6000,max_height=6000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'photo.required' => 'Ambil foto selfie dulu sebagai bukti absen.',
+            'photo.image' => 'File foto tidak terbaca. Ambil ulang foto dari kamera.',
+            'photo.mimes' => 'File foto tidak terbaca. Ambil ulang foto dari kamera.',
+            'photo.max' => 'Foto terlalu besar. Ambil ulang foto dari kamera.',
+            'photo.uploaded' => 'Foto gagal terkirim. Coba lagi, pastikan sinyal stabil.',
         ];
     }
 
@@ -49,6 +62,6 @@ class StoreAttendanceRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['type' => 'jenis absen', 'shift_key' => 'shift'];
+        return ['type' => 'jenis absen', 'shift_key' => 'shift', 'photo' => 'foto'];
     }
 }

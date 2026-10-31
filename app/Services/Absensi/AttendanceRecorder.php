@@ -12,7 +12,9 @@ use App\Models\ScheduleSlot;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -147,7 +149,7 @@ class AttendanceRecorder
      *
      * @throws ValidationException
      */
-    public function record(Employee $employee, AttendanceType $type, OutletShift $shift, string $date, ?array $location, ?string $ip = null, ?string $userAgent = null, ?CarbonInterface $now = null): Attendance
+    public function record(Employee $employee, AttendanceType $type, OutletShift $shift, string $date, ?array $location, ?string $ip = null, ?string $userAgent = null, ?CarbonInterface $now = null, ?UploadedFile $photo = null): Attendance
     {
         $now = CarbonImmutable::instance($now ?? now());
         $outlet = $shift->outlet;
@@ -205,11 +207,19 @@ class AttendanceRecorder
             $durationReason,
         ]);
 
+        // Foto disimpan setelah semua aturan lolos; bila menyimpan absen gagal, fotonya ikut dihapus.
+        $photoPath = $photo?->storeAs(
+            'attendance-photos/'.$now->format('Y/m'),
+            $employee->code.'-'.$type->value.'-'.$now->format('Ymd-His').'-'.Str::lower(Str::random(6)).'.'.($photo->extension() ?: 'jpg'),
+            config('absensi.photo_disk'),
+        ) ?: null;
+
         try {
             // Absen masuk yang dibatalkan memakai kunci unik yang sama; jejaknya sudah ada di audit log.
             $cancelled->each->delete();
 
             return Attendance::create($timing + $position + [
+                'photo_path' => $photoPath,
                 'employee_id' => $employee->id,
                 'outlet_id' => $outlet->id,
                 'outlet_shift_id' => $shift->id,
@@ -223,6 +233,7 @@ class AttendanceRecorder
                 'user_agent' => $userAgent !== null ? substr($userAgent, 0, 255) : null,
             ]);
         } catch (UniqueConstraintViolationException) {
+            Attendance::deletePhoto($photoPath);
             $fail($type === AttendanceType::CheckIn ? 'Kamu sudah absen masuk di shift ini.' : 'Kamu sudah absen pulang di shift ini.');
         }
     }

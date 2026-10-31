@@ -8,6 +8,7 @@ use App\Enums\AttendanceType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Satu absen (masuk atau pulang) seorang karyawan pada satu shift outlet, dari HP.
@@ -19,7 +20,7 @@ class Attendance extends Model
         'employee_id', 'outlet_id', 'outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
         'original_recorded_at', 'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
         'is_flagged', 'flag_reason', 'review_status', 'reviewed_by', 'reviewed_at', 'review_note',
-        'corrected_by', 'corrected_at', 'correction_note', 'cancelled_at', 'ip', 'user_agent',
+        'corrected_by', 'corrected_at', 'correction_note', 'cancelled_at', 'photo_path', 'ip', 'user_agent',
     ];
 
     protected function casts(): array
@@ -41,6 +42,27 @@ class Attendance extends Model
             'distance_m' => 'integer',
             'is_flagged' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Absen yang dihapus (mis. absen masuk yang dibatalkan lalu diulang) tidak meninggalkan foto yatim.
+        static::deleted(fn (Attendance $a) => self::deletePhoto($a->photo_path));
+    }
+
+    public static function deletePhoto(?string $path): void
+    {
+        if ($path !== null) {
+            Storage::disk(config('absensi.photo_disk'))->delete($path);
+        }
+    }
+
+    /**
+     * Alamat foto bukti absen untuk panel admin (hanya bisa dibuka akun panel), null bila tidak ada foto.
+     */
+    public function photoUrl(): ?string
+    {
+        return $this->photo_path ? route('attendances.photo', $this) : null;
     }
 
     public function employee(): BelongsTo
