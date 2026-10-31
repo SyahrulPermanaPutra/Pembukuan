@@ -29,7 +29,15 @@ class ProfileController extends Controller
 
     public function update(UpdateProfileRequest $request): RedirectResponse
     {
-        $request->user('employee')->update($request->validated());
+        $employee = $request->user('employee');
+        $before = $employee->getAttributes();
+        $employee->update($request->validated());
+
+        // Nama tampil di slip gaji & ekspor jadwal, jadi perubahan data diri dicatat.
+        $changes = collect($employee->getChanges())->except('updated_at')->all();
+        if ($changes !== []) {
+            AuditLog::recordChange($employee, 'profile_updated', array_intersect_key($before, $changes), $changes);
+        }
 
         return redirect()->route('karyawan.profile')->with('status', 'Data diri berhasil diperbarui.');
     }

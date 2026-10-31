@@ -91,6 +91,7 @@ class ShiftChangeService
         }
 
         DB::transaction(function () use ($request, $decider, $substituteId, $note) {
+            $request = $this->lockPending($request);
             $date = $request->date->toDateString();
             $employee = $request->employee;
 
@@ -146,14 +147,30 @@ class ShiftChangeService
     {
         abort_unless($request->isPending() && $this->canDecide($decider, $request), 403);
 
-        $request->update([
-            'status' => ShiftChangeStatus::Rejected,
-            'decided_by_type' => $decider instanceof User ? 'user' : 'employee',
-            'decided_by_id' => $decider->id,
-            'decision_note' => $note,
-            'decided_at' => now(),
-        ]);
-        AuditLog::record('shift_change_rejected', "shift_change_request:{$request->id}", $note);
+        DB::transaction(function () use ($request, $decider, $note) {
+            $request = $this->lockPending($request);
+            $request->update([
+                'status' => ShiftChangeStatus::Rejected,
+                'decided_by_type' => $decider instanceof User ? 'user' : 'employee',
+                'decided_by_id' => $decider->id,
+                'decision_note' => $note,
+                'decided_at' => now(),
+            ]);
+            AuditLog::record('shift_change_rejected', "shift_change_request:{$request->id}", $note);
+        });
+    }
+
+    /**
+     * Kunci & baca ulang pengajuan: admin dan PIC yang memutuskan bersamaan tidak boleh memprosesnya dua kali.
+     */
+    private function lockPending(ShiftChangeRequest $request): ShiftChangeRequest
+    {
+        $locked = ShiftChangeRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+        if (! $locked->isPending()) {
+            throw ValidationException::withMessages(['request' => 'Pengajuan ini sudah diputuskan oleh orang lain.']);
+        }
+
+        return $locked;
     }
 
     /**

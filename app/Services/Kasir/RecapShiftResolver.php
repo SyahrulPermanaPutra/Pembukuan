@@ -39,7 +39,6 @@ class RecapShiftResolver
     {
         $now = CarbonImmutable::instance($now ?? now());
         $grace = (int) config('kasir.recap_grace_minutes');
-        $lateUntil = config('kasir.late_recap_until') ?: null;
         $workDates = [$now->subDays(2), $now->subDay(), $now];
 
         $shifts = $outlet->shifts()->where('requires_recap', true)->get();
@@ -58,7 +57,7 @@ class RecapShiftResolver
                 // Jendela rekap: menjelang akhir shift (tidak lebih awal dari jam mulai) s/d masa tenggang.
                 $opensAt = $end->subMinutes($shift->recapOpensBeforeEndMinutes())->max($start);
                 $closesAt = $end->addMinutes($grace);
-                $lateClosesAt = $lateUntil ? $end->addDay()->setTimeFromTimeString($lateUntil)->max($closesAt) : $closesAt;
+                $lateClosesAt = $this->lateClosesAt($shift, $workDate);
                 $entry = $entries->get($date.'|'.$shift->id);
 
                 $status = match (true) {
@@ -89,6 +88,18 @@ class RecapShiftResolver
         usort($list, fn (array $a, array $b) => $a['starts_at'] <=> $b['starts_at']);
 
         return $list;
+    }
+
+    /**
+     * Batas akhir rekap (termasuk susulan) satu shift pada tanggal kerja tertentu.
+     */
+    public function lateClosesAt(OutletShift $shift, CarbonInterface $workDate): CarbonImmutable
+    {
+        [, $end] = $shift->windowOn($workDate);
+        $closesAt = $end->addMinutes((int) config('kasir.recap_grace_minutes'));
+        $lateUntil = config('kasir.late_recap_until') ?: null;
+
+        return $lateUntil ? $end->addDay()->setTimeFromTimeString($lateUntil)->max($closesAt) : $closesAt;
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Outlets;
 use App\Filament\Resources\Outlets\Pages\CreateOutlet;
 use App\Filament\Resources\Outlets\Pages\EditOutlet;
 use App\Filament\Resources\Outlets\Pages\ListOutlets;
+use App\Filament\Resources\Outlets\Pages\ViewOutlet;
 use App\Filament\Resources\Outlets\RelationManagers\ShiftsRelationManager;
 use App\Filament\Resources\Outlets\Schemas\OutletForm;
 use App\Filament\Resources\Outlets\Tables\OutletsTable;
@@ -54,6 +55,7 @@ class OutletResource extends Resource
         return [
             'index' => ListOutlets::route('/'),
             'create' => CreateOutlet::route('/create'),
+            'view' => ViewOutlet::route('/{record}'),
             'edit' => EditOutlet::route('/{record}/edit'),
         ];
     }

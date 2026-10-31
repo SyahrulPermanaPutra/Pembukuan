@@ -5,6 +5,8 @@ namespace App\Filament\Resources\BookkeepingEntries;
 use App\Filament\Resources\BookkeepingEntries\Pages\CreateBookkeepingEntry;
 use App\Filament\Resources\BookkeepingEntries\Pages\EditBookkeepingEntry;
 use App\Filament\Resources\BookkeepingEntries\Pages\ListBookkeepingEntries;
+use App\Filament\Resources\BookkeepingEntries\Pages\ViewBookkeepingEntry;
+use App\Filament\Resources\BookkeepingEntries\RelationManagers\CommentsRelationManager;
 use App\Filament\Resources\BookkeepingEntries\RelationManagers\ParticipantsRelationManager;
 use App\Filament\Resources\BookkeepingEntries\Schemas\BookkeepingEntryForm;
 use App\Filament\Resources\BookkeepingEntries\Tables\BookkeepingEntriesTable;
@@ -44,6 +46,7 @@ class BookkeepingEntryResource extends Resource
     {
         return [
             ParticipantsRelationManager::class,
+            CommentsRelationManager::class,
         ];
     }
 
@@ -59,6 +62,7 @@ class BookkeepingEntryResource extends Resource
         return [
             'index' => ListBookkeepingEntries::route('/'),
             'create' => CreateBookkeepingEntry::route('/create'),
+            'view' => ViewBookkeepingEntry::route('/{record}'),
             'edit' => EditBookkeepingEntry::route('/{record}/edit'),
         ];
     }

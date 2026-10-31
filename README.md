@@ -307,7 +307,7 @@ backup database (`~/backup-kasir/`, 10 terakhir) → mode maintenance → `git r
 
 ## Isi repo GitHub
 
-Repo menyimpan **kode sumber** (termasuk `tests` dan workflow `.github/workflows/ci.yml` yang menjalankan tes setiap push ke `main`), tetapi **tidak** menyimpan: tooling AI lokal (`.claude`, `CLAUDE.md`, `AGENTS.md`, `boost.json` — dibuat ulang dengan `php artisan boost:install`), `.env`, `vendor`, `node_modules`, database SQLite, dan zip deploy. Server mengambil repo lewat git dengan *sparse checkout*, jadi `tests`, `.github`, `README.md`, dan konfigurasi npm/Vite tidak ikut ke hosting.
+Repo menyimpan **kode sumber** aplikasi, tetapi **tidak** menyimpan: folder `tests`, workflow CI (`.github`), catatan `Claude outputs` (semuanya hanya di komputer developer, jalankan tes secara lokal dengan `php artisan test`), tooling AI lokal (`.claude`, `CLAUDE.md`, `AGENTS.md`, `boost.json` — dibuat ulang dengan `php artisan boost:install`), `.env`, `vendor`, `node_modules`, database SQLite, dan zip deploy. Server mengambil repo lewat git dengan *sparse checkout*, jadi `tests`, `.github`, `README.md`, dan konfigurasi npm/Vite tidak ikut ke hosting.
 
 ## Tes
 

@@ -34,7 +34,7 @@ class ScheduleCsvExporter
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Tanggal', 'Outlet', 'Shift', 'Jam Masuk', 'Jam Pulang', 'Kode Karyawan', 'Nama Karyawan', 'Status', 'Catatan']);
             foreach ($slots as $slot) {
-                fputcsv($out, [
+                fputcsv($out, array_map(self::safeCell(...), [
                     $slot->date->toDateString(),
                     $slot->outlet->name,
                     $slot->outletShift->label,
@@ -44,9 +44,18 @@ class ScheduleCsvExporter
                     $slot->employee?->name ?? '',
                     $slot->status->value,
                     $slot->note ?? '',
-                ]);
+                ]));
             }
             fclose($out);
         }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Cegah formula injection: teks dari pengguna (mis. nama "=HYPERLINK(...)") tidak boleh
+     * dibaca Excel sebagai formula, jadi sel yang diawali = + - @ tab/CR diberi awalan '.
+     */
+    public static function safeCell(string $value): string
+    {
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
     }
 }

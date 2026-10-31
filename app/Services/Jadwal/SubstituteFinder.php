@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 /**
  * Mencari pengganti untuk satu slot dengan aturan yang sama seperti ScheduleGenerator:
  * hanya parttime yang free hari itu, tidak minta libur, tidak bentrok KRS, sudah dipetakan,
- * diutamakan yang me-request shift tsb → tim sendiri → secondary → backup → tim lain →
+ * diutamakan yang me-request shift tsb → tim sendiri → secondary → tim lain →
  * paling sedikit dapat shift bulan ini.
  */
 class SubstituteFinder

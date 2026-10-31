@@ -5,6 +5,7 @@ namespace App\Filament\Resources\RequestPeriods;
 use App\Filament\Resources\RequestPeriods\Pages\ManageRequestPeriods;
 use App\Models\RequestPeriod;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -73,6 +74,7 @@ class RequestPeriodResource extends Resource
             ])
             ->recordActions([
                 Action::make('closeNow')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Tutup sekarang')
                     ->color('warning')
                     ->visible(fn (RequestPeriod $r) => $r->isOpenAt(now()))

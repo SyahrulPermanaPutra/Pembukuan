@@ -4,6 +4,7 @@ namespace App\Filament\Resources\StockItems;
 
 use App\Filament\Resources\StockItems\Pages\ManageStockItems;
 use App\Models\StockItem;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
@@ -60,7 +61,7 @@ class StockItemResource extends Resource
                 TextColumn::make('unit')->label('Satuan'),
                 TextColumn::make('category')->label('Kategori')->placeholder('—')->searchable(),
                 TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: 2, locale: 'id')->alignEnd(),
-                ToggleColumn::make('is_active')->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),

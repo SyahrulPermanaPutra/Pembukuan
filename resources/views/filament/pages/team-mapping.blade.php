@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <x-filament::section heading="Ringkasan tim"
-        description="Penempatan memprioritaskan tim utama → tim sekunder → backup → tim lain. Perubahan berlaku setelah Generate Jadwal berikutnya.">
+        description="Penempatan memprioritaskan tim utama → tim sekunder → tim lain. Perubahan berlaku setelah Generate Jadwal berikutnya.">
         <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(14rem, 1fr)); gap:.75rem">
             @foreach ($teams as $team)
                 <x-filament::card>
@@ -19,17 +19,8 @@
             @endforeach
         </div>
 
-        <div style="margin-top:1rem; display:flex; flex-wrap:wrap; gap:.25rem; align-items:center">
-            <strong style="margin-right:.25rem">Backup:</strong>
-            @forelse ($backups as $b)
-                <x-filament::badge color="warning">{{ $b->code }}</x-filament::badge>
-            @empty
-                <em style="opacity:.6">belum ada</em>
-            @endforelse
-        </div>
-
         @if ($unmapped->isNotEmpty())
-            <div style="margin-top:.5rem; display:flex; flex-wrap:wrap; gap:.25rem; align-items:center">
+            <div style="margin-top:1rem; display:flex; flex-wrap:wrap; gap:.25rem; align-items:center">
                 <strong style="margin-right:.25rem">Belum dipetakan (tidak akan dijadwalkan):</strong>
                 @foreach ($unmapped as $u)
                     <x-filament::badge color="danger">{{ $u->code }}</x-filament::badge>

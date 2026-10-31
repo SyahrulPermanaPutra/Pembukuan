@@ -7,6 +7,7 @@ use App\Models\ScheduleSlot;
 use App\Models\Setting;
 use App\Services\Jadwal\ScheduleGenerator;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -24,6 +25,14 @@ use UnitEnum;
 class GenerateSchedule extends Page
 {
     protected string $view = 'filament.pages.generate-schedule';
+
+    /**
+     * Manajer hanya melihat; halaman ini seluruhnya mengubah jadwal.
+     */
+    public static function canAccess(): bool
+    {
+        return PanelAccess::canWrite();
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
 

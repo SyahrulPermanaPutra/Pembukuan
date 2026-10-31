@@ -61,6 +61,6 @@
         <x-filament::empty-state icon="heroicon-o-table-cells" heading="Belum ada jadwal untuk periode ini"
             description="Jalankan Generate Jadwal untuk bulan ini terlebih dahulu." />
     @else
-        <x-schedule-grid :grid="$grid" :edit-url="fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date])" />
+        <x-schedule-grid :grid="$grid" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date]) : null" />
     @endif
 </x-filament-panels::page>

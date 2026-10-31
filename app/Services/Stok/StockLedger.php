@@ -16,6 +16,7 @@ use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -88,6 +89,11 @@ class StockLedger
         }
 
         DB::transaction(function () use ($movement) {
+            // Kunci & baca ulang: dua permintaan batal bersamaan (double tap) tidak boleh mengembalikan stok dua kali.
+            $movement = StockMovement::whereKey($movement->id)->lockForUpdate()->first();
+            if ($movement === null) {
+                throw ValidationException::withMessages(['stock' => 'Catatan ini sudah dibatalkan.']);
+            }
             $level = $this->lockLevels($movement->outlet, [$movement->stock_item_id])[$movement->stock_item_id];
             if ($level->quantity - $movement->quantity < 0) {
                 throw ValidationException::withMessages(['stock' => 'Stok sudah terpakai, catatan barang masuk ini tidak bisa dibatalkan.']);
@@ -183,6 +189,20 @@ class StockLedger
             throw ValidationException::withMessages(['items' => 'Opname outlet ini untuk tanggal tersebut sudah dilakukan.']);
         }
 
+        try {
+            return $this->storeCount($outlet, $date, $physical, $actor, $note, $itemIds);
+        } catch (UniqueConstraintViolationException) {
+            // Dua orang mengirim opname outlet & tanggal yang sama bersamaan: yang kalah cepat dapat pesan jelas.
+            throw ValidationException::withMessages(['items' => 'Opname outlet ini untuk tanggal tersebut sudah dilakukan.']);
+        }
+    }
+
+    /**
+     * @param  array<int|string, float|int|string|null>  $physical
+     * @param  list<int>  $itemIds
+     */
+    private function storeCount(Outlet $outlet, CarbonInterface $date, array $physical, Employee|User $actor, ?string $note, array $itemIds): StockCount
+    {
         return DB::transaction(function () use ($outlet, $date, $physical, $actor, $note, $itemIds) {
             $previous = StockCount::where('outlet_id', $outlet->id)->latest('id')->first();
             $usage = StockMovement::query()
@@ -284,9 +304,11 @@ class StockLedger
      */
     private function lockLevels(Outlet $outlet, array $itemIds): array
     {
-        foreach ($itemIds as $itemId) {
-            StockLevel::firstOrCreate(['outlet_id' => $outlet->id, 'stock_item_id' => $itemId]);
-        }
+        // insertOrIgnore: dua input pertama kali bersamaan tidak gagal karena baris saldo dibuat dua kali.
+        $now = now();
+        StockLevel::query()->insertOrIgnore(array_map(fn (int $itemId) => [
+            'outlet_id' => $outlet->id, 'stock_item_id' => $itemId, 'created_at' => $now, 'updated_at' => $now,
+        ], $itemIds));
 
         return StockLevel::query()->with('item:id,name,unit')
             ->where('outlet_id', $outlet->id)->whereIn('stock_item_id', $itemIds)

@@ -6,6 +6,7 @@ use App\Enums\PinRequestStatus;
 use App\Filament\Resources\PinChangeRequests\Pages\ListPinChangeRequests;
 use App\Models\AuditLog;
 use App\Models\PinChangeRequest;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -66,6 +67,7 @@ class PinChangeRequestResource extends Resource
             ])
             ->recordActions([
                 Action::make('approve')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Setujui')
                     ->color('success')
                     ->icon(Heroicon::OutlinedShieldCheck)
@@ -73,6 +75,7 @@ class PinChangeRequestResource extends Resource
                     ->requiresConfirmation()
                     ->action(fn (PinChangeRequest $record) => self::decide($record, PinRequestStatus::Approved)),
                 Action::make('reject')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Tolak')
                     ->color('danger')
                     ->visible(fn (PinChangeRequest $record) => $record->status === PinRequestStatus::Pending)
@@ -83,12 +86,24 @@ class PinChangeRequestResource extends Resource
 
     public static function decide(PinChangeRequest $request, PinRequestStatus $decision): void
     {
-        DB::transaction(function () use ($request, $decision) {
-            if ($decision === PinRequestStatus::Approved) {
-                $request->employee->forceFill(['pin' => $request->new_pin_hash, 'locked_until' => null])->save();
+        $decided = DB::transaction(function () use ($request, $decision): bool {
+            // Kunci & cek ulang agar dua admin yang memutuskan bersamaan tidak memprosesnya dua kali.
+            $locked = PinChangeRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== PinRequestStatus::Pending) {
+                return false;
             }
-            $request->update(['status' => $decision, 'decided_at' => now(), 'decided_by' => auth()->id()]);
+            if ($decision === PinRequestStatus::Approved) {
+                $locked->employee->forceFill(['pin' => $locked->new_pin_hash, 'locked_until' => null])->save();
+            }
+            $locked->update(['status' => $decision, 'decided_at' => now(), 'decided_by' => auth()->id()]);
+
+            return true;
         });
+        if (! $decided) {
+            Notification::make()->title('Pengajuan ini sudah diputuskan')->warning()->send();
+
+            return;
+        }
 
         AuditLog::record($decision === PinRequestStatus::Approved ? 'pin_change_approved' : 'pin_change_rejected', "employee:{$request->employee_id}");
         Notification::make()

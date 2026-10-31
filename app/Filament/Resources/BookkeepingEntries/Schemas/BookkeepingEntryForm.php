@@ -10,6 +10,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -63,6 +64,22 @@ class BookkeepingEntryForm
                         $money('transaksi', 'Total transaksi'),
                         ...collect(BookkeepingEntry::RECEIPT_FIELDS)->map(fn (string $label, string $name) => $money($name, $label))->values()->all(),
                     ]),
+                Section::make('Krosscek manajer')
+                    ->description('Bagian yang sudah dicentang cocok oleh manajer. Centang bagian yang angkanya diedit akan dihapus agar dicek ulang.')
+                    ->schema([
+                        TextEntry::make('cross_check')
+                            ->hiddenLabel()
+                            ->state(function (?BookkeepingEntry $record): array {
+                                $checks = $record?->checks()->with('checker:id,name')->get()->keyBy('section') ?? collect();
+
+                                return collect(BookkeepingEntry::checkSections())->map(fn (string $label, string $section) => ($check = $checks->get($section))
+                                    ? "✓ {$label} — {$check->checker?->name} · {$check->checked_at->translatedFormat('d M H:i')}"
+                                    : "✗ {$label} — belum dicek")->values()->all();
+                            })
+                            ->color(fn (string $state) => str_starts_with($state, '✓') ? 'success' : 'gray')
+                            ->badge(),
+                    ])
+                    ->hiddenOn('create'),
                 Section::make('Tinjauan')
                     ->columns(2)
                     ->schema([

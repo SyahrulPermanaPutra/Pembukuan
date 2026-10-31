@@ -23,7 +23,7 @@ use Random\Randomizer;
  *  0. Request libur melebihi kuota harian ditolak (siapa cepat dia dapat).
  *  A. Karyawan fulltime mengisi shift "request" di outlet tetapnya (kecuali libur / minta shift tertentu).
  *  B. Slot sisa diisi karyawan parttime yang me-request shift itu, prioritas:
- *     tidak bentrok KRS > tim sendiri > secondary > backup > tim lain > paling sedikit shift.
+ *     tidak bentrok KRS > tim sendiri > secondary > tim lain > paling sedikit shift.
  *  B3. Slot yang masih kurang diisi parttime tanpa request (lalu yang libur-nya ditolak).
  *  C. Slot yang tetap kosong dicatat sebagai kekurangan staf.
  *  D. Shift "auto_flex" (mis. middle) diisi dari karyawan yang masih free.
@@ -250,9 +250,8 @@ class ScheduleGenerator
                         $this->note($date, ScheduleNoteType::KrsConflictAuto, "{$code} (tanpa request) di {$shiftName} di {$outletName}, BENTROK KRS {$k['label']}.", $outletId, $id);
                     } else {
                         [$type, $message] = match ($priority) {
-                            1 => [ScheduleNoteType::AutoFilled, "{$code} (anggota {$outletName}) mengisi {$shiftName}."],
-                            2 => [ScheduleNoteType::BorrowedSecondary, "{$code} (secondary outlet {$outletName}) mengisi {$shiftName}."],
-                            3 => [ScheduleNoteType::BorrowedBackup, "{$code} (backup) mengisi {$shiftName} di {$outletName}."],
+                            TeamPriority::OWN_TEAM => [ScheduleNoteType::AutoFilled, "{$code} (anggota {$outletName}) mengisi {$shiftName}."],
+                            TeamPriority::SECONDARY => [ScheduleNoteType::BorrowedSecondary, "{$code} (secondary outlet {$outletName}) mengisi {$shiftName}."],
                             default => [ScheduleNoteType::BorrowedOtherTeam, "{$code} (dipinjam dari tim lain) mengisi {$shiftName} di {$outletName}."],
                         };
                         $this->note($date, $type, $message, $outletId, $id);

@@ -7,6 +7,7 @@ use App\Filament\Resources\ShiftChangeRequests\Pages\ListShiftChangeRequests;
 use App\Models\Employee;
 use App\Models\ShiftChangeRequest;
 use App\Services\Jadwal\ShiftChangeService;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -72,6 +73,7 @@ class ShiftChangeRequestResource extends Resource
             ])
             ->recordActions([
                 Action::make('approve')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Setujui')
                     ->color('success')
                     ->icon(Heroicon::OutlinedShieldCheck)
@@ -96,12 +98,19 @@ class ShiftChangeRequestResource extends Resource
                         Notification::make()->title('Pengajuan disetujui, jadwal diperbarui')->success()->send();
                     }),
                 Action::make('reject')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Tolak')
                     ->color('danger')
                     ->visible(fn (ShiftChangeRequest $r) => $r->isPending())
                     ->schema([TextInput::make('note')->label('Alasan penolakan')->maxLength(255)])
                     ->action(function (ShiftChangeRequest $record, array $data) {
-                        app(ShiftChangeService::class)->reject($record, auth()->user(), $data['note'] ?? null);
+                        try {
+                            app(ShiftChangeService::class)->reject($record, auth()->user(), $data['note'] ?? null);
+                        } catch (ValidationException $e) {
+                            Notification::make()->title('Tidak bisa ditolak')->body(collect($e->errors())->flatten()->first())->danger()->send();
+
+                            return;
+                        }
                         Notification::make()->title('Pengajuan ditolak')->success()->send();
                     }),
             ]);

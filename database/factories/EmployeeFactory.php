@@ -32,22 +32,17 @@ class EmployeeFactory extends Factory
         return $this->state(fn () => ['team_outlet_id' => $outlet->id, 'secondary_outlet_id' => $secondary?->id]);
     }
 
-    public function backup(): static
-    {
-        return $this->state(fn () => ['is_backup' => true]);
-    }
-
     public function pic(): static
     {
         return $this->state(fn () => ['is_pic' => true]);
     }
 
     /**
-     * Penanggung jawab stok di outlet tertentu.
+     * Penanggung jawab stok di outlet tertentu (penanggung jawab stok selalu PIC).
      */
     public function stockKeeperAt(Outlet ...$outlets): static
     {
-        return $this->afterCreating(fn (Employee $employee) => $employee->stockOutlets()->attach(collect($outlets)->pluck('id')));
+        return $this->pic()->afterCreating(fn (Employee $employee) => $employee->stockOutlets()->attach(collect($outlets)->pluck('id')));
     }
 
     public function inactive(): static

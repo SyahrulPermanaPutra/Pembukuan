@@ -11,6 +11,7 @@ use App\Models\ScheduleVisibility;
 use App\Services\Jadwal\ScheduleCsvExporter;
 use App\Services\Jadwal\ScheduleMatrix;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -99,6 +100,7 @@ class ScheduleOverview extends Page
     {
         return [
             Action::make('visibility')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Visibilitas karyawan')
                 ->icon(Heroicon::OutlinedEye)
                 ->color('gray')
@@ -137,6 +139,7 @@ class ScheduleOverview extends Page
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->action(fn (ScheduleCsvExporter $exporter): StreamedResponse => $exporter->download($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo)),
             Action::make('generate')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Generate')
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')

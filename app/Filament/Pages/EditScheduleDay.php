@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\ScheduleSlot;
 use App\Models\ShiftRequest;
 use App\Services\Jadwal\ScheduleEditor;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -21,6 +22,14 @@ use UnitEnum;
 class EditScheduleDay extends Page
 {
     protected string $view = 'filament.pages.edit-schedule-day';
+
+    /**
+     * Manajer hanya melihat; halaman ini seluruhnya mengubah jadwal.
+     */
+    public static function canAccess(): bool
+    {
+        return PanelAccess::canWrite();
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
 

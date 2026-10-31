@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BonusTiers;
 
 use App\Filament\Resources\BonusTiers\Pages\ManageBonusTiers;
 use App\Models\BonusTier;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -61,7 +62,7 @@ class BonusTierResource extends Resource
                 TextColumn::make('outlet.name')->label('Outlet')->placeholder('Semua outlet'),
                 TextColumn::make('min_sales')->label('Transaksi ≥')->money('IDR', decimalPlaces: 0),
                 TextColumn::make('amount')->label('Bonus / orang')->money('IDR', decimalPlaces: 0),
-                ToggleColumn::make('is_active')->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
                 SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),

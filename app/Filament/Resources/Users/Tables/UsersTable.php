@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Tables;
 
 use App\Models\User;
+use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -28,6 +29,7 @@ class UsersTable
                 EditAction::make(),
                 // Sama dengan `php artisan session:revoke`: mis. perangkat admin hilang.
                 Action::make('revokeSessions')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Putus sesi')
                     ->icon(Heroicon::OutlinedArrowPath)
                     ->color('danger')

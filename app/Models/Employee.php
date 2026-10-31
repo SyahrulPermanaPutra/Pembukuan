@@ -28,7 +28,7 @@ class Employee extends Authenticatable
 
     protected $fillable = [
         'code', 'employee_number', 'name', 'position', 'pin', 'outlet_id', 'is_fulltime', 'is_active',
-        'team_outlet_id', 'secondary_outlet_id', 'is_backup', 'is_pic',
+        'team_outlet_id', 'secondary_outlet_id', 'is_pic',
         'birth_place', 'birth_date', 'domicile', 'phone', 'email', 'latitude', 'longitude',
     ];
 
@@ -40,7 +40,6 @@ class Employee extends Authenticatable
             'pin' => 'hashed',
             'is_active' => 'boolean',
             'is_fulltime' => 'boolean',
-            'is_backup' => 'boolean',
             'is_pic' => 'boolean',
             'birth_date' => 'date',
             'latitude' => 'float',
@@ -56,6 +55,13 @@ class Employee extends Authenticatable
         static::saving(function (Employee $employee) {
             if ($employee->isDirty('pin') && ! $employee->isDirty('pin_is_default')) {
                 $employee->pin_is_default = false;
+            }
+        });
+
+        // Penanggung jawab stok hanya dari PIC: status PIC dicabut → tugas stok ikut dilepas.
+        static::saved(function (Employee $employee) {
+            if ($employee->wasChanged('is_pic') && ! $employee->is_pic) {
+                $employee->stockOutlets()->detach();
             }
         });
     }
@@ -160,10 +166,10 @@ class Employee extends Authenticatable
     }
 
     /**
-     * Karyawan parttime yang belum masuk tim mana pun & bukan backup tidak akan dijadwalkan.
+     * Karyawan parttime yang belum masuk tim mana pun tidak akan dijadwalkan.
      */
     public function isMapped(): bool
     {
-        return $this->is_fulltime || $this->is_backup || $this->team_outlet_id !== null || $this->secondary_outlet_id !== null;
+        return $this->is_fulltime || $this->team_outlet_id !== null || $this->secondary_outlet_id !== null;
     }
 }

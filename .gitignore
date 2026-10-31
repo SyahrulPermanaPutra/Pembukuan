@@ -44,3 +44,8 @@ Thumbs.db
 # Paket deploy hasil php artisan deploy:package
 /storage/app/deploy
 *.zip
+
+# Khusus developer lokal: tes, CI, dan catatan hasil Claude tidak ikut ke GitHub
+/tests
+/.github
+/Claude outputs

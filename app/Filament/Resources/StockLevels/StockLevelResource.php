@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\StockLevel;
 use App\Services\Stok\Quantity;
 use App\Services\Stok\StockLedger;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -89,7 +90,7 @@ class StockLevelResource extends Resource
                     ->formatStateUsing(fn (StockLevel $r) => Quantity::format($r->quantity).' '.$r->item->unit)
                     ->color(fn (StockLevel $r) => $r->isLow() ? 'danger' : null)
                     ->weight(fn (StockLevel $r) => $r->isLow() ? 'bold' : null),
-                TextInputColumn::make('min_quantity')->label('Minimum')->type('number')
+                TextInputColumn::make('min_quantity')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minimum')->type('number')
                     ->rules(['required', 'numeric', 'min:0'])->extraInputAttributes(['step' => '0.01', 'style' => 'text-align:right'])
                     ->afterStateUpdated(fn (StockLevel $record, $state) => AuditLog::record('stock_min_updated', "stock_level:{$record->id}", (string) $state)),
                 TextColumn::make('status')->label('Status')->badge()
@@ -104,6 +105,7 @@ class StockLevelResource extends Resource
             ])
             ->recordActions([
                 Action::make('adjust')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Atur stok')
                     ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                     ->modalHeading(fn (StockLevel $r) => "Atur stok {$r->item->name} · {$r->outlet->name}")

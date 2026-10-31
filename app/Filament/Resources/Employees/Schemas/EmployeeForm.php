@@ -53,16 +53,16 @@ class EmployeeForm
                             ->helperText('Minimal 6 digit. Bisa diganti lewat aksi "Atur PIN".'),
                     ]),
                 Section::make('Pemetaan tim (penempatan jadwal)')
-                    ->description('Prioritas penempatan: tim utama → tim sekunder → backup → tim lain. Parttime tanpa tim & bukan backup tidak dijadwalkan.')
+                    ->description('Prioritas penempatan: tim utama → tim sekunder → tim lain. Parttime tanpa tim tidak dijadwalkan.')
                     ->columns(2)
                     ->schema([
                         Select::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
                         Select::make('secondary_outlet_id')->label('Tim sekunder')->relationship('secondaryOutlet', 'name'),
-                        Toggle::make('is_backup')->label('Backup (bisa ditempatkan di outlet mana pun)'),
-                        Toggle::make('is_pic')->label('PIC outlet (boleh lihat jadwal tim)'),
+                        Toggle::make('is_pic')->label('PIC outlet (boleh lihat jadwal tim & bisa jadi penanggung jawab stok)')->live(),
                     ]),
                 Section::make('Tanggung jawab stok')
-                    ->description('Hanya penanggung jawab yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal.')
+                    ->visible(fn (Get $get): bool => (bool) $get('is_pic'))
+                    ->description('Hanya untuk PIC. Hanya penanggung jawab yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal.')
                     ->schema([
                         Select::make('stockOutlets')->label('Penanggung jawab stok di outlet')
                             ->relationship('stockOutlets', 'name')->multiple()->preload(),

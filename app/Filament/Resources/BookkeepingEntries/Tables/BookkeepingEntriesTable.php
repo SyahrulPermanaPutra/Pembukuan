@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\BookkeepingEntries\Tables;
 
+use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
 use App\Models\BookkeepingEntry;
 use App\Models\PayrollPayment;
+use App\Support\PanelAccess;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -26,7 +29,7 @@ class BookkeepingEntriesTable
             ->summarize(Sum::make()->money('IDR', decimalPlaces: 0)->label(''));
 
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'outletShift', 'participants.employee:id,code', 'creator', 'submitter:id,code']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'outletShift', 'participants.employee:id,code', 'creator', 'submitter:id,code'])->withCount(['checks', 'comments']))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('entry_date')->orderByDesc('outlet_shift_id'))
             ->columns([
                 TextColumn::make('entry_date')->label('Tanggal')->date('d M Y')->sortable(),
@@ -39,6 +42,14 @@ class BookkeepingEntriesTable
                     ->description(fn (BookkeepingEntry $record) => $record->distance_m !== null ? "±{$record->distance_m} m dari outlet" : ($record->submitter ? 'lokasi tidak ada' : null)),
                 IconColumn::make('is_flagged')->label('Tinjau')->boolean()->trueIcon('heroicon-o-exclamation-triangle')->trueColor('warning')->falseColor('gray')
                     ->tooltip(fn (BookkeepingEntry $record) => $record->flag_reason),
+                TextColumn::make('checks_count')->label('Krosscek')->badge()
+                    ->formatStateUsing(fn (int $state) => $state >= count(BookkeepingEntry::checkSections()) ? 'Cocok' : $state.'/'.count(BookkeepingEntry::checkSections()))
+                    ->color(fn (int $state) => match (true) {
+                        $state >= count(BookkeepingEntry::checkSections()) => 'success',
+                        $state > 0 => 'warning',
+                        default => 'gray',
+                    })
+                    ->description(fn (BookkeepingEntry $record) => $record->comments_count ? "{$record->comments_count} komentar" : null),
                 TextColumn::make('start_time')->label('Jam')->formatStateUsing(fn (BookkeepingEntry $record) => substr((string) $record->start_time, 0, 5).'–'.substr((string) $record->end_time, 0, 5))->toggleable(),
                 $money('transaksi', 'Transaksi'),
                 ...collect(BookkeepingEntry::RECEIPT_FIELDS)
@@ -59,11 +70,14 @@ class BookkeepingEntriesTable
                         ->when($data['from'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '>=', $d))
                         ->when($data['until'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '<=', $d))),
                 Filter::make('is_flagged')->label('Hanya yang perlu ditinjau')->query(fn (Builder $query) => $query->where('is_flagged', true))->toggle(),
+                Filter::make('not_fully_checked')->label('Hanya yang belum dicek lengkap')->query(fn (Builder $query) => $query->notFullyChecked())->toggle(),
                 Filter::make('selisih')->label('Hanya yang ada selisih')->query(fn (Builder $query) => $query->where('selisih', '!=', 0))->toggle(),
             ])
             ->recordActions([
+                CrossCheckAction::make(),
                 // Rekap pada tanggal yang gajinya sudah dibayar terkunci.
                 EditAction::make()->hidden(fn (BookkeepingEntry $record) => PayrollPayment::covers($record->entry_date)),
+                ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || PayrollPayment::covers($record->entry_date)),
             ]);
     }
 }

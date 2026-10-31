@@ -47,12 +47,12 @@ final class PortalDomains
     }
 
     /**
-     * Akun username/password (admin) hanya boleh masuk di domain admin, tidak di domain portal karyawan.
+     * Akun username/password (admin / manajer) hanya boleh masuk di domain admin, tidak di domain portal karyawan.
      */
     public static function allowsUser(User $user, ?Request $request = null): bool
     {
         return match (self::current($request)) {
-            self::ADMIN => $user->isAdmin(),
+            self::ADMIN => $user->canViewPanel(),
             self::KARYAWAN => false,
             default => true,
         };

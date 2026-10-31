@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Employees\Actions;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Rules\SecurePin;
+use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -19,6 +20,7 @@ class SetPinAction
     public static function make(): Action
     {
         return Action::make('setPin')
+            ->authorize(fn (): bool => PanelAccess::canWrite())
             ->label('Atur PIN')
             ->icon(Heroicon::OutlinedKey)
             ->modalDescription('PIN baru langsung berlaku dan kunci login dibuka. Sampaikan PIN ke karyawan secara pribadi.')

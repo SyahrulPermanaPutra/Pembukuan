@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Outlets\Tables;
 
 use App\Models\Outlet;
+use App\Support\PanelAccess;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -28,10 +30,11 @@ class OutletsTable
                     ->label('Koordinat')
                     ->boolean()
                     ->state(fn (Outlet $record) => $record->hasCoordinates()),
-                ToggleColumn::make('is_active')->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->recordActions([
                 EditAction::make(),
+                ViewAction::make()->visible(fn (): bool => PanelAccess::isReadOnly()),
             ]);
     }
 }

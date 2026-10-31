@@ -6,6 +6,7 @@ use App\Filament\Resources\StockCounts\StockCountResource;
 use App\Models\Outlet;
 use App\Models\StockItem;
 use App\Services\Stok\StockLedger;
+use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -26,6 +27,7 @@ class ListStockCounts extends ListRecords
         return [
             // Opname oleh admin kapan saja (mis. susulan yang terlewat atau audit mendadak).
             Action::make('adminCount')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Opname oleh admin')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
                 ->modalHeading('Opname oleh admin')

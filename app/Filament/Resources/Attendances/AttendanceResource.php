@@ -8,6 +8,7 @@ use App\Filament\Resources\Attendances\Pages\ListAttendances;
 use App\Models\Attendance;
 use App\Models\OutletShift;
 use App\Services\Absensi\AttendanceReview;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -129,6 +130,7 @@ class AttendanceResource extends Resource
             ])
             ->recordActions([
                 Action::make('approve')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Terima')
                     ->icon(Heroicon::OutlinedCheck)
                     ->color('success')
@@ -141,6 +143,7 @@ class AttendanceResource extends Resource
                         Notification::make()->title('Absen diterima')->success()->send();
                     }),
                 Action::make('reject')
+                    ->authorize(fn (): bool => PanelAccess::canWrite())
                     ->label('Tolak')
                     ->icon(Heroicon::OutlinedXMark)
                     ->color('danger')
@@ -154,6 +157,7 @@ class AttendanceResource extends Resource
                     }),
                 ActionGroup::make([
                     Action::make('correct')
+                        ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Koreksi jam')
                         ->icon(Heroicon::OutlinedClock)
                         ->hidden(fn (Attendance $r) => $r->isCancelled())
@@ -167,6 +171,7 @@ class AttendanceResource extends Resource
                             'Jam absen dikoreksi',
                         )),
                     Action::make('addCheckOut')
+                        ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Isi absen pulang')
                         ->icon(Heroicon::OutlinedArrowRightOnRectangle)
                         ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled())
@@ -180,6 +185,7 @@ class AttendanceResource extends Resource
                             'Absen pulang ditambahkan',
                         )),
                     Action::make('moveOutlet')
+                        ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Pindahkan outlet')
                         ->icon(Heroicon::OutlinedArrowsRightLeft)
                         ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled())

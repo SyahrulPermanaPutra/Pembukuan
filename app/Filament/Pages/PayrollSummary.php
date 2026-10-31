@@ -9,6 +9,7 @@ use App\Models\PayrollPayment;
 use App\Models\ShiftRate;
 use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\SalarySummary;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -97,6 +98,7 @@ class PayrollSummary extends Page
             'payment' => $calculator->payment($from, $to),
             'overlapsPayment' => PayrollPayment::query()->overlapping($from, $to)->exists(),
             'flagged' => $calculator->flaggedCount($from, $to),
+            'unchecked' => $calculator->uncheckedCount($from, $to),
             'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
             'bonusTiersUrl' => BonusTierResource::getUrl('index'),
             'history' => PayrollPayment::query()
@@ -109,6 +111,7 @@ class PayrollSummary extends Page
     {
         return [
             Action::make('shiftRate')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Atur upah per shift')
                 ->icon(Heroicon::OutlinedBanknotes)
                 ->color('gray')
@@ -134,6 +137,7 @@ class PayrollSummary extends Page
                     Notification::make()->title('Upah per shift disimpan')->success()->send();
                 }),
             Action::make('markPaid')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Tandai dibayar')
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->requiresConfirmation()

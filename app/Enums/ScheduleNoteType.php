@@ -21,6 +21,7 @@ enum ScheduleNoteType: string implements HasColor, HasLabel
     case KrsConflictAuto = 'krs_bentrok_auto';
     case AutoFilled = 'auto_isi_kosong';
     case BorrowedSecondary = 'dipinjam_secondary';
+    /** Role backup sudah dihapus; dipertahankan hanya agar catatan lama tetap terbaca. */
     case BorrowedBackup = 'dipinjam_backup';
     case BorrowedOtherTeam = 'dipinjam_lintas_tim';
     case Unmapped = 'belum_dipetakan';

@@ -8,9 +8,10 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Akun username/password untuk admin / owner (panel Filament).
+ * Akun username/password untuk admin / owner dan manajer (panel Filament).
  * Karyawan memakai model Employee (kode + PIN).
  */
 class User extends Authenticatable implements FilamentUser
@@ -42,6 +43,31 @@ class User extends Authenticatable implements FilamentUser
                 $user->password_is_default = false;
             }
         });
+
+        // Harus selalu tersisa minimal satu admin aktif, agar panel tidak terkunci untuk semua orang.
+        static::updating(function (User $user) {
+            $wasActiveAdmin = $user->getOriginal('role') === UserRole::Admin && $user->getOriginal('is_active');
+            if ($wasActiveAdmin && ! ($user->isAdmin() && $user->is_active)) {
+                $user->ensureAnotherActiveAdmin();
+            }
+        });
+        static::deleting(function (User $user) {
+            if ($user->getOriginal('role') === UserRole::Admin && $user->getOriginal('is_active')) {
+                $user->ensureAnotherActiveAdmin();
+            }
+        });
+    }
+
+    /**
+     * @throws ValidationException bila akun ini admin aktif terakhir
+     */
+    private function ensureAnotherActiveAdmin(): void
+    {
+        $others = static::query()->whereKeyNot($this->getKey())
+            ->where('role', UserRole::Admin)->where('is_active', true)->exists();
+        if (! $others) {
+            throw ValidationException::withMessages(['data.role' => 'Harus ada minimal satu admin aktif. Buat atau aktifkan admin lain dulu.']);
+        }
     }
 
     public function isAdmin(): bool
@@ -49,11 +75,24 @@ class User extends Authenticatable implements FilamentUser
         return $this->role === UserRole::Admin;
     }
 
+    public function isManager(): bool
+    {
+        return $this->role === UserRole::Manager;
+    }
+
     /**
-     * Hanya admin aktif yang boleh membuka panel Filament.
+     * Admin / owner (akses penuh) atau manajer (lihat saja).
+     */
+    public function canViewPanel(): bool
+    {
+        return $this->isAdmin() || $this->isManager();
+    }
+
+    /**
+     * Hanya admin / manajer aktif yang boleh membuka panel Filament.
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->isAdmin() && $this->is_active;
+        return $this->canViewPanel() && $this->is_active;
     }
 }

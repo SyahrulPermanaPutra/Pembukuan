@@ -47,6 +47,16 @@
         </x-filament::callout>
     @endif
 
+    @if ($unchecked > 0 && ! $payment)
+        <x-filament::callout color="warning" icon="heroicon-o-clipboard-document-check">
+            <x-slot name="heading">{{ $unchecked }} rekap belum dicek lengkap oleh manajer</x-slot>
+            <x-slot name="description">
+                Gaji rentang ini baru bisa ditandai dibayar setelah manajer mencentang semua bagian tiap rekap.
+                Buka <a href="{{ $bookkeepingUrl }}" style="text-decoration:underline">Pembukuan</a>, filter "Hanya yang belum dicek lengkap".
+            </x-slot>
+        </x-filament::callout>
+    @endif
+
     @if ($summaries->isEmpty())
         <x-filament::empty-state icon="heroicon-o-calculator" heading="Belum ada shift di rekap pembukuan pada rentang ini" />
     @else

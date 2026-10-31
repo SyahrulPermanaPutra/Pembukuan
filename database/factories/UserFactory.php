@@ -42,6 +42,11 @@ class UserFactory extends Factory
         return $this->state(fn () => ['role' => UserRole::Admin]);
     }
 
+    public function manager(): static
+    {
+        return $this->state(fn () => ['role' => UserRole::Manager]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

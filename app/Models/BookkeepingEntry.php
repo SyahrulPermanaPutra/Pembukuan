@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\DateOnly;
 use App\Observers\BookkeepingEntryObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +29,16 @@ class BookkeepingEntry extends Model
         'spfood' => 'ShopeeFood',
         'tf_pesanan' => 'TF pesanan',
     ];
+
+    /**
+     * Bagian rekap yang dicentang manajer saat krosscek. Rekap dianggap "sudah dicek" bila semuanya dicentang.
+     *
+     * @return array<string, string> bagian => label
+     */
+    public static function checkSections(): array
+    {
+        return ['transaksi' => 'Total transaksi'] + self::RECEIPT_FIELDS + ['participants' => 'Petugas'];
+    }
 
     protected $fillable = [
         'outlet_id', 'entry_date', 'outlet_shift_id', 'employee_id', 'start_time', 'end_time',
@@ -83,6 +94,31 @@ class BookkeepingEntry extends Model
     public function participants(): HasMany
     {
         return $this->hasMany(BookkeepingEntryEmployee::class);
+    }
+
+    public function checks(): HasMany
+    {
+        return $this->hasMany(BookkeepingCheck::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(BookkeepingComment::class);
+    }
+
+    /**
+     * Rekap yang belum semua bagiannya dicentang manajer.
+     */
+    public function scopeNotFullyChecked(Builder $query): Builder
+    {
+        return $query->has('checks', '<', count(self::checkSections()));
+    }
+
+    public function isFullyChecked(): bool
+    {
+        $checked = $this->relationLoaded('checks') ? $this->checks->count() : $this->checks()->count();
+
+        return $checked >= count(self::checkSections());
     }
 
     public function creator(): BelongsTo

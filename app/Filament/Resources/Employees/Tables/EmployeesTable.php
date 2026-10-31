@@ -5,9 +5,11 @@ namespace App\Filament\Resources\Employees\Tables;
 use App\Filament\Resources\Employees\Actions\SetPinAction;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -34,7 +36,6 @@ class EmployeesTable
                     ->color(fn (bool $state) => $state ? 'primary' : 'info'),
                 TextColumn::make('outlet.name')->label('Outlet tetap')->placeholder('—'),
                 TextColumn::make('teamOutlet.name')->label('Tim utama')->placeholder('—'),
-                IconColumn::make('is_backup')->label('Backup')->boolean()->trueColor('warning'),
                 IconColumn::make('is_pic')->label('PIC')->boolean(),
                 TextColumn::make('stockOutlets.name')->label('PJ Stok')->badge()->color('warning')->placeholder('—')
                     ->formatStateUsing(fn (string $state) => trim(preg_replace('/^(Outlet|Degan Ndhul)\s*-?\s*/i', '', $state)) ?: $state),
@@ -44,7 +45,7 @@ class EmployeesTable
                     ->boolean()
                     ->tooltip(fn (Employee $record) => $record->pin ? 'PIN sudah diatur' : 'PIN belum diatur — karyawan belum bisa login'),
                 TextColumn::make('locked_until')->label('Terkunci s/d')->dateTime('d M H:i')->placeholder('—')->color('danger')->toggleable(),
-                ToggleColumn::make('is_active')->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Status')->trueLabel('Aktif')->falseLabel('Nonaktif')->default(true),
@@ -53,9 +54,11 @@ class EmployeesTable
             ])
             ->recordActions([
                 EditAction::make(),
+                ViewAction::make()->visible(fn (): bool => PanelAccess::isReadOnly()),
                 ActionGroup::make([
                     SetPinAction::make(),
                     Action::make('unlock')
+                        ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Buka kunci login')
                         ->icon(Heroicon::OutlinedLockOpen)
                         ->visible(fn (Employee $record) => $record->isLocked())

@@ -18,7 +18,7 @@ class AdminIdleTimeout
     {
         $user = $request->user();
 
-        if ($user?->isAdmin()) {
+        if ($user?->canViewPanel()) {
             $limit = config('auth.admin_idle_minutes') * 60;
             $last = $request->session()->get('last_activity', time());
 

@@ -13,18 +13,13 @@ final class TeamPriority
 
     public const SECONDARY = 2;
 
-    public const BACKUP = 3;
-
-    public const OTHER_TEAM = 4;
+    public const OTHER_TEAM = 3;
 
     /**
-     * null = belum dipetakan ke tim mana pun & bukan backup (tidak boleh ditempatkan).
+     * null = belum dipetakan ke tim mana pun (tidak boleh ditempatkan).
      */
     public static function for(Employee $employee, int $outletId): ?int
     {
-        if ($employee->is_backup) {
-            return self::BACKUP;
-        }
         if ($employee->team_outlet_id === null && $employee->secondary_outlet_id === null) {
             return null;
         }

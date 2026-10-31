@@ -7,9 +7,11 @@ use App\Models\BonusTier;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
+use App\Models\OutletShift;
 use App\Models\PayrollPayment;
 use App\Models\ShiftRate;
 use App\Models\User;
+use App\Services\Kasir\RecapShiftResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -103,6 +105,15 @@ class PayrollCalculator
     }
 
     /**
+     * Rekap di rentang ini yang belum semua bagiannya dicentang manajer (gaji belum bisa ditandai dibayar).
+     */
+    public function uncheckedCount(CarbonInterface $from, CarbonInterface $to): int
+    {
+        return BookkeepingEntry::query()->notFullyChecked()
+            ->whereBetween('entry_date', [$from->toDateString(), $to->toDateString()])->count();
+    }
+
+    /**
      * Pembayaran untuk rentang yang sama persis (null bila belum dibayar).
      */
     public function payment(CarbonInterface $from, CarbonInterface $to): ?PayrollPayment
@@ -115,16 +126,48 @@ class PayrollCalculator
      *
      * @return int jumlah karyawan yang dibayar
      */
+    /**
+     * Shift (wajib rekap, outlet aktif) pada tanggal terakhir rentang yang belum direkap tetapi jendela
+     * susulannya masih terbuka. Tanggal sebelumnya tidak perlu dicek: batas susulannya selalu lebih awal.
+     *
+     * @return array{label: string, until: CarbonImmutable}|null
+     */
+    private function recapStillOpen(CarbonInterface $lastDate): ?array
+    {
+        $recapped = BookkeepingEntry::query()->where('entry_date', $lastDate->toDateString())->pluck('outlet_shift_id')->all();
+        $shifts = OutletShift::query()->with('outlet:id,name')
+            ->where('requires_recap', true)
+            ->whereHas('outlet', fn (Builder $q) => $q->active())
+            ->whereNotIn('id', $recapped)
+            ->get();
+        $resolver = app(RecapShiftResolver::class);
+
+        foreach ($shifts as $shift) {
+            $until = $resolver->lateClosesAt($shift, $lastDate);
+            if (now()->lt($until)) {
+                return ['label' => "{$shift->outlet->name} {$shift->label}", 'until' => $until];
+            }
+        }
+
+        return null;
+    }
+
     public function markPaid(CarbonInterface $from, CarbonInterface $to, User $admin): int
     {
         if ($to->toDateString() >= today()->toDateString()) {
             throw ValidationException::withMessages(['period' => 'Gaji hanya bisa ditandai dibayar setelah rentang tanggalnya selesai.']);
+        }
+        if ($pending = $this->recapStillOpen($to)) {
+            throw ValidationException::withMessages(['period' => "Rekap susulan {$pending['label']} tanggal {$to->translatedFormat('d M Y')} masih bisa masuk sampai {$pending['until']->translatedFormat('d M H:i')}. Tandai dibayar setelah itu."]);
         }
         if (PayrollPayment::query()->overlapping($from, $to)->exists()) {
             throw ValidationException::withMessages(['period' => 'Sebagian tanggal di rentang ini sudah termasuk pembayaran sebelumnya.']);
         }
         if (($flagged = $this->flaggedCount($from, $to)) > 0) {
             throw ValidationException::withMessages(['period' => "Masih ada {$flagged} rekap yang perlu ditinjau di rentang ini."]);
+        }
+        if (($unchecked = $this->uncheckedCount($from, $to)) > 0) {
+            throw ValidationException::withMessages(['period' => "Masih ada {$unchecked} rekap yang belum dicek lengkap oleh manajer di rentang ini."]);
         }
 
         return DB::transaction(function () use ($from, $to, $admin) {

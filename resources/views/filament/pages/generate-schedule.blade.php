@@ -13,7 +13,7 @@
         <ol style="list-style: decimal; padding-left: 1.25rem; line-height: 1.8">
             <li>Request libur melebihi kuota harian ditolak (yang paling akhir mengajukan).</li>
             <li>Karyawan fulltime mengisi shift pagi &amp; sore di outlet tetapnya (kecuali libur / minta shift tertentu).</li>
-            <li>Slot sisa diisi parttime yang me-request shift itu: hindari bentrok KRS → tim sendiri → tim sekunder → backup → tim lain → yang paling sedikit dapat shift.</li>
+            <li>Slot sisa diisi parttime yang me-request shift itu: hindari bentrok KRS → tim sendiri → tim sekunder → tim lain → yang paling sedikit dapat shift.</li>
             <li>Slot yang masih kurang diisi parttime tanpa request, lalu yang libur-nya ditolak kuota.</li>
             <li>Shift Middle (otomatis) diisi dari karyawan yang masih free.</li>
             <li>Sisa slot kosong, request tak terpenuhi, dan karyawan belum dipetakan dicatat di Catatan Generate.</li>

@@ -2,9 +2,32 @@
 
 namespace App\Providers;
 
+use App\Models\Attendance;
+use App\Models\AuditLog;
+use App\Models\BonusTier;
+use App\Models\BookkeepingComment;
+use App\Models\BookkeepingEntry;
+use App\Models\BookkeepingEntryEmployee;
+use App\Models\Employee;
+use App\Models\LoginLog;
+use App\Models\Outlet;
+use App\Models\OutletShift;
+use App\Models\PinChangeRequest;
+use App\Models\RequestPeriod;
+use App\Models\ScheduleNote;
+use App\Models\ShiftChangeRequest;
+use App\Models\StockCount;
+use App\Models\StockItem;
+use App\Models\StockLevel;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
+use App\Models\User;
+use App\Policies\BookkeepingCommentPolicy;
+use App\Policies\PanelRecordPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,6 +48,25 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureTrustedProxies();
         $this->configureRateLimiting();
+        $this->configurePanelPolicies();
+    }
+
+    /**
+     * Semua model yang tampil di panel admin: admin boleh semuanya, manajer hanya melihat.
+     */
+    private function configurePanelPolicies(): void
+    {
+        foreach ([
+            Attendance::class, AuditLog::class, BonusTier::class, BookkeepingEntry::class, BookkeepingEntryEmployee::class,
+            Employee::class, LoginLog::class, Outlet::class, OutletShift::class, PinChangeRequest::class,
+            RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
+            StockLevel::class, StockMovement::class, StockTransfer::class, User::class,
+        ] as $model) {
+            Gate::policy($model, PanelRecordPolicy::class);
+        }
+
+        // Komentar: owner & manajer sama-sama boleh menulis.
+        Gate::policy(BookkeepingComment::class, BookkeepingCommentPolicy::class);
     }
 
     /**
