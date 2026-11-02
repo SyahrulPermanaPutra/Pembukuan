@@ -6,6 +6,7 @@ use App\Enums\PinRequestStatus;
 use App\Filament\Resources\PinChangeRequests\Pages\ListPinChangeRequests;
 use App\Models\AuditLog;
 use App\Models\PinChangeRequest;
+use App\Services\Auth\EmployeePinVerifier;
 use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -56,7 +57,8 @@ class PinChangeRequestResource extends Resource
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('employee.code')->label('Kode')->weight('bold')->searchable(),
-                TextColumn::make('employee.name')->label('Nama'),
+                TextColumn::make('employee.name')->label('Nama')
+                    ->description(fn (PinChangeRequest $record): ?string => $record->employee?->is_active ? null : 'Karyawan nonaktif'),
                 TextColumn::make('status')->badge(),
                 TextColumn::make('created_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('decided_at')->label('Diputuskan')->dateTime('d M Y H:i')->placeholder('—'),
@@ -86,6 +88,17 @@ class PinChangeRequestResource extends Resource
 
     public static function decide(PinChangeRequest $request, PinRequestStatus $decision): void
     {
+        // Karyawan nonaktif tetap ditolak saat login meski PIN-nya sudah diganti; jangan biarkan admin mengira masalah selesai.
+        if ($decision === PinRequestStatus::Approved && ! $request->employee->is_active) {
+            Notification::make()
+                ->title("{$request->employee->code} sedang nonaktif")
+                ->body('Aktifkan karyawan dulu di menu Karyawan, lalu setujui pengajuan ini.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $decided = DB::transaction(function () use ($request, $decision): bool {
             // Kunci & cek ulang agar dua admin yang memutuskan bersamaan tidak memprosesnya dua kali.
             $locked = PinChangeRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
@@ -93,7 +106,8 @@ class PinChangeRequestResource extends Resource
                 return false;
             }
             if ($decision === PinRequestStatus::Approved) {
-                $locked->employee->forceFill(['pin' => $locked->new_pin_hash, 'locked_until' => null])->save();
+                $locked->employee->forceFill(['pin' => $locked->new_pin_hash])->save();
+                app(EmployeePinVerifier::class)->clearFailures($locked->employee);
             }
             $locked->update(['status' => $decision, 'decided_at' => now(), 'decided_by' => auth()->id()]);
 

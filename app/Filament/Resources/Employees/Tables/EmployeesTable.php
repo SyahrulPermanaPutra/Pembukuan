@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Employees\Tables;
 use App\Filament\Resources\Employees\Actions\SetPinAction;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Services\Auth\EmployeePinVerifier;
 use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -61,10 +62,10 @@ class EmployeesTable
                         ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Buka kunci login')
                         ->icon(Heroicon::OutlinedLockOpen)
-                        ->visible(fn (Employee $record) => $record->isLocked())
                         ->requiresConfirmation()
-                        ->action(function (Employee $record) {
-                            $record->forceFill(['locked_until' => null])->save();
+                        ->modalDescription('Menghapus kunci akun dan batas percobaan gagal, sehingga karyawan bisa langsung mencoba login lagi. Akun nonaktif tetap tidak bisa login.')
+                        ->action(function (Employee $record, EmployeePinVerifier $verifier) {
+                            $verifier->clearFailures($record);
                             AuditLog::record('employee_unlocked', "employee:{$record->id}");
                             Notification::make()->title("Kunci login {$record->code} dibuka")->success()->send();
                         }),
