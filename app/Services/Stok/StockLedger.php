@@ -85,12 +85,33 @@ class StockLedger
         if (! $allowed) {
             throw ValidationException::withMessages(['stock' => 'Catatan ini tidak bisa dibatalkan.']);
         }
+        $this->reverse($movement, 'stock_cancelled');
+    }
+
+    /**
+     * Admin menghapus catatan barang masuk/pemakaian (mis. double input) kapan pun,
+     * selama outlet belum opname sesudahnya. Stok dikembalikan seperti sebelum catatan dibuat.
+     */
+    public function deleteByAdmin(StockMovement $movement, User $admin, string $reason): void
+    {
+        if (! in_array($movement->type, [StockMovementType::In, StockMovementType::Usage], true)) {
+            throw ValidationException::withMessages(['stock' => 'Hanya catatan barang masuk atau pemakaian yang bisa dihapus.']);
+        }
+
+        $this->reverse($movement, 'stock_deleted', "{$movement->item->name} {$movement->movement_date->toDateString()} · {$reason}");
+    }
+
+    /**
+     * Hapus catatan dan kembalikan saldonya, dalam satu transaksi.
+     */
+    private function reverse(StockMovement $movement, string $auditAction, ?string $reason = null): void
+    {
         if ($this->countedAfter($movement->outlet_id, $movement->created_at)) {
             throw ValidationException::withMessages(['stock' => 'Outlet sudah opname setelah catatan ini dibuat.']);
         }
 
-        DB::transaction(function () use ($movement) {
-            // Kunci & baca ulang: dua permintaan batal bersamaan (double tap) tidak boleh mengembalikan stok dua kali.
+        DB::transaction(function () use ($movement, $auditAction, $reason) {
+            // Kunci & baca ulang: dua permintaan bersamaan (double tap) tidak boleh mengembalikan stok dua kali.
             $movement = StockMovement::whereKey($movement->id)->lockForUpdate()->first();
             if ($movement === null) {
                 throw ValidationException::withMessages(['stock' => 'Catatan ini sudah dibatalkan.']);
@@ -100,7 +121,7 @@ class StockLedger
                 throw ValidationException::withMessages(['stock' => 'Stok sudah terpakai, catatan barang masuk ini tidak bisa dibatalkan.']);
             }
             $level->update(['quantity' => round($level->quantity - $movement->quantity, 2)]);
-            AuditLog::record('stock_cancelled', "stock_movement:{$movement->id}", "{$movement->type->value} {$movement->quantity}");
+            AuditLog::record($auditAction, "stock_movement:{$movement->id}", trim("{$movement->type->value} {$movement->quantity} {$reason}"));
             $movement->delete();
         });
     }
