@@ -59,6 +59,7 @@ class StockLedger
             $sign = $type === StockMovementType::Usage ? -1 : 1;
 
             if ($type === StockMovementType::Usage) {
+                $this->ensureUsageNotRecorded($outlet, $date, $shiftId);
                 $this->ensureEnough($levels, $quantities);
             }
 
@@ -407,6 +408,23 @@ class StockLedger
         }
 
         return $date->isSameDay($now) ? $running?->id : null;
+    }
+
+    /**
+     * Pemakaian dicatat sekali per outlet + tanggal + shift. Dicek sesudah saldo dikunci,
+     * jadi dua kiriman bersamaan (double tap) tetap tertolak salah satunya.
+     */
+    private function ensureUsageNotRecorded(Outlet $outlet, CarbonInterface $date, ?int $shiftId): void
+    {
+        $exists = StockMovement::where('outlet_id', $outlet->id)
+            ->where('type', StockMovementType::Usage)
+            ->whereDate('movement_date', $date->toDateString())
+            ->when($shiftId, fn ($query) => $query->where('outlet_shift_id', $shiftId), fn ($query) => $query->whereNull('outlet_shift_id'))
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages(['items' => 'Pemakaian shift ini sudah diinput, batalkan dulu kalau mau mengubah.']);
+        }
     }
 
     private function countedAfter(int $outletId, CarbonInterface $moment): bool
