@@ -7,7 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Absen masuk/pulang dari HP. Jendela waktu, jadwal, dan posisi divalidasi di AttendanceRecorder.
+ * Absen masuk/pulang dari HP. Lokasi HP (latitude & longitude) wajib terkirim agar jarak ke outlet selalu tercatat.
+ * Jendela waktu, jadwal, dan geofence divalidasi di AttendanceRecorder.
  */
 class StoreAttendanceRequest extends FormRequest
 {
@@ -21,8 +22,8 @@ class StoreAttendanceRequest extends FormRequest
         return [
             'type' => ['required', Rule::enum(AttendanceType::class)],
             'shift_key' => ['required', 'string', 'regex:/^\d+\|\d{4}-\d{2}-\d{2}$/'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0'],
             'photo' => [config('absensi.photo_required') ? 'required' : 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp',
                 'max:'.(int) config('absensi.photo_max_kb'), 'dimensions:max_width=6000,max_height=6000'],
@@ -32,6 +33,8 @@ class StoreAttendanceRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'latitude.required' => 'Lokasi HP belum terbaca. Nyalakan GPS & izinkan lokasi, lalu tekan "Coba ambil lokasi lagi".',
+            'longitude.required' => 'Lokasi HP belum terbaca. Nyalakan GPS & izinkan lokasi, lalu tekan "Coba ambil lokasi lagi".',
             'photo.required' => 'Ambil foto selfie dulu sebagai bukti absen.',
             'photo.image' => 'File foto tidak terbaca. Ambil ulang foto dari kamera.',
             'photo.mimes' => 'File foto tidak terbaca. Ambil ulang foto dari kamera.',

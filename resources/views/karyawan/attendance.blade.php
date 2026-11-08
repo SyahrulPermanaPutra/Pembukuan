@@ -7,11 +7,12 @@
 @php($time = fn ($t) => $t->format('H:i'))
 <h1>Absensi</h1>
 
-@foreach (['type', 'shift_key', 'photo', 'attendance'] as $key)
+@foreach (['type', 'shift_key', 'latitude', 'photo', 'attendance'] as $key)
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
-<p class="small muted" id="loc-status" role="status">Mengambil lokasi HP… (dipakai untuk memastikan absen dari outlet)</p>
+<p class="small muted" id="loc-status" role="status">Mengambil lokasi HP… (wajib, dipakai untuk mencatat jarak kamu ke outlet)</p>
+<button type="button" class="btn btn-outline btn-block" id="loc-retry" hidden style="margin-bottom:12px">Coba ambil lokasi lagi</button>
 @if ($photoRequired)
   <p class="small muted">Saat menekan tombol absen, kamera depan terbuka untuk foto selfie sebagai bukti kehadiran. Foto hanya bisa dilihat admin dan dihapus otomatis setelah {{ config('absensi.photo_retention_days') }} hari.</p>
 @endif
@@ -134,17 +135,49 @@
 
 <script>
   (function () {
-    // Tombol absen baru aktif setelah lokasi HP terbaca (atau gagal dibaca), agar absen tidak terkirim tanpa lokasi.
-    // Bila lokasi tidak diizinkan, absen tetap bisa dikirim tetapi ditinjau admin.
+    // Lokasi HP wajib: tombol absen baru aktif setelah koordinat terbaca, agar jarak ke outlet selalu tercatat.
+    // Gagal/timeout → coba ulang dengan akurasi biasa; tetap gagal → tombol terkunci + tombol "Coba lagi".
     const photoRequired = @json($photoRequired);
+    const maxAccuracy = {{ (int) config('absensi.max_accuracy_m') }};
     const status = document.getElementById('loc-status');
-    const ready = () => document.querySelectorAll('.attendance-form button[data-label]').forEach(b => {
+    const retry = document.getElementById('loc-retry');
+    const buttons = () => document.querySelectorAll('.attendance-form button[data-label]');
+    const hasLocation = (f) => f.elements.latitude.value !== '' && f.elements.longitude.value !== '';
+    const ready = () => buttons().forEach(b => {
       b.disabled = false;
       b.textContent = photoRequired ? 'Foto & ' + b.dataset.label.charAt(0).toLowerCase() + b.dataset.label.slice(1) : b.dataset.label;
     });
+    const lock = (text) => buttons().forEach(b => { b.disabled = true; b.textContent = text; });
     const fill = (lat, lng, acc) => document.querySelectorAll('.attendance-form').forEach(f => {
       f.elements.latitude.value = lat; f.elements.longitude.value = lng; f.elements.accuracy.value = acc;
     });
+    const failed = (err) => {
+      fill('', '', '');
+      lock('Lokasi belum terbaca');
+      status.textContent = err && err.code === 1
+        ? 'Akses lokasi ditolak. Izinkan lokasi untuk situs ini di pengaturan browser, nyalakan GPS, lalu tekan "Coba ambil lokasi lagi". Absen tidak bisa dikirim tanpa lokasi.'
+        : 'Lokasi HP belum terbaca. Nyalakan GPS / pindah ke dekat pintu atau luar ruangan, lalu tekan "Coba ambil lokasi lagi". Absen tidak bisa dikirim tanpa lokasi.';
+      retry.hidden = false;
+    };
+    const locate = () => {
+      retry.hidden = true;
+      lock('Menunggu lokasi HP…');
+      status.textContent = 'Mengambil lokasi HP…';
+      const ok = pos => {
+        fill(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        status.textContent = 'Lokasi HP terbaca (±' + Math.round(pos.coords.accuracy) + ' m).'
+          + (pos.coords.accuracy > maxAccuracy ? ' Akurasi rendah — absen akan ditinjau admin. Coba di luar ruangan lalu tekan "Coba ambil lokasi lagi".' : '');
+        retry.hidden = pos.coords.accuracy <= maxAccuracy;
+        ready();
+      };
+      navigator.geolocation.getCurrentPosition(ok, err => {
+        if (err.code === 1) { failed(err); return; }
+        // Timeout / sinyal GPS lemah: coba sekali lagi tanpa akurasi tinggi (jaringan/wifi).
+        status.textContent = 'GPS lambat, mencoba lagi…';
+        navigator.geolocation.getCurrentPosition(ok, failed, { enableHighAccuracy: false, timeout: 20000, maximumAge: 120000 });
+      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    };
+    retry.addEventListener('click', locate);
 
     // Foto selfie: diperkecil di HP (sisi terpanjang 1280 px, JPEG) supaya cepat terkirim dan hemat penyimpanan.
     const shrink = async (file) => {
@@ -163,11 +196,13 @@
       const input = form.querySelector('.photo-input');
       const button = form.querySelector('button[type=submit]');
       form.addEventListener('submit', e => {
+        if (!hasLocation(form)) { e.preventDefault(); failed(null); return; }
         if (photoRequired && input && !input.files.length) { e.preventDefault(); input.click(); return; }
         button.disabled = true; button.textContent = 'Mengirim…';
       });
       input?.addEventListener('change', async () => {
         if (!input.files.length) return;
+        if (!hasLocation(form)) { input.value = ''; failed(null); return; }
         button.disabled = true; button.textContent = 'Menyiapkan foto…';
         try {
           const small = await shrink(input.files[0]);
@@ -179,19 +214,13 @@
     });
 
     if (!navigator.geolocation) {
-      status.textContent = 'HP tidak mendukung lokasi — absen akan ditinjau admin.';
-      ready();
+      lock('Lokasi tidak didukung');
+      status.textContent = 'Browser HP ini tidak mendukung lokasi, jadi absen tidak bisa dikirim. Buka lewat Chrome terbaru atau hubungi admin.';
       return;
     }
-    navigator.geolocation.getCurrentPosition(pos => {
-      fill(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
-      status.textContent = 'Lokasi HP terbaca (±' + Math.round(pos.coords.accuracy) + ' m).'
-        + (pos.coords.accuracy > {{ (int) config('absensi.max_accuracy_m') }} ? ' Akurasi rendah — coba di luar ruangan / nyalakan GPS lalu muat ulang.' : '');
-      ready();
-    }, () => {
-      status.textContent = 'Lokasi tidak diizinkan — absen tetap bisa dikirim, tetapi akan ditinjau admin. Izinkan lokasi di browser agar langsung tercatat.';
-      ready();
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    locate();
+    // Halaman dibuka lagi dari riwayat (tombol kembali): ambil ulang lokasi supaya tidak memakai posisi lama.
+    window.addEventListener('pageshow', e => { if (e.persisted) locate(); });
   })();
 </script>
 @endsection

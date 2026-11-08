@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
+use App\Support\Geo;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,9 +25,9 @@ use Illuminate\Validation\ValidationException;
  *   pulang dibuka sejak shift mulai (setelah absen masuk) sampai `check_out_grace_minutes` sesudahnya.
  * - Tanggal kerja = tanggal shift dimulai (shift lewat tengah malam tetap di tanggal mulainya).
  * - Masuk lewat dari jam mulai + toleransi → late_minutes; pulang sebelum jam selesai − toleransi → early_minutes.
+ * - Lokasi HP wajib: absen tanpa koordinat valid ditolak (foto tidak disimpan), agar jarak ke outlet selalu tercatat.
  * - Ditandai untuk ditinjau admin bila: tidak terjadwal di shift itu, outlet belum punya koordinat,
- *   di luar radius outlet, lokasi HP tidak tersedia, akurasi GPS rendah, atau durasi kerja di bawah
- *   `min_work_minutes`. Absen tetap tersimpan.
+ *   di luar radius outlet, akurasi GPS rendah, atau durasi kerja di bawah `min_work_minutes`. Absen tetap tersimpan.
  * - 1 absen masuk & 1 absen pulang per (karyawan, tanggal kerja, shift outlet).
  * - Tidak bisa absen masuk shift lain selama masih ada absen masuk yang belum absen pulang
  *   (dan jendela pulangnya belum tutup), mis. masih tercatat di outlet lain.
@@ -160,6 +161,9 @@ class AttendanceRecorder
         }
         if (! in_array($date, [$now->subDay()->toDateString(), $now->toDateString()], true)) {
             $fail('Absen hanya untuk shift hari ini (atau shift semalam yang belum selesai).');
+        }
+        if (! Geo::isValidCoordinate($location['latitude'] ?? null, $location['longitude'] ?? null)) {
+            $fail('Lokasi HP belum terbaca. Nyalakan GPS & izinkan akses lokasi di browser, lalu coba lagi.');
         }
 
         [$start, $end] = $shift->windowOn(CarbonImmutable::parse($date));
@@ -425,7 +429,6 @@ class AttendanceRecorder
         $position['distance_m'] = $check['distance_m'];
 
         return [$position, match (true) {
-            $check['distance_m'] === null => 'Lokasi HP tidak tersedia',
             ! $check['inside'] => "Di luar outlet (±{$check['distance_m']} m dari titik outlet)",
             default => $check['flag'],
         }];

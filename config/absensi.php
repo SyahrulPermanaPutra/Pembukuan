@@ -2,8 +2,8 @@
 
 /*
 | Modul Absensi: karyawan absen masuk & pulang dari HP (portal /karyawan/absensi).
-| Posisi HP dicek terhadap titik + radius outlet (Outlet → koordinat & radius). Absen di luar radius,
-| tanpa lokasi, atau tanpa jadwal tetap tersimpan tetapi ditandai untuk ditinjau admin.
+| Posisi HP dicek terhadap titik + radius outlet (Outlet → koordinat & radius). Lokasi HP wajib (absen tanpa
+| lokasi ditolak). Absen di luar radius atau tanpa jadwal tetap tersimpan tetapi ditandai untuk ditinjau admin.
 | Radius & akurasi ini juga dipakai cek lokasi saat rekap pembukuan.
 */
 
