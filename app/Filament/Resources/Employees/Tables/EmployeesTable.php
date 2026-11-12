@@ -37,7 +37,7 @@ class EmployeesTable
                     ->color(fn (bool $state) => $state ? 'primary' : 'info'),
                 TextColumn::make('outlet.name')->label('Outlet tetap')->placeholder('—'),
                 TextColumn::make('teamOutlet.name')->label('Tim utama')->placeholder('—'),
-                IconColumn::make('is_pic')->label('PIC')->boolean(),
+                TextColumn::make('stockOutlets.name')->label('PIC stok')->badge()->placeholder('—')->toggleable(),
                 TextColumn::make('stockOutlets.name')->label('PJ Stok')->badge()->color('warning')->placeholder('—')
                     ->formatStateUsing(fn (string $state) => trim(preg_replace('/^(Outlet|Degan Ndhul)\s*-?\s*/i', '', $state)) ?: $state),
                 IconColumn::make('pin')

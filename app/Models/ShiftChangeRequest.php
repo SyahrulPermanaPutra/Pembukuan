@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Pengajuan perubahan jadwal di luar jendela request (termasuk libur dadakan).
- * Tidak mengubah jadwal sampai disetujui admin atau PIC.
+ * Tidak mengubah jadwal sampai disetujui admin.
  */
 class ShiftChangeRequest extends Model
 {

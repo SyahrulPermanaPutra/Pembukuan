@@ -58,13 +58,11 @@ class EmployeeForm
                     ->schema([
                         Select::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
                         Select::make('secondary_outlet_id')->label('Tim sekunder')->relationship('secondaryOutlet', 'name'),
-                        Toggle::make('is_pic')->label('PIC outlet (bisa jadi penanggung jawab stok)')->live(),
                     ]),
-                Section::make('Tanggung jawab stok')
-                    ->visible(fn (Get $get): bool => (bool) $get('is_pic'))
-                    ->description('Hanya untuk PIC. Hanya penanggung jawab yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal.')
+                Section::make('PIC / penanggung jawab stok')
+                    ->description('Karyawan yang ditunjuk menjadi PIC outlet: hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal. Bisa juga diatur di Stok → Penanggung Jawab Stok.')
                     ->schema([
-                        Select::make('stockOutlets')->label('Penanggung jawab stok di outlet')
+                        Select::make('stockOutlets')->label('PIC / penanggung jawab stok di outlet')
                             ->relationship('stockOutlets', 'name')->multiple()->preload(),
                     ]),
                 Section::make('Biodata')

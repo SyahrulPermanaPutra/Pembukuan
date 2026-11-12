@@ -6,7 +6,7 @@
                 <x-filament::card>
                     <div style="font-weight:600">{{ $team['outlet']->shortName() }}</div>
                     <div style="font-size:.85rem; opacity:.75; margin:.25rem 0">
-                        PIC: {{ $team['pics']->pluck('code')->implode(', ') ?: 'belum ditentukan' }}
+                        PIC stok: {{ $team['pics']->pluck('code')->implode(', ') ?: 'belum ditunjuk' }}
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:.25rem">
                         @forelse ($team['members'] as $m)

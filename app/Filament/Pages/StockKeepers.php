@@ -19,8 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
- * Role "Penanggung Jawab Stok" per outlet: matriks karyawan PIC × outlet.
- * Hanya karyawan PIC (menu Pemetaan Tim) yang bisa ditunjuk.
+ * Role "Penanggung Jawab Stok" (= PIC outlet) per outlet: matriks karyawan aktif × outlet.
+ * Satu-satunya tempat utama untuk menunjuk PIC; form Karyawan memakai relasi yang sama.
  * Hanya penanggung jawab yang melihat menu Stok di portal dan boleh mencatat
  * pemakaian, barang masuk, transfer, menerima transfer, dan opname outlet tersebut.
  */
@@ -49,7 +49,6 @@ class StockKeepers extends Page implements HasTable
             ->alignCenter()
             ->getStateUsing(fn (Employee $record) => $record->stockOutlets->contains('id', $outlet->id))
             ->updateStateUsing(function (Employee $record, bool $state) use ($outlet) {
-                abort_if($state && ! $record->is_pic, 422, 'Penanggung jawab stok harus PIC.');
                 $state ? $record->stockOutlets()->syncWithoutDetaching([$outlet->id]) : $record->stockOutlets()->detach($outlet->id);
                 AuditLog::record($state ? 'stock_keeper_assigned' : 'stock_keeper_removed', "employee:{$record->id}", $outlet->name);
 
@@ -57,10 +56,10 @@ class StockKeepers extends Page implements HasTable
             }))->all();
 
         return $table
-            ->query(Employee::query()->active()->where('is_pic', true)->with(['stockOutlets:outlets.id', 'teamOutlet:id,name']))
+            ->query(Employee::query()->active()->with(['stockOutlets:outlets.id', 'teamOutlet:id,name']))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('is_fulltime')->orderBy('code'))
             ->paginated(false)
-            ->description('Hanya karyawan PIC yang tampil di sini (atur PIC di menu Pemetaan Tim). Nyalakan untuk menunjuk PIC sebagai penanggung jawab stok di outlet tersebut. Disarankan minimal 2 orang per outlet agar transfer bisa dikonfirmasi oleh orang lain selain pengirim.')
+            ->description('Penanggung jawab stok = PIC outlet. Nyalakan untuk menunjuk karyawan di outlet tersebut; hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname di portal. Disarankan minimal 2 orang per outlet agar transfer bisa dikonfirmasi oleh orang lain selain pengirim.')
             ->columns([
                 TextColumn::make('code')->label('Kode')->weight('bold')->searchable(),
                 TextColumn::make('name')->label('Nama')->searchable(),

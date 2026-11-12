@@ -47,7 +47,7 @@
             @if ($visibility->mode === \App\Enums\VisibilityMode::Range)
                 Karyawan hanya melihat {{ $visibility->date_from?->translatedFormat('d M') }} s/d {{ $visibility->date_to?->translatedFormat('d M Y') }}.
             @elseif ($visibility->mode === \App\Enums\VisibilityMode::Hidden)
-                Karyawan melihat pesan "belum dipublikasikan". PIC tetap bisa melihat.
+                Karyawan melihat pesan "belum dipublikasikan"; jadwal & catatan hanya terlihat di panel.
             @else
                 Seluruh bulan terlihat oleh karyawan.
             @endif

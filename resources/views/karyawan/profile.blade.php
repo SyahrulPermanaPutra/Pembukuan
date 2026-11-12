@@ -10,10 +10,9 @@
   <h3>Data diri</h3>
   <p class="muted small">Kode karyawan: <strong>{{ $employee->code }}</strong> (tidak bisa diubah)</p>
   @php($stockOutlets = $employee->stockOutlets()->pluck('outlets.name'))
-  @if ($employee->is_pic || $stockOutlets->isNotEmpty())
+  @if ($stockOutlets->isNotEmpty())
     <p class="small">Peran:
-      @if ($employee->is_pic)<span class="badge">PIC outlet</span>@endif
-      @foreach ($stockOutlets as $name)<span class="badge badge-warn">Penanggung jawab stok · {{ $name }}</span> @endforeach
+      @foreach ($stockOutlets as $name)<span class="badge badge-warn">PIC / penanggung jawab stok · {{ $name }}</span> @endforeach
     </p>
   @endif
   <form method="post" action="{{ route('karyawan.profile.update') }}">

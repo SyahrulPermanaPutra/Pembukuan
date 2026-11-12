@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Jendela waktu karyawan boleh mengisi/mengubah request untuk satu bulan jadwal.
- * Di luar jendela, perubahan harus diajukan (ShiftChangeRequest) dan disetujui admin/PIC.
+ * Di luar jendela, perubahan harus diajukan (ShiftChangeRequest) dan disetujui admin.
  */
 class RequestPeriod extends Model
 {

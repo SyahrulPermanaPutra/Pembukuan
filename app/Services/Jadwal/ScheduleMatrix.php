@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Menyusun data grid jadwal ala spreadsheet (port dari build_schedule_matrix).
- * Dipakai bersama oleh panel admin, tampilan PIC, dan jadwal karyawan.
+ * Dipakai bersama oleh panel admin dan jadwal karyawan.
  */
 class ScheduleMatrix
 {

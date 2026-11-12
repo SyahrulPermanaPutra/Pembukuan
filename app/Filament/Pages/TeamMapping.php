@@ -11,7 +11,6 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\TernaryFilter;
@@ -19,7 +18,7 @@ use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * Pemetaan tim: tim utama, tim sekunder, dan PIC per karyawan.
+ * Pemetaan tim: tim utama & tim sekunder per karyawan. PIC (penanggung jawab stok) diatur di Stok → Penanggung Jawab Stok.
  * Perubahan tersimpan langsung dan berlaku pada generate jadwal berikutnya.
  */
 class TeamMapping extends Page implements HasTable
@@ -59,7 +58,6 @@ class TeamMapping extends Page implements HasTable
                     ->afterStateUpdated($log('team_outlet_id')),
                 SelectColumn::make('secondary_outlet_id')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Tim sekunder')->options($outlets)->placeholder('—')
                     ->afterStateUpdated($log('secondary_outlet_id')),
-                ToggleColumn::make('is_pic')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('PIC')->afterStateUpdated($log('is_pic')),
             ])
             ->filters([
                 TernaryFilter::make('mapped')
@@ -75,13 +73,13 @@ class TeamMapping extends Page implements HasTable
 
     protected function getViewData(): array
     {
-        $employees = Employee::active()->orderBy('code')->get(['id', 'code', 'is_fulltime', 'team_outlet_id', 'secondary_outlet_id', 'is_pic']);
+        $employees = Employee::active()->orderBy('code')->get(['id', 'code', 'is_fulltime', 'team_outlet_id', 'secondary_outlet_id']);
 
         return [
-            'teams' => Outlet::active()->ordered()->get(['id', 'name'])->map(fn (Outlet $o) => [
+            'teams' => Outlet::active()->ordered()->with('stockKeepers:id,code,is_active')->get(['id', 'name'])->map(fn (Outlet $o) => [
                 'outlet' => $o,
                 'members' => $employees->where('team_outlet_id', $o->id),
-                'pics' => $employees->where('team_outlet_id', $o->id)->where('is_pic', true),
+                'pics' => $o->stockKeepers->where('is_active', true)->sortBy('code'),
             ]),
             'unmapped' => $employees->reject(fn (Employee $e) => $e->isMapped()),
         ];

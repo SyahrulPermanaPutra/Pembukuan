@@ -28,7 +28,7 @@ class Employee extends Authenticatable
 
     protected $fillable = [
         'code', 'employee_number', 'name', 'position', 'pin', 'outlet_id', 'is_fulltime', 'is_active',
-        'team_outlet_id', 'secondary_outlet_id', 'is_pic',
+        'team_outlet_id', 'secondary_outlet_id',
         'birth_place', 'birth_date', 'domicile', 'phone', 'email', 'latitude', 'longitude',
     ];
 
@@ -40,7 +40,6 @@ class Employee extends Authenticatable
             'pin' => 'hashed',
             'is_active' => 'boolean',
             'is_fulltime' => 'boolean',
-            'is_pic' => 'boolean',
             'birth_date' => 'date',
             'latitude' => 'float',
             'longitude' => 'float',
@@ -55,13 +54,6 @@ class Employee extends Authenticatable
         static::saving(function (Employee $employee) {
             if ($employee->isDirty('pin') && ! $employee->isDirty('pin_is_default')) {
                 $employee->pin_is_default = false;
-            }
-        });
-
-        // Penanggung jawab stok hanya dari PIC: status PIC dicabut → tugas stok ikut dilepas.
-        static::saved(function (Employee $employee) {
-            if ($employee->wasChanged('is_pic') && ! $employee->is_pic) {
-                $employee->stockOutlets()->detach();
             }
         });
     }
@@ -90,7 +82,7 @@ class Employee extends Authenticatable
     }
 
     /**
-     * Outlet yang stoknya menjadi tanggung jawab karyawan ini.
+     * Outlet yang stoknya menjadi tanggung jawab karyawan ini (= PIC outlet tersebut).
      */
     public function stockOutlets(): BelongsToMany
     {
