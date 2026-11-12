@@ -73,10 +73,10 @@ class GenerateSchedule extends Page
                             ->required()
                             ->live(),
                         TextInput::make('leave_quota')
-                            ->label('Kuota libur per hari')
+                            ->label('Kuota libur default per tim/hari')
                             ->numeric()
                             ->minValue(1)
-                            ->helperText('Maks. karyawan yang boleh libur di tanggal yang sama (siapa cepat dia dapat). Kosong = tidak dibatasi.'),
+                            ->helperText('Maks. karyawan satu tim outlet yang boleh libur di tanggal yang sama (siapa cepat dia dapat), untuk outlet yang tidak punya kuota sendiri (Outlet → Kuota libur). Berlaku juga saat karyawan mengisi request. Kosong = tidak dibatasi.'),
                     ]),
             ]);
     }

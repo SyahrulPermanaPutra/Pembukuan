@@ -5,14 +5,19 @@ namespace App\Filament\Widgets;
 use App\Enums\AttendanceType;
 use App\Enums\PinRequestStatus;
 use App\Enums\ShiftChangeStatus;
+use App\Enums\VisibilityMode;
+use App\Filament\Pages\ScheduleOverview;
+use App\Filament\Resources\ShiftChangeRequests\ShiftChangeRequestResource;
 use App\Models\Attendance;
 use App\Models\BookkeepingEntry;
-use App\Models\Employee;
 use App\Models\LoginLog;
 use App\Models\OutletShift;
 use App\Models\PinChangeRequest;
+use App\Models\RequestPeriod;
 use App\Models\ScheduleSlot;
+use App\Models\ScheduleVisibility;
 use App\Models\ShiftChangeRequest;
+use App\Support\IndonesianCalendar;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Number;
@@ -40,9 +45,9 @@ class OverviewStats extends StatsOverviewWidget
         $checkedIn = (clone $checkIns)->count();
         $late = (clone $checkIns)->whereNotNull('late_minutes')->count();
         $attendanceFlagged = Attendance::flagged()->count();
-        $staff = Employee::active()->selectRaw('SUM(CASE WHEN is_fulltime = 1 THEN 1 ELSE 0 END) ft, COUNT(*) total')->first();
-        $pendingPin = PinChangeRequest::where('status', PinRequestStatus::Pending)->count()
-            + ShiftChangeRequest::where('status', ShiftChangeStatus::Pending)->count();
+        $pendingPin = PinChangeRequest::where('status', PinRequestStatus::Pending)->count();
+        $pendingChanges = ShiftChangeRequest::where('status', ShiftChangeStatus::Pending)->count();
+        [$nextLabel, $nextState, $nextColor] = $this->nextMonthSchedule();
 
         $failed = LoginLog::query()->where('event', 'login_failed')->where('created_at', '>=', now()->subDay());
         $failedCount = (clone $failed)->count();
@@ -58,13 +63,38 @@ class OverviewStats extends StatsOverviewWidget
                 ->color($late || $attendanceFlagged ? 'warning' : 'success'),
             Stat::make('Slot jadwal kosong hari ini', (string) $emptySlotsToday)
                 ->color($emptySlotsToday ? 'warning' : 'success'),
-            Stat::make('Karyawan aktif', (string) ($staff->total ?? 0))
-                ->description(($staff->ft ?? 0).' fulltime · '.(($staff->total ?? 0) - ($staff->ft ?? 0)).' parttime'),
-            Stat::make('Pengajuan menunggu (PIN & jadwal)', (string) $pendingPin)
-                ->color($pendingPin ? 'warning' : 'gray'),
+            Stat::make('Pengajuan jadwal menunggu', (string) $pendingChanges)
+                ->description($pendingPin ? "{$pendingPin} pengajuan ganti PIN juga menunggu" : 'Tidak ada pengajuan ganti PIN')
+                ->color($pendingChanges || $pendingPin ? 'warning' : 'gray')
+                ->url(ShiftChangeRequestResource::getUrl('index')),
+            Stat::make("Jadwal {$nextLabel}", $nextState)
+                ->color($nextColor)
+                ->url(ScheduleOverview::getUrl()),
             Stat::make('Login gagal 24 jam', (string) $failedCount)
                 ->description($topTargets ?: 'Aman')
                 ->color($failedCount >= 20 ? 'danger' : ($failedCount ? 'warning' : 'success')),
         ];
+    }
+
+    /**
+     * Status jadwal bulan depan: jendela request, sudah digenerate, sudah dipublikasikan ke karyawan.
+     *
+     * @return array{0: string, 1: string, 2: string} [label bulan, status, warna]
+     */
+    private function nextMonthSchedule(): array
+    {
+        $next = now()->addMonthNoOverflow();
+        $label = IndonesianCalendar::MONTHS[$next->month].' '.$next->year;
+        $start = IndonesianCalendar::monthStart($next->year, $next->month);
+        $generated = ScheduleSlot::query()->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->exists();
+        $period = RequestPeriod::forMonth($next->year, $next->month);
+
+        return match (true) {
+            ! $generated && $period === null => [$label, 'Jendela request belum dibuat', 'warning'],
+            ! $generated && $period->isOpenAt(now()) => [$label, 'Request dibuka s/d '.$period->closes_at->translatedFormat('d M H:i'), 'info'],
+            ! $generated => [$label, 'Belum digenerate', 'warning'],
+            ScheduleVisibility::forMonth($next->year, $next->month)->mode === VisibilityMode::Hidden => [$label, 'Draft, belum dipublikasikan', 'warning'],
+            default => [$label, 'Sudah dipublikasikan', 'success'],
+        };
     }
 }

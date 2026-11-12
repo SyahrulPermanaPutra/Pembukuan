@@ -58,7 +58,7 @@ class EmployeeForm
                     ->schema([
                         Select::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
                         Select::make('secondary_outlet_id')->label('Tim sekunder')->relationship('secondaryOutlet', 'name'),
-                        Toggle::make('is_pic')->label('PIC outlet (boleh lihat jadwal tim & bisa jadi penanggung jawab stok)')->live(),
+                        Toggle::make('is_pic')->label('PIC outlet (bisa jadi penanggung jawab stok)')->live(),
                     ]),
                 Section::make('Tanggung jawab stok')
                     ->visible(fn (Get $get): bool => (bool) $get('is_pic'))

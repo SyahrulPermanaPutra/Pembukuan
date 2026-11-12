@@ -49,3 +49,6 @@ Thumbs.db
 /tests
 /.github
 /Claude outputs
+
+# Log PHP buatan hosting cPanel (ditulis di folder tempat skrip dijalankan)
+error_log

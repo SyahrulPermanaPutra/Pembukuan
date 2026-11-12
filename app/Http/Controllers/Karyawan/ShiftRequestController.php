@@ -29,6 +29,7 @@ class ShiftRequestController extends Controller
             ->mapWithKeys(fn ($r) => [$r->date->toDateString() => $r->shift]);
         $generated = $service->generatedDates($year, $month);
         $editable = $service->editableDates($year, $month);
+        $leave = $service->leaveUsage($employee, $year, $month);
 
         $days = [];
         for ($day = $start; $day->month === $month; $day = $day->addDay()) {
@@ -41,6 +42,7 @@ class ShiftRequestController extends Controller
                 'selected' => $selected[$date] ?? '',
                 'generated' => isset($generated[$date]),
                 'editable' => isset($editable[$date]),
+                'leaveTaken' => $leave['taken'][$date] ?? 0,
             ];
         }
 
@@ -53,6 +55,7 @@ class ShiftRequestController extends Controller
             'month' => $month,
             'requestPeriod' => RequestPeriod::forMonth($year, $month),
             'hasEditable' => $editable !== [],
+            'leaveQuota' => $leave['quota'],
             'changeRequests' => $employee->shiftChangeRequests()->with('substitute:id,code')
                 ->whereBetween('date', $range)->latest()->get(),
         ]);
@@ -65,7 +68,7 @@ class ShiftRequestController extends Controller
 
         $changed = $service->saveMonth($request->user('employee'), $year, $month, $request->choices());
 
-        return redirect()->route('karyawan.home', compact('year', 'month'))
+        return redirect()->route('karyawan.requests', compact('year', 'month'))
             ->with('status', $changed ? "Request jadwal disimpan ({$changed} tanggal diubah)." : 'Tidak ada perubahan.');
     }
 

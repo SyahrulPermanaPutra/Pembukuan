@@ -4,33 +4,34 @@ Satu aplikasi Laravel untuk operasional outlet:
 
 | Modul | Pengguna | Status |
 | --- | --- | --- |
-| **Kasir** — rekap pembukuan per shift, petugas konfirmasi PIN | Tablet outlet (`/input`), admin | Berjalan |
-| **Jadwal** — request shift, generate jadwal otomatis, KRS, pemetaan tim | Karyawan (`/karyawan`), PIC, admin | Berjalan (port dari aplikasi Flask `jadwal-app`) |
+| **Kasir** — rekap pembukuan per shift dari HP, total transaksi dari POS XenPOS, petugas konfirmasi PIN | Karyawan (`/karyawan/rekap`), admin, manajer (krosscek) | Berjalan |
+| **Jadwal** — request shift + kuota libur per tim, generate jadwal otomatis, KRS, pemetaan tim | Karyawan (`/karyawan/request`), admin | Berjalan |
+| **Absensi** — absen masuk/pulang dari HP dengan GPS wajib + foto selfie | Karyawan (`/karyawan/absensi`), admin | Berjalan |
 | **Gaji** — upah per shift, bonus omset bertingkat, rekap & slip | Admin, karyawan (lihat slip) | Berjalan |
-| **Stok** — pemakaian harian, barang masuk, transfer antar outlet, opname mingguan | Karyawan (`/karyawan/stok`), admin | Berjalan |
-| **Absensi** — QR dinamis + geofencing | Karyawan (HP), tablet outlet (layar QR), admin | Fondasi siap (skema, service, config) |
+| **Stok** — pemakaian harian, barang masuk, transfer antar outlet, opname mingguan | Penanggung jawab stok (`/karyawan/stok`), admin | Berjalan |
 
-Admin semua modul memakai satu panel Filament di `/{ADMIN_PATH}` (default `/Rahasia`).
+Admin semua modul memakai satu panel Filament di `/{ADMIN_PATH}` (produksi: `admin.deganndhul.com`); portal karyawan di `tim.deganndhul.com`.
 
 ## Arsitektur
 
-### Tiga jenis akun, dua guard
+### Akun & guard
 
 | Akun | Tabel | Guard | Login | Akses |
 | --- | --- | --- | --- | --- |
-| Admin / owner | `users` (role `admin`) | `web` | `/login` username + password | Panel Filament |
-| Tablet outlet | `users` (role `outlet`) | `web` | `/login` | Form pembukuan; nanti layar QR absensi |
-| Karyawan | `employees` | `employee` | `/karyawan/login` kode + PIN | Portal karyawan; nanti scan absensi |
+| Admin / owner | `users` (role `admin`) | `web` | `/login` username + password | Panel Filament (semua) |
+| Manajer | `users` (role `manager`) | `web` | `/login` | Panel lihat-saja + krosscek & komentar rekap |
+| Karyawan | `employees` | `employee` | `/karyawan/login` kode + PIN | Portal karyawan |
 
 Login Filament bawaan dimatikan: admin masuk lewat `/login` agar rate limit, `login_logs`, dan idle timeout berlaku sama.
+Karyawan bertanda **PIC** (`is_pic`) hanya berarti boleh ditunjuk sebagai penanggung jawab stok; tidak ada halaman khusus PIC.
 
 ### Master data bersama
 
-- `outlets` — dipakai semua modul: pembukuan, slot shift, dan titik + radius geofence.
+- `outlets` — dipakai semua modul: pembukuan, slot shift, titik + radius geofence, ID outlet POS, dan kuota libur tim.
 - `outlet_shifts` — **acuan tunggal "shift"** untuk semua modul: jadwal (`schedule_slots.outlet_shift_id`), rekap (`bookkeeping_entries.outlet_shift_id`), gaji, dan absensi. Jam boleh melewati tengah malam (mis. 16:00–00:30); tanggal kerja = tanggal shift dimulai.
-- `employees` — **satu tabel karyawan** untuk Kasir (nama pengisi pembukuan), Jadwal (request, penempatan, tim, KRS), dan Absensi.
+- `employees` — **satu tabel karyawan** untuk semua modul.
   - Fulltime: `is_fulltime = true` + `outlet_id` (outlet tetap), otomatis mengisi shift outlet itu tiap hari.
-  - Parttime: ditempatkan berdasarkan `team_outlet_id` / `secondary_outlet_id` / `is_backup`.
+  - Parttime: ditempatkan berdasarkan `team_outlet_id` (tim utama) / `secondary_outlet_id`.
 
 ### Struktur kode
 
@@ -41,47 +42,48 @@ app/
 ├── Enums/                      UserRole, StandardShift, ShiftFillMode, ScheduleNoteType, VisibilityMode, ...
 ├── Models/                     model bersama + per modul
 ├── Casts/DateOnly.php          kolom DATE murni (konsisten MySQL & SQLite)
-├── Support/                    IndonesianCalendar, Geo (haversine)
+├── Support/                    IndonesianCalendar, Geo (haversine), PanelAccess, PortalDomains
 ├── Rules/SecurePin.php
 ├── Services/
 │   ├── Auth/                   EmployeePinVerifier (login portal & konfirmasi rekap)
-│   ├── Kasir/                  RecapShiftResolver, RecapSubmission
-│   ├── Jadwal/                 ScheduleGenerator, ShiftRequestService, ShiftChangeService, SubstituteFinder,
+│   ├── Kasir/                  RecapShiftResolver, RecapSubmission, BookkeepingCrossCheck, XenPosClient, PosSales
+│   ├── Jadwal/                 ScheduleGenerator, ShiftRequestService, LeaveQuota, ShiftChangeService, SubstituteFinder,
 │   │                           TeamPriority, ScheduleMatrix, ScheduleEditor, ScheduleCsvExporter, KrsConflictChecker
-│   ├── Payroll/                PayrollCalculator
-│   └── Absensi/                DynamicQrToken, Geofence
+│   ├── Absensi/                AttendanceRecorder, AttendanceReview, Geofence
+│   ├── Payroll/                PayrollCalculator, PayrollPeriod, SalarySummary
+│   └── Stok/                   StockLedger, CountSchedule, Quantity
 ├── Http/
 │   ├── Controllers/Auth/       LoginController (users), EmployeeLoginController (karyawan)
-│   ├── Controllers/Kasir/      EntryController
-│   ├── Controllers/Karyawan/   portal: request, jadwal, profil, KRS, outlet, jadwal tim (PIC)
-│   ├── Requests/{Kasir,Karyawan}/
-│   └── Middleware/             EnsureRole, EnsureEmployeeIsActive, EnsureEmployeeIsPic, AdminIdleTimeout, SecurityHeaders
-├── Filament/
-│   ├── Resources/              Outlet, Employee, User, BookkeepingEntry, RequestPeriod, ShiftChangeRequest,
-│   │                           PinChangeRequest, ScheduleNote, BonusTier, log
-│   ├── Pages/                  GenerateSchedule, ScheduleOverview, EditScheduleDay, TeamMapping, PayrollSummary
-│   └── Widgets/                OverviewStats, ShiftRequestSummary
-└── Console/Commands/           ImportLegacyJadwal, RevokeSessions
+│   ├── Controllers/Karyawan/   portal: beranda, absensi, rekap, request, jadwal, stok, KRS, slip, outlet, profil
+│   ├── Requests/Karyawan/
+│   └── Middleware/             EnsureEmployeeIsActive, AdminIdleTimeout, SecurityHeaders
+├── Filament/                   Resources, Pages (Generate/Lihat/Edit Jadwal, Pemetaan Tim, Rekap Gaji, ...), Widgets
+└── Console/Commands/           jadwal:auto-generate, absensi:prune-photos, deploy:package, session:revoke, ...
 routes/
-├── web.php                     login + "/" (arahkan sesuai akun)
-├── kasir.php                   tablet outlet
-└── karyawan.php                portal karyawan (absensi nanti ditambahkan di sini)
+├── web.php                     login + "/" (arahkan sesuai akun) + foto absen & slip cetak
+└── karyawan.php                portal karyawan
 ```
 
-Navigasi panel dikelompokkan: **Kasir**, **Jadwal**, **Penggajian**, **Master Data**, **Keamanan**.
+Navigasi panel dikelompokkan: **Kasir**, **Jadwal**, **Absensi**, **Stok**, **Penggajian**, **Master Data** (termasuk *Approval PIN*), **Keamanan**.
 
 Semua jejak audit (aksi admin/karyawan dan perubahan pembukuan) ada di satu tabel `audit_logs`; pelaku dikenali dari guard `web` maupun `employee`.
 
 ### Alur data antar modul
 
 ```
-Jadwal (schedule_slots) ──► Rekap kasir (petugas konfirmasi PIN) ──► Gaji (1 petugas = 1 shift dibayar)
-                                    │                                   ▲
-                                    └── omset & selisih shift ──────────┘ bonus bertingkat
+Jadwal (schedule_slots) ──► Absensi ──► Rekap kasir (petugas konfirmasi PIN, transaksi dari POS) ──► Gaji (1 petugas = 1 shift dibayar)
+                                                    │                                                   ▲
+                                                    └── omset & selisih shift ──────────────────────────┘ bonus bertingkat
 ```
 
-- Petugas yang tidak terjadwal tetap boleh merekap, tetapi rekap ditandai **perlu ditinjau** di panel.
-- Dashboard admin merangkum rekap hari ini, rekap yang perlu ditinjau, slot kosong, pengajuan yang menunggu, dan login gagal.
+- Data mencurigakan tetap disimpan tetapi ditandai **perlu ditinjau** di panel (mis. petugas tidak terjadwal, di luar radius).
+- Dashboard admin merangkum rekap & absen hari ini, slot kosong, pengajuan jadwal (+ ganti PIN) yang menunggu, status jadwal bulan depan, dan login gagal.
+
+## Portal karyawan
+
+Halaman utama (`/karyawan`) adalah **Beranda "Hari ini"**: shift hari ini dengan status absen & rekap, jadwal 7 hari ke depan
+(hanya yang sudah dipublikasikan admin), serta pengingat (jendela request bulan depan, opname stok, pengajuan yang menunggu).
+Menu: Beranda · Absensi · Rekap Pembukuan · Request Jadwal · Jadwal Saya · Stok (penanggung jawab) · KRS · Slip Gaji · Info Outlet · Profil.
 
 ## Modul Kasir
 
@@ -89,10 +91,10 @@ Rekap pembukuan per shift **diisi karyawan dari HP masing-masing** lewat portal 
 
 - Outlet default = outlet jadwal karyawan hari ini (bisa diganti). Shift & tanggal kerja ditentukan server.
 - Karyawan yang login otomatis tercatat sebagai petugas; rekan satu shift mengonfirmasi dengan **kode + PIN** di form yang sama.
-- **Lokasi HP** ikut dikirim dan dicek terhadap titik & radius outlet (*Outlet → koordinat/radius*, sama dengan geofence absensi). Di luar radius atau lokasi tidak diizinkan → rekap tetap tersimpan tetapi **ditandai perlu ditinjau** (belum dihitung gaji). Outlet tanpa koordinat tidak dicek.
-- Rekap juga ditandai bila ada petugas tidak terjadwal atau rekap susulan. Admin melihat pengirim & jarak di tabel *Pembukuan*.
+- **Total transaksi diambil dari POS XenPOS** bila outlet punya *ID outlet di POS* dan akun POS diatur (`XENPOS_*`); angka ketikan karyawan diabaikan. POS gagal → angka form dipakai dan rekap ditandai. Admin bisa *Ambil dari POS* ulang.
+- **Lokasi HP** ikut dikirim dan dicek terhadap titik & radius outlet. Di luar radius atau lokasi tidak diizinkan → rekap tetap tersimpan tetapi **ditandai perlu ditinjau** (belum dihitung gaji). Outlet tanpa koordinat tidak dicek.
+- Rekap juga ditandai bila ada petugas tidak terjadwal, rekap susulan, atau shift POS belum ditutup. Admin melihat pengirim & jarak di tabel *Pembukuan*.
 - Karyawan hanya melihat daftar shift yang tercatat atas namanya, tanpa bisa mengubah rekap.
-- Tablet outlet (`/input`, akun role *outlet*) dimatikan secara default; `KASIR_TABLET_ENABLED=true` untuk memakainya sebagai cadangan.
 
 - **Kapan rekap dibuka** diatur per shift di panel (*Outlet → Shift → Rekap mulai bisa dikirim*): 30 menit–3 jam sebelum shift selesai, atau *sejak shift mulai*. Kosong = default `KASIR_RECAP_OPENS_BEFORE_END_MINUTES` (60). Batas rekap normal `KASIR_RECAP_GRACE_MINUTES` (180) sesudah selesai.
 - Halaman Rekap menampilkan **semua shift beserta statusnya**: *Sudah direkap* (oleh siapa, jam berapa), *Bisa direkap* (sampai jam berapa), *Susulan · ditinjau admin*, *Belum dibuka* (dibuka pukul berapa), dan *Ditutup* (hubungi admin). Hanya *Bisa direkap* dan *Susulan* yang bisa dipilih. Shift hari ini selalu tampil; shift kemarin tampil selama masih bisa disusulkan, baru direkap hari ini, atau baru ditutup.
@@ -103,36 +105,23 @@ Rekap pembukuan per shift **diisi karyawan dari HP masing-masing** lewat portal 
 
 ## Modul Jadwal
 
-Alur: admin membuka **Periode Request** → karyawan mengisi request bulanan selama jendela dibuka → admin **Generate Jadwal** → atur **Visibilitas** → karyawan melihat **Jadwal Saya**.
+Alur: admin membuka **Periode Request** → karyawan mengisi request bulanan selama jendela dibuka → jendela ditutup → jadwal **digenerate otomatis** (`jadwal:auto-generate`, cron tiap jam) dan disembunyikan → admin meninjau **Catatan Generate**, mengedit bila perlu, lalu mempublikasikan lewat **Visibilitas** → karyawan melihat **Jadwal Saya**. Admin tetap bisa *Generate Jadwal* manual kapan saja.
 
-Di luar jendela (atau untuk tanggal yang sudah digenerate / libur dadakan), karyawan **mengajukan perubahan**. Jadwal baru berubah setelah disetujui admin (menu *Pengajuan Perubahan*) atau PIC tim yang sama (portal → *Persetujuan Tim*). Pengganti diusulkan `SubstituteFinder` dengan aturan yang sama dengan generator (free, tidak minta libur, tidak bentrok KRS, sudah dipetakan, prioritas tim) dan bisa diganti approver. Database mencegah satu orang terjadwal dua kali di shift yang sama (`unique(employee_id, date, outlet_shift_id)`).
+- **Kuota libur per tim**: tiap outlet punya *Kuota libur per hari* (Outlet → form); outlet tanpa kuota memakai kuota default di *Generate Jadwal*. Kuota dicek **saat karyawan menyimpan request** (siapa cepat dia dapat): kalender menampilkan `terisi/kuota` per tanggal dan tanggal penuh tidak bisa dipilih. Generator menegakkan kuota yang sama sekali lagi.
+- **Catatan Generate** (libur ditolak, slot kosong, request tak terpenuhi) hanya untuk admin; tidak ditampilkan di portal karyawan.
+- Di luar jendela (atau untuk tanggal yang sudah digenerate / libur dadakan), karyawan **mengajukan perubahan** sebagai informasi resmi ke admin. Tukar shift sehari-hari tetap diatur lewat WhatsApp. **Hanya admin** yang menyetujui (menu *Pengajuan Perubahan*). Pengganti diusulkan `SubstituteFinder` dengan aturan yang sama dengan generator (free, tidak minta libur, tidak bentrok KRS, sudah dipetakan, prioritas tim) dan bisa diganti admin. Database mencegah satu orang terjadwal dua kali di shift yang sama (`unique(employee_id, date, outlet_shift_id)`).
 
 Urutan generate per tanggal (`ScheduleGenerator`):
 
-1. Request libur melebihi kuota harian ditolak (yang paling akhir mengajukan).
+1. Request libur melebihi kuota harian tim ditolak (yang paling akhir mengajukan).
 2. Fulltime mengisi shift pagi & sore di outlet tetapnya.
-3. Slot sisa diisi parttime yang me-request shift itu: hindari bentrok KRS → tim sendiri → tim sekunder → backup → tim lain → paling sedikit dapat shift.
+3. Slot sisa diisi parttime yang me-request shift itu: hindari bentrok KRS → tim sendiri → tim sekunder → tim lain → paling sedikit dapat shift.
 4. Kekurangan diisi parttime tanpa request, lalu yang libur-nya ditolak kuota.
 5. Shift `auto_flex` (Middle) diisi dari karyawan yang masih free.
 6. Sisa kosong, request tak terpenuhi, karyawan belum dipetakan → **Catatan Generate**.
 
-Perbedaan dari versi Flask (perbaikan perilaku):
-
-- Libur yang ditolak kuota kini benar-benar bisa ditarik mengisi kekurangan (dulu hanya dicatat). Fulltime yang libur-nya ditolak tetap masuk.
-- Request dadakan tidak lagi otomatis memindahkan orang lain; menjadi pengajuan yang harus disetujui.
 - Mengubah pilihan memperbarui waktu pengajuan, supaya antrean kuota libur adil.
-- Catatan "belum dipetakan" diringkas satu per karyawan per bulan (bukan per hari).
 - Satu outlet boleh punya lebih dari satu karyawan fulltime.
-
-### Pindah data dari aplikasi Flask
-
-```bash
-php artisan migrate
-php artisan jadwal:import-legacy
-```
-
-Koneksi database lama diatur di `.env` (`JADWAL_LEGACY_DB_*`). Outlet dicocokkan dengan kode (`Outlet Keputih` → `keputih`), karyawan dengan kode. Perintah aman dijalankan ulang.
-**PIN lama (hash scrypt Werkzeug) tidak bisa dipindahkan** — atur ulang di panel: *Karyawan → Atur PIN*.
 
 ## Modul Gaji
 
@@ -164,9 +153,9 @@ Admin (*Stok*): **Stok Terkini** (stok per outlet, minimum bisa diedit langsung,
 Karyawan absen **masuk** dan **pulang** dari HP (portal → *Absensi*, `/karyawan/absensi`), dengan lokasi HP dan **foto selfie**:
 
 - Absen masuk dibuka `ABSENSI_CHECKIN_OPENS_BEFORE_MINUTES` (60) sebelum shift mulai sampai shift selesai; absen pulang sampai `ABSENSI_CHECKOUT_GRACE_MINUTES` (180) sesudahnya. Terlambat / pulang awal di luar toleransi `ABSENSI_LATE_TOLERANCE_MINUTES` (10) tercatat.
-- Lokasi HP dicek terhadap titik & radius outlet; di luar radius, tanpa lokasi, atau tanpa jadwal → tetap tersimpan tetapi ditandai perlu ditinjau.
+- **Lokasi HP wajib**: tombol absen terkunci sampai GPS terbaca (coba ulang otomatis, tombol *Coba ambil lokasi lagi*), dan server menolak absen tanpa koordinat. Di luar radius, akurasi GPS rendah, atau tanpa jadwal → tetap tersimpan tetapi ditandai perlu ditinjau.
 - **Foto selfie** (`ABSENSI_PHOTO_REQUIRED=true`): tombol *Foto & absen masuk/pulang* membuka kamera depan, foto diperkecil di HP (±1280 px JPEG, ±100–250 KB) lalu langsung terkirim. Server menolak absen tanpa foto atau file bukan gambar (maks. `ABSENSI_PHOTO_MAX_KB`, 4 MB).
-- Foto disimpan di disk `ABSENSI_PHOTO_DISK` (default `local` = `storage/app/private`, tidak bisa dibuka dari luar) di `attendance-photos/<tahun>/<bulan>/`. Hanya akun panel (admin / manajer aktif) yang bisa membukanya: kolom *Foto* di *Jadwal → Absensi*, klik untuk ukuran penuh.
+- Foto disimpan di disk `ABSENSI_PHOTO_DISK` (default `local` = `storage/app/private`, tidak bisa dibuka dari luar) di `attendance-photos/<tahun>/<bulan>/`. Hanya akun panel (admin / manajer aktif) yang bisa membukanya: kolom *Foto* di *Absensi*, klik untuk ukuran penuh.
 - Foto dihapus setelah `ABSENSI_PHOTO_RETENTION_DAYS` (90) hari oleh `php artisan absensi:prune-photos`; data absennya tetap ada. Absen masuk yang dibatalkan lalu diulang tidak meninggalkan foto lama.
 - Perkiraan ruang: 30 karyawan × 26 shift × 2 foto × ±200 KB ≈ 300 MB per bulan, jadi ±1 GB dengan masa simpan 90 hari.
 
@@ -183,7 +172,6 @@ Seeder membuat akun dengan nilai **tetap** (bukan acak) dari `config/seed.php` /
 | Akun | Login | Password / PIN bawaan |
 | --- | --- | --- |
 | Owner (admin) | `/login` → `owner` | `DeganNdhul2026` |
-| Tablet Keputih | `/login` → `keputih` | `Keputih2026` (hanya bila `KASIR_TABLET_ENABLED=true`) |
 | Karyawan yang belum punya PIN | `/karyawan/login` → kode (mis. `SGH`) | `135790` |
 
 - Seeder **tidak menimpa** password/PIN akun yang sudah ada, jadi aman dijalankan ulang setiap deploy.
@@ -191,7 +179,7 @@ Seeder membuat akun dengan nilai **tetap** (bukan acak) dari `config/seed.php` /
 - `SEED_EMPLOYEE_PIN=` (kosong) bila PIN mau diatur admin satu per satu.
 - Lupa password owner: set `SEED_RESET_CREDENTIALS=true`, `php artisan config:clear && php artisan db:seed --force`, lalu kembalikan ke `false`. PIN karyawan tidak ikut direset.
 Zona waktu aplikasi diambil dari `APP_TIMEZONE` (default `Asia/Jakarta`); jam shift dan tanggal rekap bergantung pada ini.
-Bila sesi tablet hilang: `php artisan session:revoke <username> --deactivate` (atau tombol *Putus sesi* di menu Akun Login).
+Putus sesi akun panel: `php artisan session:revoke <username> --deactivate` (atau tombol *Putus sesi* di menu Akun Login).
 
 ## Alamat terpisah per portal (subdomain)
 
@@ -211,15 +199,15 @@ SESSION_DOMAIN=null                  # biarkan kosong: sesi tiap subdomain terpi
 
 ## Rate limit
 
-Semua limiter bernama didefinisikan di `AppServiceProvider` (penyimpanan: cache `database`). Tiap limiter punya penghitung sendiri, dan pengguna yang login dihitung **per akun** (bukan per IP) karena HP/tablet satu outlet sering berbagi IP Wi-Fi.
+Semua limiter bernama didefinisikan di `AppServiceProvider` (penyimpanan: cache `database`). Tiap limiter punya penghitung sendiri, dan pengguna yang login dihitung **per akun** (bukan per IP) karena HP satu outlet sering berbagi IP Wi-Fi.
 
 | Limiter | Dipakai di | Batas |
 | --- | --- | --- |
 | `login` / `karyawan-login` | POST `/login`, `/karyawan/login` | 30/menit per IP (pesan error di form, bukan halaman 429) |
-| — (LoginController) | admin & tablet | 5 gagal per (username, IP) → tahan 5 menit; 20 gagal per username dari IP mana pun → tahan 15 menit |
+| — (LoginController) | admin & manajer | 5 gagal per (username, IP) → tahan 5 menit; 20 gagal per username dari IP mana pun → tahan 15 menit |
 | — (EmployeePinVerifier) | login karyawan & PIN rekan saat rekap | 5 gagal per (kode, IP) / 15 menit; 10 gagal per kode → akun dikunci 30 menit |
 | `karyawan` | seluruh portal karyawan | 120/menit per karyawan |
-| `shift-request`, `shift-change`, `recap`, `stock`, `stock-transfer`, `stock-count`, `pin-change`, `kasir-input` | aksi tulis masing-masing | 30, 10, 20, 30, 20, 10, 5, 30 per menit per akun |
+| `shift-request`, `shift-change`, `recap`, `attendance`, `stock`, `stock-transfer`, `stock-count`, `pin-change` | aksi tulis masing-masing | 30, 10, 20, 10, 30, 20, 10, 5 per menit per akun |
 
 Melewati batas aksi → kembali ke halaman sebelumnya dengan pesan "Terlalu banyak permintaan".
 Bila situs lewat Cloudflare/proxy, isi `TRUSTED_PROXIES=*` supaya IP asli pengunjung terbaca; tanpa proxy biarkan kosong (kalau diisi, IP bisa dipalsukan lewat header).
@@ -243,6 +231,9 @@ Tiap lingkungan (produksi/staging) punya folder, database, user database, dan su
 
 **Cron (sekali sehari, menghapus foto absen lama):** cPanel → *Cron Jobs*, jadwal `15 3 * * *`, perintah
 `/opt/alt/php84/usr/bin/php ~/ops/artisan absensi:prune-photos > /dev/null 2>&1` (sesuaikan path PHP dengan `which php`).
+
+**Cron (tiap jam, generate jadwal otomatis setelah jendela request ditutup):** jadwal `0 * * * *`, perintah
+`/opt/alt/php84/usr/bin/php ~/ops/artisan jadwal:auto-generate > /dev/null 2>&1`.
 Perintah dijalankan langsung (bukan `schedule:run`) karena hosting mematikan `proc_open`.
 
 ### 1. Siapkan di cPanel

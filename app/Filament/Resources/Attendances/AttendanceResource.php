@@ -40,7 +40,7 @@ class AttendanceResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFingerPrint;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Jadwal';
+    protected static string|UnitEnum|null $navigationGroup = 'Absensi';
 
     protected static ?int $navigationSort = 5;
 

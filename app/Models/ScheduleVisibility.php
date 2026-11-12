@@ -27,4 +27,17 @@ class ScheduleVisibility extends Model
         return static::firstWhere(['year' => $year, 'month' => $month])
             ?? new static(['year' => $year, 'month' => $month, 'mode' => VisibilityMode::Full]);
     }
+
+    /**
+     * Apakah tanggal ini sudah boleh dilihat karyawan menurut pengaturan visibilitas bulannya.
+     */
+    public function allows(string $date): bool
+    {
+        return match ($this->mode) {
+            VisibilityMode::Full => true,
+            VisibilityMode::Hidden => false,
+            VisibilityMode::Range => $this->date_from !== null && $this->date_to !== null
+                && $date >= $this->date_from->toDateString() && $date <= $this->date_to->toDateString(),
+        };
+    }
 }

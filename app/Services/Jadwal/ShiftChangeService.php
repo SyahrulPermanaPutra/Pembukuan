@@ -18,8 +18,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Pengajuan perubahan jadwal di luar jendela request (pengganti request dadakan otomatis).
- * Jadwal baru berubah setelah admin atau PIC tim yang bersangkutan menyetujui;
- * pengganti diusulkan dengan aturan yang sama seperti generator dan bisa diganti approver.
+ * Tukar shift sehari-hari diatur sendiri lewat WhatsApp; pengajuan ini adalah informasi resmi ke admin
+ * untuk menyesuaikan jadwal. Hanya admin yang memutuskan; pengganti diusulkan dengan aturan yang sama
+ * seperti generator dan bisa diganti admin.
  */
 class ShiftChangeService
 {
@@ -59,18 +60,11 @@ class ShiftChangeService
     }
 
     /**
-     * Admin boleh memutuskan semua pengajuan; PIC hanya untuk anggota tim utamanya (bukan dirinya sendiri).
+     * Hanya admin yang memutuskan pengajuan perubahan.
      */
-    public function canDecide(User|Employee $decider, ShiftChangeRequest $request): bool
+    public function canDecide(User $decider, ShiftChangeRequest $request): bool
     {
-        if ($decider instanceof User) {
-            return $decider->isAdmin();
-        }
-
-        return $decider->is_pic
-            && $decider->id !== $request->employee_id
-            && $decider->team_outlet_id !== null
-            && $decider->team_outlet_id === $request->employee->team_outlet_id;
+        return $decider->isAdmin();
     }
 
     /**
@@ -83,7 +77,7 @@ class ShiftChangeService
         return $slot ? $this->finder->best($slot->outletShift, $request->date->toDateString(), [$request->employee_id]) : null;
     }
 
-    public function approve(ShiftChangeRequest $request, User|Employee $decider, ?int $substituteId = null, ?string $note = null): void
+    public function approve(ShiftChangeRequest $request, User $decider, ?int $substituteId = null, ?string $note = null): void
     {
         abort_unless($request->isPending() && $this->canDecide($decider, $request), 403);
         if ($request->date->toDateString() < today()->toDateString()) {
@@ -129,7 +123,7 @@ class ShiftChangeService
             $request->update([
                 'status' => ShiftChangeStatus::Approved,
                 'substitute_employee_id' => $usedSubstitute?->id,
-                'decided_by_type' => $decider instanceof User ? 'user' : 'employee',
+                'decided_by_type' => 'user',
                 'decided_by_id' => $decider->id,
                 'decision_note' => $note,
                 'decided_at' => now(),
@@ -143,7 +137,7 @@ class ShiftChangeService
         });
     }
 
-    public function reject(ShiftChangeRequest $request, User|Employee $decider, ?string $note = null): void
+    public function reject(ShiftChangeRequest $request, User $decider, ?string $note = null): void
     {
         abort_unless($request->isPending() && $this->canDecide($decider, $request), 403);
 
@@ -151,7 +145,7 @@ class ShiftChangeService
             $request = $this->lockPending($request);
             $request->update([
                 'status' => ShiftChangeStatus::Rejected,
-                'decided_by_type' => $decider instanceof User ? 'user' : 'employee',
+                'decided_by_type' => 'user',
                 'decided_by_id' => $decider->id,
                 'decision_note' => $note,
                 'decided_at' => now(),
@@ -161,7 +155,7 @@ class ShiftChangeService
     }
 
     /**
-     * Kunci & baca ulang pengajuan: admin dan PIC yang memutuskan bersamaan tidak boleh memprosesnya dua kali.
+     * Kunci & baca ulang pengajuan: dua admin yang memutuskan bersamaan tidak boleh memprosesnya dua kali.
      */
     private function lockPending(ShiftChangeRequest $request): ShiftChangeRequest
     {

@@ -3,7 +3,7 @@
   - mine:    employee_id yang selnya disorot (portal karyawan)
   - editUrl: Closure(string $date): string untuk tombol edit per tanggal (panel admin)
 --}}
-@props(['grid', 'mine' => null, 'editUrl' => null])
+@props(['grid', 'mine' => null, 'editUrl' => null, 'notes' => true])
 
 <link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}">
 
@@ -36,7 +36,7 @@
               @php($isFirstShift = $loop->first)
               @foreach ($slots as $slot)
                 <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
-                    @if ($slot['note']) title="{{ $slot['note'] }}" @endif>
+                    @if ($notes && $slot['note']) title="{{ $slot['note'] }}" @endif>
                   @if ($slot['code'])
                     <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>
                   @else

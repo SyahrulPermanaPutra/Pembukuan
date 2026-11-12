@@ -48,7 +48,7 @@
             @foreach ($shifts as $shift)
               <th>{{ $shift->label }}<br><span class="muted small">{{ $shift->startsAt() }}–{{ $shift->endsAt() }}</span></th>
             @endforeach
-            <th>Libur</th><th></th>
+            <th>Libur @if ($leaveQuota)<br><span class="muted small">terisi/kuota tim</span>@endif</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -60,9 +60,12 @@
               </td>
               <td>{{ $d['dayName'] }}</td>
               @foreach ($choices as $value)
+                @php($isLeave = $value === \App\Models\ShiftRequest::LEAVE)
+                @php($leaveFull = $isLeave && $leaveQuota && $d['selected'] !== $value && $d['leaveTaken'] >= $leaveQuota)
                 <td>
                   @if ($d['editable'])
-                    <input type="radio" name="shifts[{{ $d['date'] }}]" value="{{ $value }}" @checked($d['selected'] === $value) aria-label="{{ $d['day'] }} {{ $value }}">
+                    <input type="radio" name="shifts[{{ $d['date'] }}]" value="{{ $value }}" @checked($d['selected'] === $value) @disabled($leaveFull) aria-label="{{ $d['day'] }} {{ $value }}{{ $leaveFull ? ' (kuota penuh)' : '' }}">
+                    @if ($isLeave && $leaveQuota)<br><span @class(['small', 'muted' => ! $leaveFull, 'err' => $leaveFull])>{{ $d['leaveTaken'] }}/{{ $leaveQuota }}</span>@endif
                   @else
                     {{ $d['selected'] === $value ? '●' : '' }}
                     @if ($d['selected'] === $value)<input type="hidden" name="shifts[{{ $d['date'] }}]" value="{{ $value }}">@endif
@@ -86,7 +89,7 @@
 <div class="card" id="ajukan">
   <h3>Ajukan perubahan jadwal</h3>
   <p class="muted small">Untuk tanggal yang terkunci (jendela request ditutup / jadwal sudah digenerate), termasuk libur dadakan.
-    Jadwal baru berubah setelah disetujui admin atau PIC timmu.</p>
+    Jadwal baru berubah setelah disetujui admin. Tukar shift dengan teman tetap diatur lewat WhatsApp; pengajuan ini untuk memberi tahu admin.</p>
   <form method="post" action="{{ route('karyawan.changes.store') }}">
     @csrf
     <div class="form-row">

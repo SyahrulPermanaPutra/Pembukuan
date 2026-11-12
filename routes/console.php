@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // Di VPS (cron menjalankan schedule:run). Di hosting cPanel jalankan perintahnya langsung dari Cron Jobs.
 Schedule::command('absensi:prune-photos')->dailyAt('03:15');
+Schedule::command('jadwal:auto-generate')->hourly();

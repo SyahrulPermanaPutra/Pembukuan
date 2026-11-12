@@ -2,10 +2,10 @@
 
 use App\Http\Controllers\Auth\EmployeeLoginController;
 use App\Http\Controllers\Karyawan\AttendanceController;
+use App\Http\Controllers\Karyawan\DashboardController;
 use App\Http\Controllers\Karyawan\KrsController;
 use App\Http\Controllers\Karyawan\OutletController;
 use App\Http\Controllers\Karyawan\PayslipController;
-use App\Http\Controllers\Karyawan\PicScheduleController;
 use App\Http\Controllers\Karyawan\ProfileController;
 use App\Http\Controllers\Karyawan\RecapController;
 use App\Http\Controllers\Karyawan\ScheduleController;
@@ -29,11 +29,14 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
     Route::middleware(['auth:employee', 'employee.active', 'throttle:karyawan'])->group(function () {
         Route::post('/logout', [EmployeeLoginController::class, 'logout'])->name('logout');
 
-        // Request jadwal bulanan (halaman utama karyawan)
-        Route::get('/', [ShiftRequestController::class, 'edit'])->name('home');
+        // Beranda "Hari ini": shift hari ini, status absen & rekap, jadwal 7 hari, pengingat
+        Route::get('/', DashboardController::class)->name('home');
+
+        // Request jadwal bulanan
+        Route::get('/request', [ShiftRequestController::class, 'edit'])->name('requests');
         Route::put('/request', [ShiftRequestController::class, 'update'])->middleware('throttle:shift-request')->name('requests.update');
 
-        // Perubahan di luar jendela request: diajukan, lalu diputuskan admin/PIC
+        // Perubahan di luar jendela request: diajukan karyawan, diputuskan admin di panel
         Route::post('/pengajuan', [ShiftChangeController::class, 'store'])->middleware('throttle:shift-change')->name('changes.store');
         Route::delete('/pengajuan/{shiftChangeRequest}', [ShiftChangeController::class, 'destroy'])->name('changes.destroy');
 
@@ -76,11 +79,5 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
         Route::post('/krs', [KrsController::class, 'store'])->name('krs.store');
         Route::delete('/krs/{krsEntry}', [KrsController::class, 'destroy'])->name('krs.destroy');
 
-        Route::middleware('employee.pic')->group(function () {
-            Route::get('/tim', [PicScheduleController::class, 'show'])->name('pic.schedule');
-            Route::get('/tim/export', [PicScheduleController::class, 'export'])->name('pic.export');
-            Route::get('/tim/pengajuan', [ShiftChangeController::class, 'teamIndex'])->name('pic.changes');
-            Route::post('/tim/pengajuan/{shiftChangeRequest}', [ShiftChangeController::class, 'decide'])->name('pic.changes.decide');
-        });
     });
 });

@@ -19,7 +19,7 @@ class Outlet extends Model
 
     protected $fillable = [
         'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
-        'latitude', 'longitude', 'geofence_radius_m', 'sort_order',
+        'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'sort_order',
     ];
 
     protected function casts(): array
@@ -31,6 +31,7 @@ class Outlet extends Model
             'geofence_radius_m' => 'integer',
             'sort_order' => 'integer',
             'pos_outlet_id' => 'integer',
+            'leave_quota_per_day' => 'integer',
         ];
     }
 

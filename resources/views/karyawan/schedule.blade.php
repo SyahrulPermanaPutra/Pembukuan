@@ -29,7 +29,7 @@
     <div class="card center muted">Belum ada jadwal untuk periode ini.</div>
   @else
     <p class="small muted">Kode kamu: <strong>{{ $employee->code }}</strong> — sel kuning adalah jadwalmu.</p>
-    <x-schedule-grid :grid="$grid" :mine="$employee->id" />
+    <x-schedule-grid :grid="$grid" :mine="$employee->id" :notes="false" />
   @endif
 @endif
 @endsection

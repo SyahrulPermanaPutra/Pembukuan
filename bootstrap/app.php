@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\EnsureEmployeeIsActive;
-use App\Http\Middleware\EnsureEmployeeIsPic;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\PortalDomains;
 use Illuminate\Foundation\Application;
@@ -28,7 +27,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'employee.active' => EnsureEmployeeIsActive::class,
-            'employee.pic' => EnsureEmployeeIsPic::class,
         ]);
         $middleware->web(append: [
             SecurityHeaders::class,

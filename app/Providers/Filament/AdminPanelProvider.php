@@ -43,6 +43,7 @@ class AdminPanelProvider extends PanelProvider
             ->navigationGroups([
                 NavigationGroup::make('Kasir'),
                 NavigationGroup::make('Jadwal'),
+                NavigationGroup::make('Absensi'),
                 NavigationGroup::make('Stok'),
                 NavigationGroup::make('Penggajian'),
                 NavigationGroup::make('Master Data'),
