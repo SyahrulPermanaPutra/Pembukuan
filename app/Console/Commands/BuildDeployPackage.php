@@ -21,7 +21,7 @@ class BuildDeployPackage extends Command
 {
     protected $signature = 'deploy:package
         {--with-vendor : Sertakan folder vendor (wajib composer install --no-dev lebih dulu)}
-        {--output= : Lokasi file zip (default storage/app/deploy/kasir-aman-<tanggal>.zip)}';
+        {--output= : Lokasi file zip (default storage/app/deploy/ops-<tanggal>.zip)}';
 
     protected $description = 'Buat zip berisi file yang dibutuhkan untuk diunggah ke hosting';
 
@@ -62,7 +62,7 @@ class BuildDeployPackage extends Command
             return self::FAILURE;
         }
 
-        $output = $this->option('output') ?: storage_path('app/deploy/kasir-aman-'.now()->format('Ymd-His').'.zip');
+        $output = $this->option('output') ?: storage_path('app/deploy/ops-'.now()->format('Ymd-His').'.zip');
         if (! is_dir(dirname($output))) {
             mkdir(dirname($output), 0755, true);
         }
@@ -75,7 +75,7 @@ class BuildDeployPackage extends Command
         }
 
         $count = 0;
-        $prefix = 'kasir-aman/';
+        $prefix = 'ops/';
 
         foreach ([...self::DIRECTORIES, ...($withVendor ? ['vendor'] : [])] as $dir) {
             foreach ($this->filesIn($dir) as $relative) {
@@ -100,7 +100,7 @@ class BuildDeployPackage extends Command
         $this->info("Paket dibuat: {$output}");
         $this->line(sprintf('%d file, %s MB%s', $count, number_format(filesize($output) / 1048576, 1), $withVendor ? ' (termasuk vendor)' : ''));
         $this->newLine();
-        $this->line('Di server: ekstrak ke folder home sehingga terbentuk ~/kasir-aman, lalu');
+        $this->line('Di server: ekstrak ke folder home sehingga terbentuk ~/ops, lalu');
         if (! $withVendor) {
             $this->line('  composer install --no-dev --optimize-autoloader');
         }

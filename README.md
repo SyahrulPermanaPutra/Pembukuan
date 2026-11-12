@@ -195,17 +195,19 @@ Bila sesi tablet hilang: `php artisan session:revoke <username> --deactivate` (a
 
 ## Alamat terpisah per portal (subdomain)
 
-Opsional, lewat `.env`. Portal yang domainnya diisi **hanya bisa dibuka dari domain itu**; yang kosong tetap di `APP_URL`.
+Lewat `.env`. Portal yang domainnya diisi **hanya bisa dibuka dari domain itu**; yang kosong tetap di `APP_URL`.
+Produksi memakai keduanya:
 
 ```env
-ADMIN_DOMAIN=admin.contoh.com        # panel owner/admin (+ ADMIN_PATH)
-KASIR_DOMAIN=kasir.contoh.com        # form rekap tablet outlet (/input)
-KARYAWAN_DOMAIN=karyawan.contoh.com  # portal karyawan (/karyawan)
+APP_URL=https://admin.deganndhul.com
+ADMIN_DOMAIN=admin.deganndhul.com    # panel owner/manajer (+ ADMIN_PATH)
+KARYAWAN_DOMAIN=tim.deganndhul.com   # portal karyawan (absen, rekap, jadwal, stok, slip)
 SESSION_DOMAIN=null                  # biarkan kosong: sesi tiap subdomain terpisah
 ```
 
-- Akun admin hanya bisa login di domain admin, akun tablet hanya di domain kasir.
-- Arahkan ketiga subdomain (DNS + virtual host / Laragon) ke folder `public` aplikasi yang sama, lalu `php artisan config:clear`.
+- Akun admin/manajer hanya bisa login di domain admin; membuka domain karyawan langsung menuju login kode + PIN.
+- Arahkan kedua subdomain ke folder `public` aplikasi yang sama, lalu `php artisan optimize`.
+- Domain utama `deganndhul.com` (`public_html`) dicadangkan untuk website usaha.
 
 ## Rate limit
 
@@ -224,38 +226,63 @@ Bila situs lewat Cloudflare/proxy, isi `TRUSTED_PROXIES=*` supaya IP asli pengun
 
 ## Deploy ke Rumahweb (cPanel)
 
-Kebutuhan: PHP **8.3+** dengan ekstensi `intl`, `zip`, `fileinfo`, `pdo_mysql`, `mbstring`, `openssl` (cPanel → *Select PHP Version*), MySQL/MariaDB, SSL (AutoSSL). Tidak butuh Node/npm (tampilan portal memakai `public/css`) atau queue worker.
+Kebutuhan: PHP **8.3+** (produksi: 8.4) dengan ekstensi `intl`, `zip`, `fileinfo`, `pdo_mysql`, `mbstring`, `openssl` (cPanel → *Select PHP Version*), MySQL/MariaDB, SSL (AutoSSL). Tidak butuh Node/npm (tampilan portal memakai `public/css`) atau queue worker.
 
-**Cron (sekali sehari, untuk menghapus foto absen lama):** cPanel → *Cron Jobs* → *Once Per Day*, perintah:
-`php ~/kasir-aman/artisan absensi:prune-photos >> /dev/null 2>&1`. Perintah dijalankan langsung (bukan `schedule:run`) karena hosting mematikan `proc_open`.
+### Susunan server
+
+| Bagian | Nama |
+| --- | --- |
+| Folder aplikasi | `~/ops` (staging nanti: `~/ops-staging`) |
+| Backup database | `~/backups/ops` (otomatis dari `deploy.sh`) |
+| Database / user | `<akun>_ops` / `<akun>_opsapp` (staging nanti: `<akun>_ops_stg` / `<akun>_opsstg`) |
+| Subdomain | `admin.deganndhul.com`, `tim.deganndhul.com` → `ops/public` (staging nanti: `staging.deganndhul.com` → `ops-staging/public`) |
+| Website usaha | `deganndhul.com` → `public_html` (terpisah dari aplikasi) |
+| Kunci GitHub | `~/.ssh/ops_deploy`, alias `github-ops` (deploy key hanya-baca) |
+
+Tiap lingkungan (produksi/staging) punya folder, database, user database, dan subdomain sendiri.
+
+**Cron (sekali sehari, menghapus foto absen lama):** cPanel → *Cron Jobs*, jadwal `15 3 * * *`, perintah
+`/opt/alt/php84/usr/bin/php ~/ops/artisan absensi:prune-photos > /dev/null 2>&1` (sesuaikan path PHP dengan `which php`).
+Perintah dijalankan langsung (bukan `schedule:run`) karena hosting mematikan `proc_open`.
 
 ### 1. Siapkan di cPanel
 
-1. *Select PHP Version* → 8.3 (atau 8.4), centang ekstensi di atas.
-2. *MySQL Database Wizard* → buat database + user, beri **All Privileges**.
-3. Domain: arahkan **document root ke folder `public`** aplikasi. Cara paling bersih: buat subdomain (mis. `ops.domain.com`) di *Domains* dengan document root `kasir-aman/public`. Untuk domain utama (`public_html`), lewat Terminal: `mv public_html public_html_lama && ln -s ~/kasir-aman/public public_html`.
+1. *Select PHP Version* → 8.4 (atau 8.3), centang ekstensi di atas.
+2. *MySQL Database Wizard* → database `ops` + user `opsapp`, beri **All Privileges**.
+3. *Domains* → buat `admin.` dan `tim.` (tanpa "Share document root"). cPanel menaruh document root di dalam `public_html`
+   (mis. `public_html/ops/public`); setelah aplikasi terpasang (langkah 3), ganti folder kosong itu dengan symlink:
+   `rmdir ~/public_html/ops/public && ln -s ~/ops/public ~/public_html/ops/public`.
    Jangan mengunggah seluruh proyek ke dalam `public_html` — `.env` bisa ikut terbuka.
+4. *SSL/TLS* → tab **Status** → centang kedua subdomain → **Run AutoSSL**.
 
-### 2. Hubungkan server ke GitHub (sekali)
+### 2. Hubungkan server ke GitHub & pasang composer (sekali)
 
 Repo privat dibaca server lewat **deploy key** (hanya-baca, satu repo, bisa dicabut kapan saja):
 
 ```bash
-mkdir -p ~/.ssh && chmod 700 ~/.ssh
-ssh-keygen -t ed25519 -f ~/.ssh/kasir_deploy -N "" -C "deploy@kasir"
+mkdir -p ~/.ssh ~/backups/ops && chmod 700 ~/.ssh ~/backups ~/backups/ops
+ssh-keygen -t ed25519 -f ~/.ssh/ops_deploy -N "" -C "ops@deganndhul"
 cat >> ~/.ssh/config <<'CONF'
 
-Host github-kasir
+Host github-ops
   HostName ssh.github.com
   Port 443
   User git
-  IdentityFile ~/.ssh/kasir_deploy
+  IdentityFile ~/.ssh/ops_deploy
   IdentitiesOnly yes
 CONF
 chmod 600 ~/.ssh/config
 ssh-keyscan -p 443 ssh.github.com >> ~/.ssh/known_hosts 2>/dev/null
-cat ~/.ssh/kasir_deploy.pub     # GitHub → repo → Settings → Deploy keys → Add (tanpa write access)
-ssh -T github-kasir             # "Hi …/Pembukuan! You've successfully authenticated"
+cat ~/.ssh/ops_deploy.pub       # GitHub → repo → Settings → Deploy keys → Add (tanpa write access)
+ssh -T github-ops               # "Hi …/Pembukuan! You've successfully authenticated"
+```
+
+Bila hosting belum punya composer:
+
+```bash
+mkdir -p ~/bin && cd ~/bin && curl -sSLo composer https://getcomposer.org/download/latest-stable/composer.phar \
+  && echo "$(curl -sSL https://getcomposer.org/download/latest-stable/composer.phar.sha256)  composer" | sha256sum -c - && chmod +x composer
+grep -q 'HOME/bin' ~/.bashrc || echo 'export PATH="$HOME/bin:$PATH"' >> ~/.bashrc; source ~/.bashrc
 ```
 
 ### 3. Pasang pertama kali
@@ -264,48 +291,54 @@ Hosting Rumahweb mematikan `proc_open`, jadi skrip Composer dilewati (`--no-scri
 Server hanya mengambil file yang dibutuhkan (*sparse checkout*): `tests`, `.github`, `README.md`, konfigurasi npm/Vite, dll. tidak ikut.
 
 ```bash
-cd ~ && git init -b main kasir-aman && cd kasir-aman
-git remote add origin git@github-kasir:SyahrulPermanaPutra/Pembukuan.git
+cd ~ && git init -b main ops && cd ops
+git remote add origin git@github-ops:SyahrulPermanaPutra/Pembukuan.git
 git config core.sparseCheckout true
 printf '%s\n' '/*' '!/tests/' '!/.github/' '!/phpunit.xml' '!/README.md' '!/.editorconfig' '!/.env.example' \
   '!/package.json' '!/vite.config.js' '!/.npmrc' '!/resources/css/' '!/resources/js/' > .git/info/sparse-checkout
 git fetch --depth=1 origin main && git reset --hard FETCH_HEAD
 composer install --no-dev --optimize-autoloader --no-cache --no-scripts
 php artisan package:discover && php artisan filament:upgrade
-cp .env.production.example .env && nano .env   # isi bagian GANTI (password DB di dalam tanda kutip satu)
+cp .env.production.example .env && chmod 600 .env && nano .env   # isi bagian GANTI (password DB di dalam tanda kutip satu)
 php artisan key:generate
 php artisan migrate --force
 php artisan db:seed --force               # akun bawaan; aman diulang
 php artisan optimize && php artisan filament:optimize
 ```
 
-Login `https://domain/login` sebagai `owner`, lalu **ganti password owner** dan atur PIN karyawan sampai peringatan merah di panel hilang.
+Login `https://admin.deganndhul.com/login` sebagai `owner`, lalu **ganti password owner** dan atur PIN karyawan sampai peringatan merah di panel hilang.
+
+**Pindah dari server lain** (bukan pasang baru): lewati `key:generate` dan `db:seed`. Bawa `.env` lama (lalu ganti `DB_*`, `APP_URL`,
+`ADMIN_DOMAIN`, `KARYAWAN_DOMAIN`), impor dump database (`gunzip -c db.sql.gz | mysql -u <user> -p <database>`), salin
+`storage/app/private` (foto absen), lalu `php artisan migrate --force && php artisan optimize`. Kunci server lama dulu
+(`php artisan down`) sebelum dump terakhir supaya tidak ada data yang tertinggal.
 
 ### 4. Update berikutnya
 
 Di laptop: `php artisan test`, commit, `git push`. Di server cukup:
 
 ```bash
-bash ~/kasir-aman/deploy.sh
+bash ~/ops/deploy.sh
 ```
 
 `deploy.sh` menjalankan berurutan dan **berhenti di langkah pertama yang gagal**:
-backup database (`~/backup-kasir/`, 10 terakhir) → mode maintenance → `git reset --hard` ke commit terbaru → buang `bootstrap/cache/*.php` → composer → `package:discover` + `filament:upgrade` → migrate → optimize → online lagi → cek `/up`.
+backup database (`~/backups/<nama folder aplikasi>/`, 10 terakhir) → mode maintenance → `git reset --hard` ke commit terbaru → buang `bootstrap/cache/*.php` → composer → `package:discover` + `filament:upgrade` → migrate → optimize → online lagi → cek `/up`.
 
-- Isi folder **persis mengikuti repo**: file yang dihapus/diganti nama ikut hilang di server; file yang diubah langsung di server akan tertimpa (skrip memperingatkan bila ada file asing).
-- `.env`, isi `storage/` (log, sesi), dan symlink `public_html/kasir-aman` tidak disentuh.
+- Isi folder **persis mengikuti repo**: file yang dihapus/diganti nama di repo ikut hilang di server; file yang diubah langsung di server akan tertimpa (skrip memperingatkan bila ada file asing).
+- `.env`, isi `storage/` (log, sesi, foto absen), dan symlink di `public_html` tidak disentuh.
 - `--force`: ulangi semua langkah walau tidak ada commit baru.
-- `--rollback`: kembali ke versi sebelum deploy terakhir. Migrasi tidak dibatalkan otomatis; pulihkan DB dari backup bila perlu: `gunzip -c ~/backup-kasir/db-<waktu>.sql.gz | mysql -u <user> -p <database>`.
+- `--rollback`: kembali ke versi sebelum deploy terakhir. Migrasi tidak dibatalkan otomatis; pulihkan DB dari backup bila perlu: `gunzip -c ~/backups/ops/db-<waktu>.sql.gz | mysql -u <user> -p <database>`.
 - Bila gagal, aplikasi tetap dalam mode maintenance dan skrip menampilkan perintah perbaikan/rollback.
 - Setelah mengubah `.env` di server: `php artisan optimize:clear && php artisan optimize`.
+- Symlink document root (`~/public_html/ops/public`) dihapus dengan `rm` **tanpa garis miring di akhir** — `rm -rf …/public/` akan menghapus isi folder `public` aplikasi.
 
 ### Alternatif: paket zip (hosting tanpa Terminal)
 
-`php artisan deploy:package --with-vendor` (setelah `composer install --no-dev --optimize-autoloader`) membuat zip berisi file yang dibutuhkan saja. Kelemahannya: ekstrak menimpa tidak menghapus file lama, jadi file yang dihapus dari proyek harus dihapus manual di server. Bila ada Terminal, gunakan cara git di atas.
+`php artisan deploy:package --with-vendor` (setelah `composer install --no-dev --optimize-autoloader`) membuat zip berisi file yang dibutuhkan saja (folder `ops/`). Kelemahannya: ekstrak menimpa tidak menghapus file lama, jadi file yang dihapus dari proyek harus dihapus manual di server. Bila ada Terminal, gunakan cara git di atas.
 
 ### Cek setelah deploy
 
-- `https://domain/up` → 200; `https://domain/.env` → 404.
+- `https://admin.deganndhul.com/up` dan `https://tim.deganndhul.com/up` → 200; `/.env` → 404.
 - `APP_DEBUG=false`, `APP_ENV=production`, `ADMIN_PATH` bukan `Rahasia`, `SESSION_SECURE_COOKIE=true` (situs harus HTTPS).
 - Folder `storage` & `bootstrap/cache` bisa ditulis (755).
 - Tidak ada peringatan "password/PIN bawaan" di panel admin.

@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 
 /**
  * Alamat terpisah per portal (opsional, lewat .env):
- *   ADMIN_DOMAIN    → panel owner/admin (mis. admin.contoh.com)
- *   KARYAWAN_DOMAIN → portal karyawan (mis. karyawan.contoh.com)
+ *   ADMIN_DOMAIN    → panel owner/admin (mis. admin.deganndhul.com)
+ *   KARYAWAN_DOMAIN → portal karyawan (mis. tim.deganndhul.com)
  * Portal yang domainnya diisi hanya bisa dibuka dari domain itu; yang kosong tetap di alamat utama.
  * Sesi tiap subdomain terpisah (SESSION_DOMAIN dibiarkan kosong), jadi login admin tidak ikut
  * terbawa ke portal karyawan.

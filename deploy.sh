@@ -3,11 +3,12 @@
 # Deploy di server: ambil kode terbaru dari GitHub, lalu perbarui dependensi, database, dan cache.
 # Git yang menentukan isi folder, jadi file yang dihapus/diganti nama di repo ikut hilang di server.
 #
-#   bash ~/kasir-aman/deploy.sh             deploy branch main (berhenti bila sudah versi terbaru)
-#   bash ~/kasir-aman/deploy.sh --force     jalankan ulang semua langkah walau tidak ada commit baru
-#   bash ~/kasir-aman/deploy.sh --rollback  kembali ke versi sebelum deploy terakhir
+#   bash ~/ops/deploy.sh             deploy branch main (berhenti bila sudah versi terbaru)
+#   bash ~/ops/deploy.sh --force     jalankan ulang semua langkah walau tidak ada commit baru
+#   bash ~/ops/deploy.sh --rollback  kembali ke versi sebelum deploy terakhir
 #
-# Tidak disentuh: .env, isi storage/ (log, sesi), backup di ~/backup-kasir.
+# Tidak disentuh: .env, isi storage/ (log, sesi, foto absen), backup di ~/backups/<nama folder aplikasi>
+# (mis. ~/backups/ops; bisa diganti lewat DEPLOY_BACKUP_DIR).
 # Berhenti di langkah pertama yang gagal; aplikasi dibiarkan dalam mode maintenance
 # dengan petunjuk perbaikan/rollback.
 
@@ -17,7 +18,7 @@ main() {
     local app_dir branch backup_dir keep_backups force=0 rollback=0
     app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     branch="${DEPLOY_BRANCH:-main}"
-    backup_dir="${DEPLOY_BACKUP_DIR:-$HOME/backup-kasir}"
+    backup_dir="${DEPLOY_BACKUP_DIR:-$HOME/backups/$(basename "$app_dir")}"
     keep_backups="${DEPLOY_KEEP_BACKUPS:-10}"
     case "${1:-}" in
         --force) force=1 ;;
@@ -151,7 +152,7 @@ on_error() {
     echo "  Perbaiki lalu jalankan ulang:   bash $(pwd)/deploy.sh --force"
     if [[ "$old" != "none" ]]; then
         echo "  Atau kembali ke versi sebelumnya: bash $(pwd)/deploy.sh --rollback"
-        echo "  (bila migrasi sudah jalan, pulihkan DB dari backup terbaru di ~/backup-kasir/)"
+        echo "  (bila migrasi sudah jalan, pulihkan DB dari backup terbaru di ${DEPLOY_BACKUP_DIR:-$HOME/backups/$(basename "$(pwd)")}/)"
     fi
 }
 

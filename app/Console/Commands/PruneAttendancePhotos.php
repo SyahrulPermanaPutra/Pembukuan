@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Hapus foto absen yang lebih lama dari ABSENSI_PHOTO_RETENTION_DAYS (data absennya tetap ada).
  * Di hosting cPanel jalankan langsung dari Cron Jobs, sekali sehari:
- *   php ~/kasir-aman/artisan absensi:prune-photos
+ *   php ~/ops/artisan absensi:prune-photos
  */
 class PruneAttendancePhotos extends Command
 {
