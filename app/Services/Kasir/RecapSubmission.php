@@ -2,10 +2,12 @@
 
 namespace App\Services\Kasir;
 
+use App\Exceptions\PosUnavailableException;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
 use App\Models\Outlet;
+use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
 use App\Services\Absensi\Geofence;
 use App\Services\Auth\EmployeePinVerifier;
@@ -19,8 +21,11 @@ use Illuminate\Validation\ValidationException;
  * - Pengirim = karyawan yang login di portal (otomatis petugas pertama).
  *   Rekan satu shift mengonfirmasi dengan kode + PIN.
  * - shift & tanggal kerja divalidasi server (RecapShiftResolver)
+ * - total transaksi diambil dari POS XenPOS bila outlet terhubung (input karyawan diabaikan);
+ *   POS gagal → angka dari form dipakai dan rekap ditandai
  * - ditandai untuk ditinjau admin bila: ada petugas tidak terjadwal, rekap susulan,
- *   atau posisi HP di luar radius outlet / lokasi tidak tersedia
+ *   posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
+ *   atau shift POS belum ditutup kasir
  * - 1 rekap per (outlet, tanggal, shift); 1 orang dibayar maks. 1x per (tanggal, shift)
  */
 class RecapSubmission
@@ -29,6 +34,7 @@ class RecapSubmission
         private RecapShiftResolver $resolver,
         private EmployeePinVerifier $verifier,
         private Geofence $geofence,
+        private PosSales $posSales,
     ) {}
 
     /**
@@ -99,12 +105,15 @@ class RecapSubmission
             throw ValidationException::withMessages(['staff' => $alreadyPaid->pluck('employee.code')->implode(', ').' sudah tercatat bertugas di shift ini pada rekap lain.']);
         }
 
+        [$amounts, $posReason] = $this->withPosSales($outlet, $shift, $date, $amounts);
+
         try {
             [$position, $locationReason] = $this->checkLocation($outlet, $location);
             $reasons = array_filter([
                 $open['late'] ? 'Rekap susulan, dikirim '.now()->translatedFormat('d M H:i').' (lewat masa rekap)' : null,
                 $unscheduled ? 'Petugas tidak terjadwal di shift ini: '.implode(', ', $unscheduled) : null,
                 $locationReason,
+                $posReason,
             ]);
 
             return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position) {
@@ -124,6 +133,30 @@ class RecapSubmission
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini sudah direkap. Hubungi admin bila perlu koreksi.']);
         }
+    }
+
+    /**
+     * Ganti total transaksi dengan angka POS bila outlet terhubung ke POS.
+     *
+     * @param  array<string, mixed>  $amounts
+     * @return array{0: array<string, mixed>, 1: ?string} [nominal, alasan ditandai]
+     */
+    private function withPosSales(Outlet $outlet, OutletShift $shift, string $date, array $amounts): array
+    {
+        if (! PosSales::isEnabledFor($outlet)) {
+            return [$amounts, null];
+        }
+
+        try {
+            $sales = $this->posSales->forShift($outlet, $shift, $date);
+        } catch (PosUnavailableException $e) {
+            return [$amounts, 'Transaksi diisi manual, POS gagal: '.$e->getMessage()];
+        }
+
+        return [
+            ['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']] + $amounts,
+            $sales['open'] ? 'Shift POS belum ditutup kasir saat rekap dikirim' : null,
+        ];
     }
 
     /**

@@ -35,4 +35,22 @@ return [
         ],
     ],
 
+    /*
+    | POS XenPOS (backoffice.berkahjayabeverage.com): total transaksi rekap diambil dari sini.
+    | Login memakai akun backoffice (disarankan akun Manager khusus, bukan Owner). Kosongkan email
+    | untuk mematikan integrasi; rekap kembali diketik manual.
+    */
+    'xenpos' => [
+        'base_url' => env('XENPOS_BASE_URL', 'https://backoffice.berkahjayabeverage.com'),
+        'email' => env('XENPOS_EMAIL'),
+        'password' => env('XENPOS_PASSWORD'),
+        // ID bisnis bila akun punya lebih dari satu bisnis (halaman "Choose Business").
+        'business_id' => env('XENPOS_BUSINESS_ID'),
+        'timeout' => (int) env('XENPOS_TIMEOUT', 15),
+        // Token login disimpan di cache selama sekian menit, lalu login ulang.
+        'token_ttl_minutes' => (int) env('XENPOS_TOKEN_TTL_MINUTES', 360),
+        // Shift POS dicocokkan ke shift outlet yang jam mulainya paling dekat, maksimal selisih sekian menit.
+        'shift_match_minutes' => (int) env('XENPOS_SHIFT_MATCH_MINUTES', 120),
+    ],
+
 ];

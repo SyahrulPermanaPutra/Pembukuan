@@ -87,8 +87,16 @@
 
     <div class="card">
       <h3>Penjualan &amp; penerimaan</h3>
-      <label for="transaksi">Total transaksi</label>
-      <input type="text" class="money" id="transaksi" name="transaksi" inputmode="numeric" placeholder="0" value="{{ old('transaksi') }}" required>
+      <label for="transaksi">Total transaksi @if (is_array($pos))<span class="badge badge-ok">dari POS</span>@endif</label>
+      @if (is_array($pos))
+        {{-- Angka POS dipakai server saat rekap dikirim (diambil ulang); input ini hanya untuk menghitung selisih. --}}
+        <input type="text" class="money" id="transaksi" name="transaksi" inputmode="numeric" value="{{ $pos['transaksi'] }}" readonly>
+        <p class="small muted" style="margin-top:4px">{{ $pos['count'] }} transaksi di POS. Diambil ulang otomatis saat rekap dikirim.
+          @if ($pos['open'])<strong>Tutup shift di POS dulu sebelum kirim rekap.</strong>@endif</p>
+      @else
+        <input type="text" class="money" id="transaksi" name="transaksi" inputmode="numeric" placeholder="0" value="{{ old('transaksi') }}" required>
+        @if (is_string($pos))<p class="small muted" style="margin-top:4px">Belum bisa ambil dari POS: {{ $pos }} Isi manual dari laporan POS; rekap akan ditinjau admin.</p>@endif
+      @endif
       @error('transaksi') <p class="err">{{ $message }}</p> @enderror
       <div class="form-row">
         @foreach ($receiptFields as $name => $label)

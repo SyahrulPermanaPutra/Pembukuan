@@ -18,7 +18,7 @@ class Outlet extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'code', 'is_active', 'address', 'phone', 'opening_hours',
+        'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
         'latitude', 'longitude', 'geofence_radius_m', 'sort_order',
     ];
 
@@ -30,6 +30,7 @@ class Outlet extends Model
             'longitude' => 'float',
             'geofence_radius_m' => 'integer',
             'sort_order' => 'integer',
+            'pos_outlet_id' => 'integer',
         ];
     }
 

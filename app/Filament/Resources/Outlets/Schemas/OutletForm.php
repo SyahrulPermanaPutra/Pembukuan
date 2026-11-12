@@ -28,6 +28,12 @@ class OutletForm
                             ->alphaDash()
                             ->maxLength(30)
                             ->unique(ignoreRecord: true),
+                        TextInput::make('pos_outlet_id')
+                            ->label('ID outlet di POS (XenPOS)')
+                            ->helperText('Total transaksi rekap diambil otomatis dari POS. Kosongkan bila outlet tidak memakai XenPOS.')
+                            ->integer()
+                            ->minValue(1)
+                            ->unique(ignoreRecord: true),
                         TextInput::make('sort_order')
                             ->label('Urutan tampil')
                             ->numeric()

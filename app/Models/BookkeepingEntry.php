@@ -44,7 +44,7 @@ class BookkeepingEntry extends Model
         'outlet_id', 'entry_date', 'outlet_shift_id', 'employee_id', 'start_time', 'end_time',
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',
         'created_by', 'submitted_by_employee_id', 'latitude', 'longitude', 'distance_m',
-        'is_flagged', 'flag_reason',
+        'is_flagged', 'flag_reason', 'pos_synced_at', 'pos_transaction_count',
     ];
 
     // 'selisih' sengaja TIDAK fillable: selalu dihitung server.
@@ -56,6 +56,8 @@ class BookkeepingEntry extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'distance_m' => 'integer',
+            'pos_synced_at' => 'datetime',
+            'pos_transaction_count' => 'integer',
         ];
     }
 
@@ -66,6 +68,12 @@ class BookkeepingEntry extends Model
         static::deleting(fn (self $e) => PayrollPayment::ensureUnlocked($e->getOriginal('entry_date')));
 
         static::saving(function (self $e) {
+            // Transaksi diubah manual (mis. koreksi admin) → tidak lagi bersumber dari POS.
+            if ($e->exists && $e->isDirty('transaksi') && ! $e->isDirty('pos_synced_at')) {
+                $e->pos_synced_at = null;
+                $e->pos_transaction_count = null;
+            }
+
             // Rumus diturunkan dari contoh spreadsheet: total penerimaan - transaksi.
             // Konfirmasi ke owner, lalu sesuaikan di sini bila berbeda.
             $received = array_sum(array_map(fn (string $f) => (int) $e->{$f}, array_keys(self::RECEIPT_FIELDS)));

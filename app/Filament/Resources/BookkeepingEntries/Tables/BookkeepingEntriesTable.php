@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BookkeepingEntries\Tables;
 
 use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
+use App\Filament\Resources\BookkeepingEntries\Actions\SyncPosAction;
 use App\Models\BookkeepingEntry;
 use App\Models\PayrollPayment;
 use App\Support\PanelAccess;
@@ -51,7 +52,9 @@ class BookkeepingEntriesTable
                     })
                     ->description(fn (BookkeepingEntry $record) => $record->comments_count ? "{$record->comments_count} komentar" : null),
                 TextColumn::make('start_time')->label('Jam')->formatStateUsing(fn (BookkeepingEntry $record) => substr((string) $record->start_time, 0, 5).'–'.substr((string) $record->end_time, 0, 5))->toggleable(),
-                $money('transaksi', 'Transaksi'),
+                $money('transaksi', 'Transaksi')
+                    ->description(fn (BookkeepingEntry $record) => $record->pos_synced_at ? "POS · {$record->pos_transaction_count} trx" : 'manual')
+                    ->tooltip(fn (BookkeepingEntry $record) => $record->pos_synced_at ? 'Diambil dari POS '.$record->pos_synced_at->translatedFormat('d M H:i') : 'Diketik manual'),
                 ...collect(BookkeepingEntry::RECEIPT_FIELDS)
                     ->map(fn (string $label, string $name) => $money($name, $label)->toggleable(isToggledHiddenByDefault: ! in_array($name, ['cash', 'qris'])))
                     ->values()->all(),
@@ -75,6 +78,7 @@ class BookkeepingEntriesTable
             ])
             ->recordActions([
                 CrossCheckAction::make(),
+                SyncPosAction::make(),
                 // Rekap pada tanggal yang gajinya sudah dibayar terkunci.
                 EditAction::make()->hidden(fn (BookkeepingEntry $record) => PayrollPayment::covers($record->entry_date)),
                 ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || PayrollPayment::covers($record->entry_date)),

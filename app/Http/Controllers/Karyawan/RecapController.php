@@ -7,6 +7,7 @@ use App\Http\Requests\Karyawan\StoreRecapRequest;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Outlet;
+use App\Services\Kasir\PosSales;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Kasir\RecapSubmission;
 use Illuminate\Http\RedirectResponse;
@@ -16,14 +17,15 @@ use Illuminate\View\View;
 /**
  * Rekap pembukuan per shift dari HP karyawan.
  * Outlet default = outlet jadwal hari ini; shift & tanggal kerja ditentukan server.
+ * Total transaksi ditampilkan dari POS (bila outlet terhubung) dan diambil ulang saat dikirim.
  * Karyawan hanya melihat rekap yang ia ikuti, tanpa bisa mengubahnya.
  */
 class RecapController extends Controller
 {
-    public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps): View
+    public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps, PosSales $posSales): View
     {
         $employee = $request->user('employee');
-        $outlets = Outlet::active()->ordered()->get(['id', 'name', 'code', 'latitude', 'longitude']);
+        $outlets = Outlet::active()->ordered()->get(['id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
         $outletId = (int) old('outlet_id', $request->integer('outlet') ?: $employee->currentOutletId());
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
         abort_if($outlet === null, 404);
@@ -41,6 +43,8 @@ class RecapController extends Controller
             'statuses' => $statuses,
             'selected' => $selected,
             'scheduled' => $scheduled,
+            // array = total dari POS, string = alasan gagal, null = outlet tidak terhubung POS.
+            'pos' => $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null,
             'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
             'mine' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
