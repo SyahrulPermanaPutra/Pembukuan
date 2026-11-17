@@ -4,6 +4,8 @@ use App\Http\Controllers\Admin\AttendancePhotoController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PayslipPrintController;
+use App\Http\Controllers\WebsiteController;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -11,8 +13,13 @@ use Illuminate\Support\Facades\Route;
 | Admin seluruh modul memakai panel Filament (config: ADMIN_PATH).
 */
 
-// Arahkan ke halaman utama sesuai akun yang sedang login.
+// Arahkan ke halaman utama sesuai akun yang sedang login (alamat utama: website publik).
 Route::get('/', HomeController::class)->name('home');
+
+// Foto lokasi outlet untuk website publik (boleh di-cache browser, beda dengan halaman data internal).
+Route::get('/website/outlet/{outlet}/foto', [WebsiteController::class, 'outletPhoto'])
+    ->withoutMiddleware(SecurityHeaders::class)
+    ->name('website.outlet-photo');
 
 // Login akun username/password: admin / owner
 Route::middleware('guest:web')->group(function () {

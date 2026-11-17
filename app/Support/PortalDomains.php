@@ -12,6 +12,8 @@ use Illuminate\Http\Request;
  * Portal yang domainnya diisi hanya bisa dibuka dari domain itu; yang kosong tetap di alamat utama.
  * Sesi tiap subdomain terpisah (SESSION_DOMAIN dibiarkan kosong), jadi login admin tidak ikut
  * terbawa ke portal karyawan.
+ * Alamat utama (mis. deganndhul.com) menampilkan website publik bila subdomain portal diatur,
+ * atau bila WEBSITE_ENABLED=true (untuk mencoba di lokal).
  */
 final class PortalDomains
 {
@@ -44,6 +46,14 @@ final class PortalDomains
         }
 
         return null;
+    }
+
+    /**
+     * Apakah "/" di host request ini menampilkan website publik (bukan halaman login).
+     */
+    public static function servesWebsite(?Request $request = null): bool
+    {
+        return self::current($request) === null && (self::enabled() || (bool) config('website.enabled'));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Outlets\Schemas;
 
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
@@ -72,6 +73,39 @@ class OutletForm
                             ->maxValue(2000)
                             ->placeholder((string) config('absensi.default_radius_m'))
                             ->helperText('Kosongkan untuk memakai radius default.'),
+                    ]),
+                Section::make('Website (deganndhul.com)')
+                    ->description('Outlet aktif otomatis tampil di website. Alamat, telepon, dan jam operasional diambil dari bagian Lokasi.')
+                    ->columns(2)
+                    ->collapsible()
+                    ->schema([
+                        Toggle::make('website_visible')
+                            ->label('Tampil di website')
+                            ->default(true)
+                            ->inline(false),
+                        TextInput::make('website_area')
+                            ->label('Keterangan area')
+                            ->placeholder('Sukolilo · dekat ITS')
+                            ->maxLength(100),
+                        FileUpload::make('website_photo_path')
+                            ->label('Foto lokasi outlet')
+                            ->helperText('Foto tampak depan outlet. Otomatis dipotong 4:3 dan diperkecil ke lebar 1600px.')
+                            ->image()
+                            ->imageEditor()
+                            ->imageAspectRatio('4:3')
+                            ->automaticallyCropImagesToAspectRatio()
+                            ->automaticallyResizeImagesToWidth('1600')
+                            ->disk(config('website.photo_disk'))
+                            ->directory(config('website.photo_directory'))
+                            ->visibility('private')
+                            ->maxSize(5120)
+                            ->columnSpanFull(),
+                        TextInput::make('maps_url')
+                            ->label('Link Google Maps (opsional)')
+                            ->helperText('Kosongkan untuk memakai titik koordinat outlet.')
+                            ->url()
+                            ->maxLength(500)
+                            ->columnSpanFull(),
                     ]),
             ]);
     }

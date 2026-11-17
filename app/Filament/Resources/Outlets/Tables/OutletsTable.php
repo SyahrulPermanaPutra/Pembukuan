@@ -30,6 +30,10 @@ class OutletsTable
                     ->label('Koordinat')
                     ->boolean()
                     ->state(fn (Outlet $record) => $record->hasCoordinates()),
+                IconColumn::make('website_visible')
+                    ->label('Website')
+                    ->boolean()
+                    ->tooltip(fn (Outlet $record) => $record->website_photo_path ? 'Foto lokasi sudah ada' : 'Belum ada foto lokasi'),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->recordActions([

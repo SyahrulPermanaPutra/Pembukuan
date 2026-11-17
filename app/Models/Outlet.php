@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Outlet dipakai bersama oleh semua modul: Kasir (pembukuan), Jadwal (slot shift),
@@ -20,12 +21,14 @@ class Outlet extends Model
     protected $fillable = [
         'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
         'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'sort_order',
+        'website_visible', 'website_area', 'website_photo_path', 'maps_url',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'website_visible' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'geofence_radius_m' => 'integer',
@@ -46,6 +49,14 @@ class Outlet extends Model
                 );
             }
         });
+
+        // Foto website lama dihapus saat diganti / dikosongkan, supaya tidak menumpuk di storage.
+        static::updated(function (Outlet $outlet) {
+            $old = $outlet->getOriginal('website_photo_path');
+            if ($outlet->wasChanged('website_photo_path') && $old) {
+                Storage::disk(config('website.photo_disk'))->delete($old);
+            }
+        });
     }
 
     /**
@@ -59,6 +70,14 @@ class Outlet extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    /**
+     * Outlet aktif yang ditampilkan di website publik.
+     */
+    public function scopeOnWebsite(Builder $query): Builder
+    {
+        return $query->active()->where('website_visible', true);
     }
 
     public function shifts(): HasMany
@@ -111,6 +130,28 @@ class Outlet extends Model
     public function hasCoordinates(): bool
     {
         return $this->latitude !== null && $this->longitude !== null;
+    }
+
+    public function hasWebsitePhoto(): bool
+    {
+        return $this->website_photo_path !== null
+            && Storage::disk(config('website.photo_disk'))->exists($this->website_photo_path);
+    }
+
+    /**
+     * Link Google Maps: isian manual, lalu koordinat, lalu pencarian alamat.
+     */
+    public function mapsLink(): string
+    {
+        if ($this->maps_url) {
+            return $this->maps_url;
+        }
+
+        $query = $this->hasCoordinates()
+            ? $this->latitude.','.$this->longitude
+            : trim(config('website.name').' '.($this->address ?: $this->shortName().' Surabaya'));
+
+        return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($query);
     }
 
     public function geofenceRadius(): int
