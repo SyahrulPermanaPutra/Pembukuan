@@ -169,7 +169,6 @@
                 </ul>
             </div>
         @endforeach
-        <p class="menu-note">Harga dapat berubah sewaktu-waktu dan bisa berbeda antara outlet dan aplikasi pesan antar.</p>
     </div>
 </section>
 
