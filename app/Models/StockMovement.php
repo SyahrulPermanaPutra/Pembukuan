@@ -14,12 +14,13 @@ class StockMovement extends Model
 {
     protected $fillable = [
         'outlet_id', 'stock_item_id', 'type', 'quantity', 'movement_date', 'outlet_shift_id',
-        'employee_id', 'user_id', 'stock_transfer_id', 'stock_count_id', 'note',
+        'employee_id', 'user_id', 'stock_transfer_id', 'stock_count_id', 'note', 'is_automatic',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_automatic' => 'boolean',
             'type' => StockMovementType::class,
             'quantity' => 'float',
             'movement_date' => DateOnly::class,
@@ -63,6 +64,10 @@ class StockMovement extends Model
 
     public function actorLabel(): string
     {
+        if ($this->is_automatic) {
+            return 'POS (otomatis)';
+        }
+
         return $this->employee?->code ?? $this->user?->username ?? '—';
     }
 }

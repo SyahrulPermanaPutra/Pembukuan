@@ -22,7 +22,7 @@ class StockItemSeeder extends Seeder
         ['Sirup Leci', 'botol', 'Bahan baku', 2],
         ['Sirup Lemon', 'botol', 'Bahan baku', 2],
         ['Sirup Strawberry', 'botol', 'Bahan baku', 2],
-        ['Madu', 'botol', 'Bahan baku', 30],
+        ['Madu', 'sachet', 'Bahan baku', 30],
         ['SKM/SUSU', 'kaleng', 'Bahan baku', 15],
         ['Gula', 'kg', 'Bahan baku', 40],
         ['Yakult', 'botol', 'Bahan baku', 20],

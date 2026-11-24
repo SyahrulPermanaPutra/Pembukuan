@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  *    penanggung jawab outlet tujuan (bukan pengirimnya sendiri).
  *  - Opname: stok disetel ke hasil hitung fisik; selisihnya dicatat sebagai pergerakan "count".
  *  - Setiap pergerakan dari karyawan menyimpan shift-nya (outlet_shift_id) agar selisih bisa ditelusuri.
+ *  - Barang pemakaian otomatis (config stok.auto_usage) hanya dicatat sistem dari penjualan POS
+ *    (recordAutomaticUsage), bukan oleh PIC; boleh membuat saldo minus (tanda barang masuk belum dicatat).
  */
 class StockLedger
 {
@@ -59,6 +61,7 @@ class StockLedger
             $sign = $type === StockMovementType::Usage ? -1 : 1;
 
             if ($type === StockMovementType::Usage) {
+                $this->ensureNotAutomatic($levels);
                 $this->ensureUsageNotRecorded($outlet, $date, $shiftId);
                 $this->ensureEnough($levels, $quantities);
             }
@@ -67,6 +70,37 @@ class StockLedger
                 $this->move($levels[$itemId], $type, $sign * $qty, $date, $actor, ['note' => $note, 'outlet_shift_id' => $shiftId]);
             }
             AuditLog::record("stock_{$type->value}", "outlet:{$outlet->id}", count($quantities).' barang');
+
+            return count($quantities);
+        });
+    }
+
+    /**
+     * Pemakaian harian dari penjualan POS (tanpa shift & tanpa pelaku). Sekali per outlet + tanggal:
+     * bila sudah ada, tidak dicatat ulang. Tidak dicek cukup/tidaknya stok.
+     *
+     * @param  array<int, float>  $quantities  stock_item_id => jumlah (0 dilewati)
+     * @return int jumlah baris yang dicatat
+     */
+    public function recordAutomaticUsage(Outlet $outlet, CarbonInterface $date, array $quantities): int
+    {
+        $quantities = array_filter($quantities, fn (float $qty) => $qty > 0);
+        if ($quantities === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $quantities) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $recorded = StockMovement::where('outlet_id', $outlet->id)->where('is_automatic', true)
+                ->whereDate('movement_date', $date->toDateString())->exists();
+            if ($recorded) {
+                return 0;
+            }
+
+            foreach ($quantities as $itemId => $qty) {
+                $this->move($levels[$itemId], StockMovementType::Usage, -$qty, $date, null, ['note' => 'Dari penjualan POS', 'is_automatic' => true]);
+            }
+            AuditLog::record('stock_auto_usage', "outlet:{$outlet->id}", $date->toDateString().' · '.count($quantities).' barang');
 
             return count($quantities);
         });
@@ -303,7 +337,7 @@ class StockLedger
     /**
      * @param  array<string, mixed>  $extra
      */
-    private function move(StockLevel $level, StockMovementType $type, float $quantity, CarbonInterface $date, Employee|User $actor, array $extra = []): void
+    private function move(StockLevel $level, StockMovementType $type, float $quantity, CarbonInterface $date, Employee|User|null $actor, array $extra = []): void
     {
         StockMovement::create([
             'outlet_id' => $level->outlet_id,
@@ -439,12 +473,24 @@ class StockLedger
     {
         $exists = StockMovement::where('outlet_id', $outlet->id)
             ->where('type', StockMovementType::Usage)
+            ->where('is_automatic', false)
             ->whereDate('movement_date', $date->toDateString())
             ->when($shiftId, fn ($query) => $query->where('outlet_shift_id', $shiftId), fn ($query) => $query->whereNull('outlet_shift_id'))
             ->exists();
 
         if ($exists) {
             throw ValidationException::withMessages(['items' => 'Pemakaian shift ini sudah diinput, batalkan dulu kalau mau mengubah.']);
+        }
+    }
+
+    /**
+     * @param  array<int, StockLevel>  $levels
+     */
+    private function ensureNotAutomatic(array $levels): void
+    {
+        $auto = collect($levels)->filter(fn (StockLevel $l) => AutoUsage::covers($l->item))->map(fn (StockLevel $l) => $l->item->name);
+        if ($auto->isNotEmpty()) {
+            throw ValidationException::withMessages(['items' => $auto->implode(', ').' dicatat otomatis dari penjualan POS, tidak perlu diinput.']);
         }
     }
 

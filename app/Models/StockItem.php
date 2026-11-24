@@ -14,13 +14,12 @@ class StockItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'unit', 'recipe_unit', 'recipe_unit_per_unit', 'category', 'default_min_quantity', 'is_active', 'sort_order'];
+    protected $fillable = ['name', 'unit', 'category', 'default_min_quantity', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {
         return [
             'default_min_quantity' => 'float',
-            'recipe_unit_per_unit' => 'float',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
@@ -47,14 +46,6 @@ class StockItem extends Model
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('name');
-    }
-
-    /**
-     * Satuan takaran di resep (mis. g); tanpa satuan resep = satuan stok.
-     */
-    public function recipeUnit(): string
-    {
-        return $this->recipe_unit ?: $this->unit;
     }
 
     public function levels(): HasMany

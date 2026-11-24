@@ -12,6 +12,7 @@ use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
+use App\Services\Stok\AutoUsage;
 use App\Services\Stok\CountSchedule;
 use App\Services\Stok\StockLedger;
 use Illuminate\Http\RedirectResponse;
@@ -54,7 +55,10 @@ class StockController extends Controller
             'outlet' => $outlet,
             'shifts' => $outlet->shifts()->get(['id', 'label']),
             'currentShiftId' => $ledger->shiftFor($outlet, $request->user('employee'), today()),
-            'levels' => $this->levels($outlet),
+            // Barang pemakaian otomatis (dari POS) tidak diinput PIC; barang masuk tetap bisa.
+            'levels' => $type === StockMovementType::Usage->value
+                ? $this->levels($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item']))->values()
+                : $this->levels($outlet),
             'dates' => collect(range(0, max(0, (int) config('stok.backdate_days'))))->map(fn (int $d) => today()->subDays($d)),
         ]);
     }

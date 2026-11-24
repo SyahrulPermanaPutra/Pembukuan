@@ -69,7 +69,7 @@
             <td>{{ $m->created_at->format('H:i') }}</td>
             <td>{{ $m->item->name }} <span class="small muted">· {{ $m->type->label() }}{{ $m->outletShift ? ' · '.$m->outletShift->label : '' }}</span></td>
             <td class="num">{{ \App\Services\Stok\Quantity::signed($m->quantity) }} {{ $m->item->unit }}</td>
-            <td>{{ $m->employee?->code ?? '—' }}</td>
+            <td>{{ $m->actorLabel() }}</td>
             <td>
               @if ($m->employee_id === $employee->id)
                 <form method="post" action="{{ route('karyawan.stock.destroy', $m) }}" onsubmit="return confirm('Batalkan catatan ini?')">
