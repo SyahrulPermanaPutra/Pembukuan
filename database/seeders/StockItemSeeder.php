@@ -27,6 +27,7 @@ class StockItemSeeder extends Seeder
         ['Gula', 'kg', 'Bahan baku', 40],
         ['Yakult', 'botol', 'Bahan baku', 20],
         ['Jeruk Nipis', 'kg', 'Bahan baku', 0],
+        ['Degan', 'butir', 'Bahan baku', 0],
         ['Sedotan', 'pack', 'Kemasan', 20],
         ['Plastik 1/2 Kg', 'pack', 'Kemasan', 20],
         ['Plastik 1 Kg', 'pack', 'Kemasan', 20],

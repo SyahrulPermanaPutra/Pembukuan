@@ -10,9 +10,13 @@ use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
 use App\Models\LoginLog;
+use App\Models\ModifierEffect;
 use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\PinChangeRequest;
+use App\Models\PosMenu;
+use App\Models\PosModifier;
+use App\Models\RecipeLine;
 use App\Models\RequestPeriod;
 use App\Models\ScheduleNote;
 use App\Models\ShiftChangeRequest;
@@ -58,7 +62,8 @@ class AppServiceProvider extends ServiceProvider
     {
         foreach ([
             Attendance::class, AuditLog::class, BonusTier::class, BookkeepingEntry::class, BookkeepingEntryEmployee::class,
-            Employee::class, LoginLog::class, Outlet::class, OutletShift::class, PinChangeRequest::class,
+            Employee::class, LoginLog::class, ModifierEffect::class, Outlet::class, OutletShift::class, PinChangeRequest::class,
+            PosMenu::class, PosModifier::class, RecipeLine::class,
             RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
             StockLevel::class, StockMovement::class, StockTransfer::class, User::class,
         ] as $model) {

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Exceptions\PosUnavailableException;
 use App\Models\Outlet;
 use App\Services\Kasir\XenPosClient;
+use App\Services\Stok\PosCatalog;
 use App\Services\Stok\PosItemSalesSync;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -12,6 +13,7 @@ use Illuminate\Console\Command;
 /**
  * Salin penjualan per menu dari POS untuk semua outlet yang terhubung.
  * Default: 7 hari terakhir sampai kemarin (refund yang menyusul ikut terbarui).
+ * Setelah itu daftar menu & modifier untuk halaman resep diperbarui (PosCatalog).
  * Ambil riwayat 1 tahun sekali di awal: --from=<tanggal setahun lalu>.
  * Di hosting cPanel jalankan langsung dari Cron Jobs, sekali sehari:
  *   php ~/ops/artisan stok:sync-pos-sales
@@ -28,7 +30,7 @@ class SyncPosSales extends Command
 
     protected $description = 'Salin penjualan per menu dari POS XenPOS (dasar resep & prediksi stok)';
 
-    public function handle(PosItemSalesSync $sync): int
+    public function handle(PosItemSalesSync $sync, PosCatalog $catalog): int
     {
         if (! XenPosClient::isConfigured()) {
             $this->error('Akun POS belum diatur (XENPOS_EMAIL / XENPOS_PASSWORD).');
@@ -66,6 +68,9 @@ class SyncPosSales extends Command
                 }
             }
         }
+
+        $known = $catalog->refresh();
+        $this->line("Daftar resep: {$known['menus']} menu, {$known['modifiers']} modifier.");
 
         return $failed ? self::FAILURE : self::SUCCESS;
     }
