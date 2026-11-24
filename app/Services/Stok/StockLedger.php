@@ -61,7 +61,7 @@ class StockLedger
             $sign = $type === StockMovementType::Usage ? -1 : 1;
 
             if ($type === StockMovementType::Usage) {
-                $this->ensureNotAutomatic($levels);
+                $this->ensureNotAutomatic($outlet, $levels);
                 $this->ensureUsageNotRecorded($outlet, $date, $shiftId);
                 $this->ensureEnough($levels, $quantities);
             }
@@ -486,9 +486,9 @@ class StockLedger
     /**
      * @param  array<int, StockLevel>  $levels
      */
-    private function ensureNotAutomatic(array $levels): void
+    private function ensureNotAutomatic(Outlet $outlet, array $levels): void
     {
-        $auto = collect($levels)->filter(fn (StockLevel $l) => AutoUsage::covers($l->item))->map(fn (StockLevel $l) => $l->item->name);
+        $auto = collect($levels)->filter(fn (StockLevel $l) => AutoUsage::covers($l->item, $outlet))->map(fn (StockLevel $l) => $l->item->name);
         if ($auto->isNotEmpty()) {
             throw ValidationException::withMessages(['items' => $auto->implode(', ').' dicatat otomatis dari penjualan POS, tidak perlu diinput.']);
         }

@@ -14,6 +14,7 @@
   <a href="{{ route('karyawan.stock.usage') }}" @class(['active' => request()->routeIs('karyawan.stock.usage')])>Pemakaian</a>
   <a href="{{ route('karyawan.stock.in') }}" @class(['active' => request()->routeIs('karyawan.stock.in')])>Barang masuk</a>
   <a href="{{ route('karyawan.stock.transfers') }}" @class(['active' => request()->routeIs('karyawan.stock.transfers')])>Transfer</a>
+  <a href="{{ route('karyawan.stock.shopping') }}" @class(['active' => request()->routeIs('karyawan.stock.shopping')])>Belanja Senin</a>
   <a href="{{ route('karyawan.stock.count') }}" @class(['active' => request()->routeIs('karyawan.stock.count')])>Opname</a>
 </nav>
 @foreach (['items', 'stock', 'to_outlet_id', 'date', 'outlet_id'] as $key)

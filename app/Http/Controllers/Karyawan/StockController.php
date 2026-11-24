@@ -14,6 +14,7 @@ use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Services\Stok\AutoUsage;
 use App\Services\Stok\CountSchedule;
+use App\Services\Stok\ShoppingList;
 use App\Services\Stok\StockLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,7 +58,7 @@ class StockController extends Controller
             'currentShiftId' => $ledger->shiftFor($outlet, $request->user('employee'), today()),
             // Barang pemakaian otomatis (dari POS) tidak diinput PIC; barang masuk tetap bisa.
             'levels' => $type === StockMovementType::Usage->value
-                ? $this->levels($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item']))->values()
+                ? $this->levels($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item'], $outlet))->values()
                 : $this->levels($outlet),
             'dates' => collect(range(0, max(0, (int) config('stok.backdate_days'))))->map(fn (int $d) => today()->subDays($d)),
         ]);
@@ -71,6 +72,16 @@ class StockController extends Controller
 
         return redirect()->route('karyawan.stock.index', ['outlet' => $outlet->id])
             ->with('status', "{$type->label()} {$count} barang tersimpan.");
+    }
+
+    /**
+     * Rekomendasi belanja Senin outlet ini (hanya baca).
+     */
+    public function shopping(Request $request, ShoppingList $shoppingList): View
+    {
+        $outlet = $this->stockOutlet($request);
+
+        return view('karyawan.stock.shopping', ['outlet' => $outlet, 'list' => $shoppingList->forOutlet($outlet)]);
     }
 
     public function destroy(Request $request, StockMovement $stockMovement, StockLedger $ledger): RedirectResponse
