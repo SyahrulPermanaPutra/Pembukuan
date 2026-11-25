@@ -1,0 +1,96 @@
+tanggal,jenis,barang,jumlah
+2026-11-01,opname,Sirup Mangga,2
+2026-11-01,opname,Sirup Markisa,2
+2026-11-01,opname,Sirup Melon,3
+2026-11-01,opname,Sirup Leci,1
+2026-11-01,opname,Sirup Lemon,4
+2026-11-01,opname,Sirup Strawberry,3
+2026-11-01,opname,Madu,8
+2026-11-01,opname,SKM/SUSU,54
+2026-11-01,opname,Gula,12
+2026-11-01,opname,Sedotan,75
+2026-11-01,opname,Plastik 1/2 Kg,105
+2026-11-01,opname,Plastik 1 Kg,155
+2026-11-01,opname,Kresek Oz,3
+2026-11-01,opname,Kresek Kecil,83
+2026-11-01,opname,Kresek Besar,72
+2026-11-01,opname,Karet,30
+2026-11-01,opname,Sealer Lid,4
+2026-11-01,opname,Thermal,116
+2026-11-01,opname,Cup,1218
+2026-11-01,opname,Yakult,34
+2026-11-01,opname,Cup Teh,1827
+2026-11-09,opname,Sirup Mangga,2
+2026-11-09,opname,Sirup Markisa,2
+2026-11-09,opname,Sirup Melon,3
+2026-11-09,opname,Sirup Leci,2
+2026-11-09,opname,Sirup Lemon,4
+2026-11-09,opname,Sirup Strawberry,3
+2026-11-09,opname,Madu,7
+2026-11-09,opname,SKM/SUSU,33
+2026-11-09,opname,Gula,0
+2026-11-09,opname,Sedotan,58
+2026-11-09,opname,Plastik 1/2 Kg,89
+2026-11-09,opname,Plastik 1 Kg,133
+2026-11-09,opname,Kresek Oz,95
+2026-11-09,opname,Kresek Kecil,84
+2026-11-09,opname,Kresek Besar,74
+2026-11-09,opname,Karet,30
+2026-11-09,opname,Sealer Lid,4
+2026-11-09,opname,Thermal,100
+2026-11-09,opname,Cup,660
+2026-11-09,opname,Yakult,0
+2026-11-09,opname,Cup Teh,666
+2026-11-14,opname,Sirup Mangga,3
+2026-11-14,opname,Sirup Markisa,2
+2026-11-14,opname,Sirup Melon,2
+2026-11-14,opname,Sirup Leci,2
+2026-11-14,opname,Sirup Lemon,4
+2026-11-14,opname,Sirup Strawberry,2
+2026-11-14,opname,Madu,7
+2026-11-14,opname,SKM/SUSU,22
+2026-11-14,opname,Gula,8
+2026-11-14,opname,Sedotan,30
+2026-11-14,opname,Plastik 1/2 Kg,75
+2026-11-14,opname,Plastik 1 Kg,145
+2026-11-14,opname,Kresek Oz,90
+2026-11-14,opname,Kresek Kecil,81
+2026-11-14,opname,Kresek Besar,74
+2026-11-14,opname,Karet,29
+2026-11-14,opname,Sealer Lid,4
+2026-11-14,opname,Thermal,90
+2026-11-14,opname,Cup,2963
+2026-11-14,opname,Yakult,34
+2026-11-14,opname,Cup Teh,478
+2026-11-21,opname,Sirup Mangga,3
+2026-11-21,opname,Sirup Markisa,2
+2026-11-21,opname,Sirup Melon,2
+2026-11-21,opname,Sirup Leci,2
+2026-11-21,opname,Sirup Lemon,4
+2026-11-21,opname,Sirup Strawberry,2
+2026-11-21,opname,Madu,6
+2026-11-21,opname,SKM/SUSU,10
+2026-11-21,opname,Gula,20
+2026-11-21,opname,Sedotan,34
+2026-11-21,opname,Plastik 1/2 Kg,71
+2026-11-21,opname,Plastik 1 Kg,130
+2026-11-21,opname,Kresek Oz,88
+2026-11-21,opname,Kresek Kecil,73
+2026-11-21,opname,Kresek Besar,65
+2026-11-21,opname,Karet,29
+2026-11-21,opname,Sealer Lid,3
+2026-11-21,opname,Thermal,80
+2026-11-21,opname,Cup,1221
+2026-11-21,opname,Yakult,8
+2026-11-21,opname,Cup Teh,114
+2026-11-02,masuk,Gula,40
+2026-11-02,masuk,Cup,1050
+2026-11-10,masuk,Gula,28
+2026-11-10,masuk,Cup,3000
+2026-11-10,masuk,Yakult,45
+2026-11-15,masuk,Gula,56
+2026-11-02,keluar,SKM/SUSU,5
+2026-11-02,keluar,Cup,700
+2026-11-02,keluar,Cup Teh,100
+2026-11-10,keluar,Cup,100
+2026-11-15,keluar,Cup,1000

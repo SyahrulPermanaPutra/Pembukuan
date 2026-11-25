@@ -107,6 +107,91 @@ class StockLedger
     }
 
     /**
+     * Pemakaian satu shift dari rekap kertas lama (perintah stok:import-pemakaian). Seperti input PIC
+     * tetapi tanpa pemeriksaan penanggung jawab & kecukupan stok (saldo boleh minus).
+     *
+     * @param  array<int, float>  $quantities  stock_item_id => jumlah (> 0)
+     */
+    public function recordImportedUsage(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, string $note): int
+    {
+        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities, $note) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $this->ensureNotAutomatic($outlet, $levels);
+            $this->ensureUsageNotRecorded($outlet, $date, $outletShiftId);
+
+            foreach ($quantities as $itemId => $qty) {
+                $this->move($levels[$itemId], StockMovementType::Usage, -$qty, $date, null, ['note' => $note, 'outlet_shift_id' => $outletShiftId]);
+            }
+            AuditLog::record('stock_import_usage', "outlet:{$outlet->id}", $date->toDateString().' · '.count($quantities).' barang');
+
+            return count($quantities);
+        });
+    }
+
+    /**
+     * Barang masuk (jumlah positif) atau keluar (negatif, dicatat sebagai penyesuaian) dari rekap kertas lama.
+     *
+     * @param  array<int, float>  $quantities  stock_item_id => jumlah bertanda
+     */
+    public function recordImportedInOut(Outlet $outlet, CarbonInterface $date, array $quantities, string $note): int
+    {
+        return DB::transaction(function () use ($outlet, $date, $quantities, $note) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $imported = StockMovement::where('outlet_id', $outlet->id)->where('note', $note)
+                ->whereIn('type', [StockMovementType::In, StockMovementType::Adjustment])
+                ->whereDate('movement_date', $date->toDateString())->exists();
+            if ($imported) {
+                throw ValidationException::withMessages(['items' => 'Barang masuk/keluar tanggal ini sudah diimport.']);
+            }
+            foreach ($quantities as $itemId => $qty) {
+                $type = $qty > 0 ? StockMovementType::In : StockMovementType::Adjustment;
+                $this->move($levels[$itemId], $type, $qty, $date, null, ['note' => $note]);
+            }
+            AuditLog::record('stock_import_inout', "outlet:{$outlet->id}", $date->toDateString().' · '.count($quantities).' barang');
+
+            return count($quantities);
+        });
+    }
+
+    /**
+     * Opname dari rekap kertas lama, hanya barang yang tertulis jumlahnya. Selisih dihitung terhadap
+     * stok sistem PADA tanggal opname (pergerakan bertanggal sesudahnya tidak ikut), jadi catatan
+     * yang sudah masuk setelah tanggal itu tetap berlaku.
+     *
+     * @param  array<int, float>  $physical  stock_item_id => jumlah fisik
+     */
+    public function recordImportedCount(Outlet $outlet, CarbonInterface $date, array $physical, string $note): StockCount
+    {
+        if (StockCount::where('outlet_id', $outlet->id)->where('count_date', $date->toDateString())->exists()) {
+            throw ValidationException::withMessages(['items' => "Opname {$outlet->name} tanggal {$date->toDateString()} sudah ada."]);
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $physical, $note) {
+            $levels = $this->lockLevels($outlet, array_keys($physical));
+            $later = StockMovement::where('outlet_id', $outlet->id)->whereIn('stock_item_id', array_keys($physical))
+                ->whereDate('movement_date', '>', $date->toDateString())
+                ->groupBy('stock_item_id')->selectRaw('stock_item_id, SUM(quantity) total')->pluck('total', 'stock_item_id');
+            $count = StockCount::create(['outlet_id' => $outlet->id, 'count_date' => $date->toDateString(), 'note' => $note]);
+
+            foreach ($physical as $itemId => $counted) {
+                $level = $levels[$itemId];
+                $system = round($level->quantity - (float) ($later[$itemId] ?? 0), 2);
+                $difference = round($counted - $system, 2);
+                $count->items()->create([
+                    'stock_item_id' => $itemId, 'usage_quantity' => 0,
+                    'system_quantity' => $system, 'physical_quantity' => $counted, 'difference' => $difference,
+                ]);
+                if ($difference != 0) {
+                    $this->move($level, StockMovementType::Count, $difference, $date, null, ['stock_count_id' => $count->id]);
+                }
+            }
+            AuditLog::record('stock_import_count', "stock_count:{$count->id}", "{$outlet->name} {$date->toDateString()}");
+
+            return $count;
+        });
+    }
+
+    /**
      * Batalkan catatan barang masuk/pemakaian milik karyawan sendiri pada hari yang sama,
      * selama outlet belum opname sesudahnya.
      */
