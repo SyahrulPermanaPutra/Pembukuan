@@ -12,6 +12,9 @@ class Setting extends Model
     /** Kuota maksimum karyawan libur per hari (kosong = tidak dibatasi). */
     public const LEAVE_QUOTA_PER_DAY = 'jadwal.leave_quota_per_day';
 
+    /** '1' = potongan telat mengurangi gaji; selain itu hanya informasi di rekap & slip (bawaan). */
+    public const LATE_PENALTY_DEDUCTS = 'payroll.late_penalty_deducts';
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;
@@ -35,5 +38,10 @@ class Setting extends Model
         $value = (int) static::get(self::LEAVE_QUOTA_PER_DAY);
 
         return $value > 0 ? $value : null;
+    }
+
+    public static function latePenaltyDeducts(): bool
+    {
+        return static::get(self::LATE_PENALTY_DEDUCTS) === '1';
     }
 }

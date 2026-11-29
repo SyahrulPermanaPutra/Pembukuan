@@ -75,7 +75,7 @@
       <thead><tr><th>No</th><th>Komponen</th><th class="num">Qty</th><th class="num">Total</th></tr></thead>
       <tbody>
         @php($no = 1)
-        @if ($summary->lateLines !== [])
+        @if ($summary->lateDeducts && $summary->lateLines !== [])
           <tr><td>{{ $no++ }}</td><td>Telat</td><td class="num">{{ count($summary->lateLines) }}</td><td class="num">{{ $rp($summary->lateTotal()) }}</td></tr>
         @endif
         @foreach ($summary->adjustmentDeductions() as $line)
@@ -101,7 +101,7 @@
   @endif
 
   @if ($summary->lateLines !== [])
-    <h2>Rincian telat</h2>
+    <h2>Rincian telat{{ $summary->lateDeducts ? '' : ' (informasi, tidak memotong gaji)' }}</h2>
     <table class="items">
       <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Telat</th><th class="num">Potongan</th></tr></thead>
       <tbody>

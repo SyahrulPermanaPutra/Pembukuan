@@ -9,6 +9,7 @@ use App\Filament\Resources\Outlets\OutletResource;
 use App\Filament\Resources\PayrollAdjustments\PayrollAdjustmentResource;
 use App\Models\AuditLog;
 use App\Models\PayrollPayment;
+use App\Models\Setting;
 use App\Models\ShiftRate;
 use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollPeriod;
@@ -111,6 +112,7 @@ class PayrollSummary extends Page
             'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
             'bonusTiersUrl' => BonusTierResource::getUrl('index'),
             'latePenaltyUrl' => LatePenaltyRuleResource::getUrl('index'),
+            'lateDeducts' => $summaries->first()?->lateDeducts ?? Setting::latePenaltyDeducts(),
             'adjustmentsUrl' => PayrollAdjustmentResource::getUrl('index'),
             'outletsUrl' => OutletResource::getUrl('index'),
             'history' => PayrollPayment::query()

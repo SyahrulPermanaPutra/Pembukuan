@@ -15,6 +15,7 @@ use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\PayrollAdjustment;
 use App\Models\PayrollPayment;
+use App\Models\Setting;
 use App\Models\ShiftRate;
 use App\Models\User;
 use App\Services\Kasir\RecapShiftResolver;
@@ -35,7 +36,8 @@ use Illuminate\Validation\ValidationException;
  *                 periode gaji yang TANGGAL TUTUP BUKU-nya ada di rentang (tidak tergantung jumlah masuk).
  *                 PIC = penanggung jawab stok saat ini; snapshot saat ditandai dibayar.
  *  - Potongan telat: per absen masuk yang telat (tidak dibatalkan / ditolak), SATU tingkat tertinggi
- *                 late_penalty_rules yang tercapai oleh menit telat.
+ *                 late_penalty_rules yang tercapai oleh menit telat (nominal tetap, atau × menit bila per_minute).
+ *                 Pengaturan Setting::LATE_PENALTY_DEDUCTS: mati (bawaan) = hanya informasi, tidak mengurangi gaji.
  *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
@@ -105,7 +107,7 @@ class PayrollCalculator
     /**
      * Data mentah semua komponen gaji pada rentang, dikelompokkan per employee_id.
      *
-     * @return array{shifts: Collection, late: Collection, adjustments: Collection, pic: array<int, list<array{outlet: string, periods: int, amount: int}>>, tiers: Collection, rates: Collection, rules: Collection}
+     * @return array{shifts: Collection, late: Collection, adjustments: Collection, pic: array<int, list<array{outlet: string, periods: int, amount: int}>>, tiers: Collection, rates: Collection, rules: Collection, lateDeducts: bool}
      */
     private function components(CarbonInterface $from, CarbonInterface $to, ?int $employeeId = null): array
     {
@@ -124,6 +126,7 @@ class PayrollCalculator
             'tiers' => $this->activeTiers(),
             'rates' => ShiftRate::timeline(),
             'rules' => LatePenaltyRule::active()->orderByDesc('min_minutes')->get(),
+            'lateDeducts' => Setting::latePenaltyDeducts(),
         ];
     }
 
@@ -266,12 +269,13 @@ class PayrollCalculator
                     'shift_pay' => $s->shiftPay(),
                     'bonus_total' => $s->bonusTotal(),
                     'pic_allowance' => $s->picTotal(),
-                    'late_deduction' => $s->lateTotal(),
+                    'late_deduction' => $s->lateDeduction(),
                     'adjustment_total' => $s->adjustmentTotal(),
                     'total' => $s->total(),
                     'details' => [
                         'rates' => $s->rateCounts, 'bonus' => $s->bonusLines,
                         'pic' => $s->picLines, 'late' => $s->lateLines, 'adjustments' => $s->adjustmentLines,
+                        'late_deducts' => $s->lateDeducts,
                     ],
                     'paid_at' => now(),
                     'paid_by' => $admin->id,
@@ -303,7 +307,7 @@ class PayrollCalculator
         $d = $payment->details;
 
         return new SalarySummary($payment->employee, $payment->shift_count, $rates, $d['bonus'] ?? [], $payment->paid_at,
-            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? []);
+            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? [], $d['late_deducts'] ?? true);
     }
 
     /**
@@ -329,7 +333,7 @@ class PayrollCalculator
     }
 
     /**
-     * @param  array{shifts: Collection, late: Collection, adjustments: Collection, pic: array, tiers: Collection, rates: Collection, rules: Collection}  $parts
+     * @param  array{shifts: Collection, late: Collection, adjustments: Collection, pic: array, tiers: Collection, rates: Collection, rules: Collection, lateDeducts: bool}  $parts
      */
     private function build(Employee $employee, array $parts): SalarySummary
     {
@@ -350,7 +354,7 @@ class PayrollCalculator
                     'outlet' => $attendance->outlet->name,
                     'shift' => $attendance->outletShift->label,
                     'minutes' => $attendance->late_minutes,
-                    'amount' => $rule->amount,
+                    'amount' => $rule->penaltyFor($attendance->late_minutes),
                 ];
             }
         }
@@ -364,7 +368,7 @@ class PayrollCalculator
             ])->values()->all();
 
         return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $parts['tiers']),
-            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines);
+            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines, $parts['lateDeducts']);
     }
 
     /**

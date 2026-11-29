@@ -249,16 +249,14 @@ class AttendanceRecorder
      */
     public function timing(AttendanceType $type, CarbonInterface $start, CarbonInterface $end, CarbonInterface $at): array
     {
-        $tolerance = (int) config('absensi.late_tolerance_minutes');
-
         if ($type === AttendanceType::CheckIn) {
             $late = (int) floor($start->diffInMinutes($at, false));
 
-            return ['late_minutes' => $late > $tolerance ? $late : null];
+            return ['late_minutes' => $late > (int) config('absensi.late_tolerance_minutes') ? $late : null];
         }
         $early = (int) floor($at->diffInMinutes($end, false));
 
-        return ['early_minutes' => $early > $tolerance ? $early : null];
+        return ['early_minutes' => $early > (int) config('absensi.early_tolerance_minutes') ? $early : null];
     }
 
     /**

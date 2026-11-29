@@ -36,7 +36,11 @@
           <tr><td>{{ $line['note'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
         @if ($summary->lateLines !== [])
-          <tr><td>Potongan telat ({{ count($summary->lateLines) }}×)</td><td style="text-align:right">−{{ $rp($summary->lateTotal()) }}</td></tr>
+          @if ($summary->lateDeducts)
+            <tr><td>Potongan telat ({{ count($summary->lateLines) }}×)</td><td style="text-align:right">−{{ $rp($summary->lateTotal()) }}</td></tr>
+          @else
+            <tr><td class="muted">Telat {{ count($summary->lateLines) }}× (info, tidak memotong gaji)</td><td class="muted" style="text-align:right">{{ $rp($summary->lateTotal()) }}</td></tr>
+          @endif
         @endif
         @foreach ($summary->adjustmentDeductions() as $line)
           <tr><td>{{ $line['note'] }}</td><td style="text-align:right">−{{ $rp(-$line['amount']) }}</td></tr>

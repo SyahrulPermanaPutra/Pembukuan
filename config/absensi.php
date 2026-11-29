@@ -18,8 +18,11 @@ return [
     // Absen masuk dibuka sekian menit sebelum shift mulai, sampai shift selesai.
     'check_in_opens_before_minutes' => (int) env('ABSENSI_CHECKIN_OPENS_BEFORE_MINUTES', 60),
 
-    // Masuk lewat dari jam mulai + toleransi = terlambat; pulang sebelum jam selesai − toleransi = pulang awal.
-    'late_tolerance_minutes' => (int) env('ABSENSI_LATE_TOLERANCE_MINUTES', 10),
+    // Masuk lewat dari jam mulai + toleransi = terlambat (0 = telat dihitung sejak menit pertama, dasar potongan telat).
+    'late_tolerance_minutes' => (int) env('ABSENSI_LATE_TOLERANCE_MINUTES', 0),
+
+    // Pulang sebelum jam selesai − toleransi = pulang awal.
+    'early_tolerance_minutes' => (int) env('ABSENSI_EARLY_TOLERANCE_MINUTES', 10),
 
     // Absen pulang masih bisa sampai sekian menit setelah shift selesai.
     'check_out_grace_minutes' => (int) env('ABSENSI_CHECKOUT_GRACE_MINUTES', 180),

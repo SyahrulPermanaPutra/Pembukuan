@@ -21,7 +21,7 @@
             · Bonus mengikuti <a href="{{ $bonusTiersUrl }}" style="text-decoration:underline">tingkat bonus omset</a>
             (per shift, satu tingkat tertinggi yang tercapai oleh omset bersih = total transaksi − minus selisih).
             · <a href="{{ $outletsUrl }}" style="text-decoration:underline">Tunjangan PIC</a> diatur per outlet (nominal tetap per periode, dihitung bila tanggal tutup buku ada di rentang)
-            · <a href="{{ $latePenaltyUrl }}" style="text-decoration:underline">Potongan telat</a> per absen masuk
+            · <a href="{{ $latePenaltyUrl }}" style="text-decoration:underline">Potongan telat</a> per absen masuk ({{ $lateDeducts ? 'memotong gaji' : 'hanya informasi, tidak memotong gaji' }})
             · <a href="{{ $adjustmentsUrl }}" style="text-decoration:underline">Bonus &amp; potongan lain</a> diisi manual (mis. bonus performa).
         </p>
     </x-filament::section>
@@ -76,7 +76,7 @@
                             <th style="padding:.5rem; text-align:right">Shift capai target</th>
                             <th style="padding:.5rem; text-align:right">Bonus</th>
                             <th style="padding:.5rem; text-align:right">Tunjangan PIC</th>
-                            <th style="padding:.5rem; text-align:right">Potongan telat</th>
+                            <th style="padding:.5rem; text-align:right">Potongan telat{{ $lateDeducts ? '' : ' (info)' }}</th>
                             <th style="padding:.5rem; text-align:right">Bonus/potongan lain</th>
                             <th style="padding:.5rem; text-align:right">Total gaji</th>
                             <th style="padding:.5rem"></th>
@@ -92,7 +92,7 @@
                                 <td style="padding:.5rem; text-align:right">{{ $s->bonusShiftCount() }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($s->bonusTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->picLines)->pluck('outlet')->implode(', ') }}">{{ $rp($s->picTotal()) }}</td>
-                                <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ count($s->lateLines) }}× telat">{{ $s->lateTotal() > 0 ? '−'.$rp($s->lateTotal()) : $rp(0) }}</td>
+                                <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ count($s->lateLines) }}× telat">@if ($s->lateDeducts){{ $s->lateTotal() > 0 ? '−'.$rp($s->lateTotal()) : $rp(0) }}@else<span style="opacity:.6">{{ $rp($s->lateTotal()) }}</span>@endif</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->adjustmentLines)->pluck('note')->implode('; ') }}">{{ $s->adjustmentTotal() < 0 ? '−'.$rp(-$s->adjustmentTotal()) : $rp($s->adjustmentTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap; font-weight:700">{{ $rp($s->total()) }}</td>
                                 <td style="padding:.5rem; text-align:right">
@@ -110,7 +110,7 @@
                             <td style="padding:.5rem"></td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['bonus']) }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['pic']) }}</td>
-                            <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $totals['late'] > 0 ? '−'.$rp($totals['late']) : $rp(0) }}</td>
+                            <td style="padding:.5rem; text-align:right; white-space:nowrap">@if ($lateDeducts){{ $totals['late'] > 0 ? '−'.$rp($totals['late']) : $rp(0) }}@else<span style="opacity:.6">{{ $rp($totals['late']) }}</span>@endif</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $totals['adjustment'] < 0 ? '−'.$rp(-$totals['adjustment']) : $rp($totals['adjustment']) }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['total']) }}</td>
                             <td style="padding:.5rem"></td>

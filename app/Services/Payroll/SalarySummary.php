@@ -18,6 +18,7 @@ final readonly class SalarySummary
      * @param  list<array{outlet: string, periods: int, amount: int}>  $picLines  amount = total untuk outlet itu
      * @param  list<array{date: string, outlet: string, shift: string, minutes: int, amount: int}>  $lateLines
      * @param  list<array{date: string, type: string, note: string, amount: int}>  $adjustmentLines  amount bertanda (potongan negatif)
+     * @param  bool  $lateDeducts  false = potongan telat hanya informasi, tidak mengurangi total
      */
     public function __construct(
         public Employee $employee,
@@ -28,6 +29,7 @@ final readonly class SalarySummary
         public array $picLines = [],
         public array $lateLines = [],
         public array $adjustmentLines = [],
+        public bool $lateDeducts = true,
     ) {}
 
     public function shiftPay(): int
@@ -71,6 +73,14 @@ final readonly class SalarySummary
     }
 
     /**
+     * Potongan telat yang benar-benar mengurangi gaji (0 bila hanya informasi).
+     */
+    public function lateDeduction(): int
+    {
+        return $this->lateDeducts ? $this->lateTotal() : 0;
+    }
+
+    /**
      * Jumlah bersih penyesuaian manual (bonus − potongan), bisa negatif.
      */
     public function adjustmentTotal(): int
@@ -102,7 +112,7 @@ final readonly class SalarySummary
 
     public function deductions(): int
     {
-        return $this->lateTotal() - array_sum(array_column($this->adjustmentDeductions(), 'amount'));
+        return $this->lateDeduction() - array_sum(array_column($this->adjustmentDeductions(), 'amount'));
     }
 
     public function total(): int
