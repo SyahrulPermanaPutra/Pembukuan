@@ -35,6 +35,25 @@ class PosSales
      */
     public function forShift(Outlet $outlet, OutletShift $shift, string $date): array
     {
+        $result = $this->shiftsOn($outlet, $date)[$shift->id] ?? null;
+        if ($result === null) {
+            $day = CarbonImmutable::parse($date)->translatedFormat('d M');
+            throw new PosUnavailableException("Shift POS untuk {$shift->label} {$day} tidak ditemukan. Pastikan kasir sudah membuka shift di POS.");
+        }
+
+        return ['transaksi' => $result['transaksi'], 'count' => $result['count'], 'open' => $result['open']];
+    }
+
+    /**
+     * Semua shift outlet (wajib rekap) pada satu tanggal yang punya shift POS, dengan satu panggilan POS.
+     * start = jam kasir membuka shift POS paling awal, end = jam menutup paling akhir (null bila masih terbuka).
+     *
+     * @return array<int, array{transaksi: int, count: int, open: bool, start: CarbonImmutable, end: ?CarbonImmutable}> per outlet_shift_id
+     *
+     * @throws PosUnavailableException
+     */
+    public function shiftsOn(Outlet $outlet, string $date): array
+    {
         if (! self::isEnabledFor($outlet)) {
             throw new PosUnavailableException("{$outlet->name} belum terhubung ke POS.");
         }
@@ -46,31 +65,30 @@ class PosSales
             ->map(fn (OutletShift $s) => ['id' => $s->id, 'start' => $s->windowOn($day)[0]]);
         $limit = (int) config('services.xenpos.shift_match_minutes');
 
-        $result = ['transaksi' => 0, 'count' => 0, 'open' => false];
-        $matched = false;
+        $results = [];
         foreach (collect($transactions)->groupBy(fn (array $t) => $t['shift']['shift_id'] ?? '') as $posShiftId => $rows) {
             $posStart = $this->parseTime($rows->first()['shift']['starting_date'] ?? null);
             if ($posShiftId === '' || $posStart === null) {
                 continue;
             }
             $nearest = $candidates->sortBy(fn (array $c) => abs($c['start']->diffInMinutes($posStart)))->first();
-            if ($nearest === null || $nearest['id'] !== $shift->id || abs($nearest['start']->diffInMinutes($posStart)) > $limit) {
+            if ($nearest === null || abs($nearest['start']->diffInMinutes($posStart)) > $limit) {
                 continue;
             }
 
-            $matched = true;
-            $result['open'] = $result['open'] || ($rows->first()['shift']['end_date'] ?? null) === null;
+            $posEnd = $this->parseTime($rows->first()['shift']['end_date'] ?? null);
+            $r = $results[$nearest['id']] ?? ['transaksi' => 0, 'count' => 0, 'open' => false, 'start' => $posStart, 'end' => $posEnd];
+            $r['open'] = $r['open'] || $posEnd === null;
+            $r['start'] = $posStart->lt($r['start']) ? $posStart : $r['start'];
+            $r['end'] = $r['open'] ? null : ($r['end'] === null || $posEnd->gt($r['end']) ? $posEnd : $r['end']);
             foreach ($rows as $t) {
-                $result['transaksi'] += (int) $t['totalPrice'] - (int) ($t['totalRefund'] ?? 0);
-                $result['count']++;
+                $r['transaksi'] += (int) $t['totalPrice'] - (int) ($t['totalRefund'] ?? 0);
+                $r['count']++;
             }
+            $results[$nearest['id']] = $r;
         }
 
-        if (! $matched) {
-            throw new PosUnavailableException("Shift POS untuk {$shift->label} {$day->translatedFormat('d M')} tidak ditemukan. Pastikan kasir sudah membuka shift di POS.");
-        }
-
-        return $result;
+        return $results;
     }
 
     /**

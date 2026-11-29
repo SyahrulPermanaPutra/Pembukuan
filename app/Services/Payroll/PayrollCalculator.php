@@ -97,6 +97,8 @@ class PayrollCalculator
 
         return Employee::query()->whereKey($ids)->orderBy('code')->get()
             ->map(fn (Employee $employee) => $this->build($employee, $parts))
+            // Telat tanpa tingkat potongan yang cocok tidak menghasilkan baris gaji.
+            ->reject(fn (SalarySummary $s) => $s->isEmpty())
             ->values();
     }
 
