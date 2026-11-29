@@ -6,7 +6,8 @@ use App\Models\Employee;
 use Carbon\CarbonInterface;
 
 /**
- * Rekap gaji satu karyawan pada satu rentang tanggal: upah shift + bonus omset.
+ * Rekap gaji satu karyawan pada satu rentang tanggal:
+ * upah shift + bonus omset + tunjangan PIC − potongan telat ± penyesuaian manual.
  * Bila $paidAt terisi, angka diambil dari snapshot pembayaran (bukan dihitung ulang).
  */
 final readonly class SalarySummary
@@ -14,6 +15,9 @@ final readonly class SalarySummary
     /**
      * @param  array<int, int>  $rateCounts  upah per shift => jumlah shift dengan upah itu
      * @param  list<array{date: string, outlet: string, shift: string, sales: int, amount: int}>  $bonusLines
+     * @param  list<array{outlet: string, periods: int, amount: int}>  $picLines  amount = total untuk outlet itu
+     * @param  list<array{date: string, outlet: string, shift: string, minutes: int, amount: int}>  $lateLines
+     * @param  list<array{date: string, type: string, note: string, amount: int}>  $adjustmentLines  amount bertanda (potongan negatif)
      */
     public function __construct(
         public Employee $employee,
@@ -21,6 +25,9 @@ final readonly class SalarySummary
         public array $rateCounts,
         public array $bonusLines,
         public ?CarbonInterface $paidAt = null,
+        public array $picLines = [],
+        public array $lateLines = [],
+        public array $adjustmentLines = [],
     ) {}
 
     public function shiftPay(): int
@@ -53,9 +60,59 @@ final readonly class SalarySummary
         return array_sum(array_column($this->bonusLines, 'amount'));
     }
 
+    public function picTotal(): int
+    {
+        return array_sum(array_column($this->picLines, 'amount'));
+    }
+
+    public function lateTotal(): int
+    {
+        return array_sum(array_column($this->lateLines, 'amount'));
+    }
+
+    /**
+     * Jumlah bersih penyesuaian manual (bonus − potongan), bisa negatif.
+     */
+    public function adjustmentTotal(): int
+    {
+        return array_sum(array_column($this->adjustmentLines, 'amount'));
+    }
+
+    /**
+     * @return list<array{date: string, type: string, note: string, amount: int}>
+     */
+    public function adjustmentBonuses(): array
+    {
+        return array_values(array_filter($this->adjustmentLines, fn (array $l) => $l['amount'] > 0));
+    }
+
+    /**
+     * @return list<array{date: string, type: string, note: string, amount: int}>
+     */
+    public function adjustmentDeductions(): array
+    {
+        return array_values(array_filter($this->adjustmentLines, fn (array $l) => $l['amount'] < 0));
+    }
+
+    public function earnings(): int
+    {
+        return $this->shiftPay() + $this->bonusTotal() + $this->picTotal()
+            + array_sum(array_column($this->adjustmentBonuses(), 'amount'));
+    }
+
+    public function deductions(): int
+    {
+        return $this->lateTotal() - array_sum(array_column($this->adjustmentDeductions(), 'amount'));
+    }
+
     public function total(): int
     {
-        return $this->shiftPay() + $this->bonusTotal();
+        return $this->earnings() - $this->deductions();
+    }
+
+    public function isEmpty(): bool
+    {
+        return $this->shiftCount === 0 && $this->picLines === [] && $this->lateLines === [] && $this->adjustmentLines === [];
     }
 
     public function isPaid(): bool

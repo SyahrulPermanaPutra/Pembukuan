@@ -2,12 +2,18 @@
 
 namespace App\Services\Payroll;
 
+use App\Enums\AttendanceReviewStatus;
+use App\Enums\AttendanceType;
+use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\BonusTier;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
+use App\Models\LatePenaltyRule;
+use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\PayrollAdjustment;
 use App\Models\PayrollPayment;
 use App\Models\ShiftRate;
 use App\Models\User;
@@ -25,6 +31,12 @@ use Illuminate\Validation\ValidationException;
  *  - Bonus      : per shift, SATU tingkat tertinggi yang tercapai oleh omset bersih shift (tidak dijumlah
  *                 dengan tingkat di bawahnya). Omset bersih = total transaksi − minus selisih rekap
  *                 (selisih lebih tidak menambah). Tingkat outlet mengalahkan tingkat umum.
+ *  - Tunjangan PIC : nominal tetap outlet (outlets.pic_allowance) untuk tiap PIC aktif outlet itu, sekali per
+ *                 periode gaji yang TANGGAL TUTUP BUKU-nya ada di rentang (tidak tergantung jumlah masuk).
+ *                 PIC = penanggung jawab stok saat ini; snapshot saat ditandai dibayar.
+ *  - Potongan telat: per absen masuk yang telat (tidak dibatalkan / ditolak), SATU tingkat tertinggi
+ *                 late_penalty_rules yang tercapai oleh menit telat.
+ *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
  */
@@ -79,13 +91,77 @@ class PayrollCalculator
                 ->map(fn (PayrollPayment $p) => $this->fromPayment($p))->values();
         }
 
-        $shifts = $this->shiftsBetween($from, $to)->get()->groupBy('employee_id');
-        $tiers = $this->activeTiers();
-        $rates = ShiftRate::timeline();
+        $parts = $this->components($from, $to);
+        $ids = $parts['shifts']->keys()->merge($parts['late']->keys())->merge($parts['adjustments']->keys())
+            ->merge(array_keys($parts['pic']))->unique();
 
-        return Employee::query()->whereKey($shifts->keys())->orderBy('code')->get()
-            ->map(fn (Employee $employee) => $this->build($employee, $shifts->get($employee->id), $tiers, $rates))
+        return Employee::query()->whereKey($ids)->orderBy('code')->get()
+            ->map(fn (Employee $employee) => $this->build($employee, $parts))
             ->values();
+    }
+
+    /**
+     * Data mentah semua komponen gaji pada rentang, dikelompokkan per employee_id.
+     *
+     * @return array{shifts: Collection, late: Collection, adjustments: Collection, pic: array<int, list<array{outlet: string, periods: int, amount: int}>>, tiers: Collection, rates: Collection, rules: Collection}
+     */
+    private function components(CarbonInterface $from, CarbonInterface $to, ?int $employeeId = null): array
+    {
+        $only = fn (Builder $q) => $employeeId ? $q->where('employee_id', $employeeId) : $q;
+        $range = [$from->toDateString(), $to->toDateString()];
+
+        return [
+            'shifts' => $only($this->shiftsBetween($from, $to))->get()->groupBy('employee_id'),
+            'late' => $only(Attendance::query()->with(['outlet:id,name', 'outletShift:id,label'])
+                ->where('type', AttendanceType::CheckIn)->whereNotNull('late_minutes')->notCancelled()
+                ->where(fn (Builder $q) => $q->whereNull('review_status')->orWhere('review_status', '!=', AttendanceReviewStatus::Rejected))
+                ->whereBetween('work_date', $range)->orderBy('work_date'))->get()->groupBy('employee_id'),
+            'adjustments' => $only(PayrollAdjustment::query()->whereBetween('date', $range)->orderBy('date')->orderBy('id'))
+                ->get()->groupBy('employee_id'),
+            'pic' => $this->picLines($from, $to, $employeeId),
+            'tiers' => $this->activeTiers(),
+            'rates' => ShiftRate::timeline(),
+            'rules' => LatePenaltyRule::active()->orderByDesc('min_minutes')->get(),
+        ];
+    }
+
+    /**
+     * Jumlah periode gaji yang tanggal tutup bukunya jatuh di rentang ini.
+     */
+    private function periodEndsIn(CarbonInterface $from, CarbonInterface $to): int
+    {
+        $count = 0;
+        [, $end] = PayrollPeriod::containing($from);
+        while ($end->toDateString() <= $to->toDateString()) {
+            $count++;
+            [, $end] = PayrollPeriod::containing($end->addDay());
+        }
+
+        return $count;
+    }
+
+    /**
+     * @return array<int, list<array{outlet: string, periods: int, amount: int}>>
+     */
+    private function picLines(CarbonInterface $from, CarbonInterface $to, ?int $employeeId): array
+    {
+        $periods = $this->periodEndsIn($from, $to);
+        if ($periods === 0) {
+            return [];
+        }
+
+        $lines = [];
+        $outlets = Outlet::active()->where('pic_allowance', '>', 0)->orderBy('sort_order')->orderBy('name')
+            ->with(['stockKeepers' => fn ($q) => $q->where('employees.is_active', true)])->get();
+        foreach ($outlets as $outlet) {
+            foreach ($outlet->stockKeepers as $keeper) {
+                if ($employeeId === null || $keeper->id === $employeeId) {
+                    $lines[$keeper->id][] = ['outlet' => $outlet->name, 'periods' => $periods, 'amount' => $outlet->pic_allowance * $periods];
+                }
+            }
+        }
+
+        return $lines;
     }
 
     public function summarizeFor(Employee $employee, CarbonInterface $from, CarbonInterface $to): SalarySummary
@@ -95,9 +171,7 @@ class PayrollCalculator
             return $this->fromPayment($payment->setRelation('employee', $employee));
         }
 
-        $shifts = $this->shiftsBetween($from, $to)->where('employee_id', $employee->id)->get();
-
-        return $this->build($employee, $shifts, $this->activeTiers(), ShiftRate::timeline());
+        return $this->build($employee, $this->components($from, $to, $employee->id));
     }
 
     /**
@@ -178,7 +252,7 @@ class PayrollCalculator
         return DB::transaction(function () use ($from, $to, $admin) {
             $summaries = $this->summarize($from, $to);
             if ($summaries->isEmpty()) {
-                throw ValidationException::withMessages(['period' => 'Tidak ada shift di rentang ini.']);
+                throw ValidationException::withMessages(['period' => 'Tidak ada gaji untuk dibayar di rentang ini.']);
             }
 
             foreach ($summaries as $s) {
@@ -189,8 +263,14 @@ class PayrollCalculator
                     'shift_count' => $s->shiftCount,
                     'shift_pay' => $s->shiftPay(),
                     'bonus_total' => $s->bonusTotal(),
+                    'pic_allowance' => $s->picTotal(),
+                    'late_deduction' => $s->lateTotal(),
+                    'adjustment_total' => $s->adjustmentTotal(),
                     'total' => $s->total(),
-                    'details' => ['rates' => $s->rateCounts, 'bonus' => $s->bonusLines],
+                    'details' => [
+                        'rates' => $s->rateCounts, 'bonus' => $s->bonusLines,
+                        'pic' => $s->picLines, 'late' => $s->lateLines, 'adjustments' => $s->adjustmentLines,
+                    ],
                     'paid_at' => now(),
                     'paid_by' => $admin->id,
                 ]);
@@ -218,7 +298,10 @@ class PayrollCalculator
             $rates[(int) $rate] = (int) $count;
         }
 
-        return new SalarySummary($payment->employee, $payment->shift_count, $rates, $payment->details['bonus'] ?? [], $payment->paid_at);
+        $d = $payment->details;
+
+        return new SalarySummary($payment->employee, $payment->shift_count, $rates, $d['bonus'] ?? [], $payment->paid_at,
+            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? []);
     }
 
     /**
@@ -244,19 +327,42 @@ class PayrollCalculator
     }
 
     /**
-     * @param  Collection<int, BookkeepingEntryEmployee>  $shifts
-     * @param  Collection<int, BonusTier>  $tiers
-     * @param  Collection<int, ShiftRate>  $rates
+     * @param  array{shifts: Collection, late: Collection, adjustments: Collection, pic: array, tiers: Collection, rates: Collection, rules: Collection}  $parts
      */
-    private function build(Employee $employee, Collection $shifts, Collection $tiers, Collection $rates): SalarySummary
+    private function build(Employee $employee, array $parts): SalarySummary
     {
+        $shifts = $parts['shifts']->get($employee->id, collect());
         $rateCounts = [];
         foreach ($shifts as $row) {
-            $rate = ShiftRate::amountOn($row->work_date, $rates);
+            $rate = ShiftRate::amountOn($row->work_date, $parts['rates']);
             $rateCounts[$rate] = ($rateCounts[$rate] ?? 0) + 1;
         }
 
-        return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $tiers));
+        $lateLines = [];
+        foreach ($parts['late']->get($employee->id, collect()) as $attendance) {
+            // rules terurut min_minutes menurun -> first() = satu tingkat tertinggi yang tercapai.
+            $rule = $parts['rules']->first(fn (LatePenaltyRule $r) => $attendance->late_minutes >= $r->min_minutes);
+            if ($rule && $rule->amount > 0) {
+                $lateLines[] = [
+                    'date' => $attendance->work_date->toDateString(),
+                    'outlet' => $attendance->outlet->name,
+                    'shift' => $attendance->outletShift->label,
+                    'minutes' => $attendance->late_minutes,
+                    'amount' => $rule->amount,
+                ];
+            }
+        }
+
+        $adjustmentLines = $parts['adjustments']->get($employee->id, collect())
+            ->map(fn (PayrollAdjustment $a) => [
+                'date' => $a->date->toDateString(),
+                'type' => $a->type,
+                'note' => $a->note,
+                'amount' => $a->signedAmount(),
+            ])->values()->all();
+
+        return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $parts['tiers']),
+            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines);
     }
 
     /**

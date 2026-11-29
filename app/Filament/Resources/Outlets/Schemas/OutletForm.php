@@ -41,6 +41,14 @@ class OutletForm
                             ->integer()
                             ->minValue(1)
                             ->maxValue(50),
+                        TextInput::make('pic_allowance')
+                            ->label('Tunjangan PIC per periode gaji')
+                            ->helperText('Nominal tetap per periode gaji untuk tiap PIC (penanggung jawab stok) outlet ini, tidak tergantung jumlah masuk. 0 = tidak ada.')
+                            ->integer()
+                            ->minValue(0)
+                            ->prefix('Rp')
+                            ->default(0)
+                            ->required(),
                         TextInput::make('sort_order')
                             ->label('Urutan tampil')
                             ->numeric()

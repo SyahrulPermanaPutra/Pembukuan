@@ -20,7 +20,7 @@ class Outlet extends Model
 
     protected $fillable = [
         'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
-        'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'sort_order',
+        'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'pic_allowance', 'sort_order',
         'website_visible', 'website_area', 'website_photo_path', 'maps_url',
     ];
 
@@ -35,6 +35,7 @@ class Outlet extends Model
             'sort_order' => 'integer',
             'pos_outlet_id' => 'integer',
             'leave_quota_per_day' => 'integer',
+            'pic_allowance' => 'integer',
         ];
     }
 

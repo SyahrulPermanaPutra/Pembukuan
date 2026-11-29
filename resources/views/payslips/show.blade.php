@@ -57,9 +57,34 @@
       @foreach ($summary->rateCounts as $rate => $count)
         <tr><td>{{ $loop->iteration }}</td><td>Shift</td><td class="num">{{ $rp($rate) }}</td><td class="num">{{ $count }}</td><td class="num">{{ $rp($rate * $count) }}</td></tr>
       @endforeach
-      <tr><td>{{ count($summary->rateCounts) + 1 }}</td><td>Bonus omset ({{ $summary->bonusShiftCount() }} shift capai target)</td><td class="num">—</td><td class="num">{{ $summary->bonusShiftCount() }}</td><td class="num">{{ $rp($summary->bonusTotal()) }}</td></tr>
+      @php($no = count($summary->rateCounts) + 1)
+      <tr><td>{{ $no++ }}</td><td>Bonus omset ({{ $summary->bonusShiftCount() }} shift capai target)</td><td class="num">—</td><td class="num">{{ $summary->bonusShiftCount() }}</td><td class="num">{{ $rp($summary->bonusTotal()) }}</td></tr>
+      @foreach ($summary->picLines as $line)
+        <tr><td>{{ $no++ }}</td><td>Tunjangan PIC {{ $line['outlet'] }}</td><td class="num">{{ $rp(intdiv($line['amount'], max($line['periods'], 1))) }}</td><td class="num">{{ $line['periods'] }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+      @endforeach
+      @foreach ($summary->adjustmentBonuses() as $line)
+        <tr><td>{{ $no++ }}</td><td>{{ $line['note'] }}</td><td class="num">{{ $rp($line['amount']) }}</td><td class="num">1</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+      @endforeach
+      <tr class="total"><td colspan="4">Total pendapatan</td><td class="num">{{ $rp($summary->earnings()) }}</td></tr>
     </tbody>
   </table>
+
+  @if ($summary->deductions() > 0)
+    <h2>Potongan</h2>
+    <table class="items">
+      <thead><tr><th>No</th><th>Komponen</th><th class="num">Qty</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        @php($no = 1)
+        @if ($summary->lateLines !== [])
+          <tr><td>{{ $no++ }}</td><td>Telat</td><td class="num">{{ count($summary->lateLines) }}</td><td class="num">{{ $rp($summary->lateTotal()) }}</td></tr>
+        @endif
+        @foreach ($summary->adjustmentDeductions() as $line)
+          <tr><td>{{ $no++ }}</td><td>{{ $line['note'] }}</td><td class="num">1</td><td class="num">{{ $rp(-$line['amount']) }}</td></tr>
+        @endforeach
+        <tr class="total"><td colspan="3">Total potongan</td><td class="num">{{ $rp($summary->deductions()) }}</td></tr>
+      </tbody>
+    </table>
+  @endif
 
   <div class="net"><span>Total Gaji</span><span>{{ $rp($summary->total()) }}</span></div>
 
@@ -70,6 +95,18 @@
       <tbody>
         @foreach ($summary->bonusLines as $line)
           <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $rp($line['sales']) }}@if (($line['minus'] ?? 0) > 0)<br><small>minus {{ $rp($line['minus']) }}</small>@endif</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+        @endforeach
+      </tbody>
+    </table>
+  @endif
+
+  @if ($summary->lateLines !== [])
+    <h2>Rincian telat</h2>
+    <table class="items">
+      <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Telat</th><th class="num">Potongan</th></tr></thead>
+      <tbody>
+        @foreach ($summary->lateLines as $line)
+          <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $line['minutes'] }} menit</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
       </tbody>
     </table>

@@ -21,7 +21,7 @@
 </div>
 <p class="small muted">Periode {{ $from->translatedFormat('d M') }} – {{ $to->translatedFormat('d M Y') }}</p>
 
-@if ($summary->shiftCount === 0)
+@if ($summary->isEmpty())
   <div class="card center muted">Belum ada shift tercatat di rekap pembukuan periode ini.</div>
 @else
   <div class="card">
@@ -29,6 +29,18 @@
       <tbody>
         <tr><td>Shift ({{ $summary->rateLabel() }})</td><td style="text-align:right">{{ $rp($summary->shiftPay()) }}</td></tr>
         <tr><td>Bonus omset ({{ $summary->bonusShiftCount() }} shift capai target)</td><td style="text-align:right">{{ $rp($summary->bonusTotal()) }}</td></tr>
+        @foreach ($summary->picLines as $line)
+          <tr><td>Tunjangan PIC {{ $line['outlet'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
+        @endforeach
+        @foreach ($summary->adjustmentBonuses() as $line)
+          <tr><td>{{ $line['note'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
+        @endforeach
+        @if ($summary->lateLines !== [])
+          <tr><td>Potongan telat ({{ count($summary->lateLines) }}×)</td><td style="text-align:right">−{{ $rp($summary->lateTotal()) }}</td></tr>
+        @endif
+        @foreach ($summary->adjustmentDeductions() as $line)
+          <tr><td>{{ $line['note'] }}</td><td style="text-align:right">−{{ $rp(-$line['amount']) }}</td></tr>
+        @endforeach
         <tr><th>Total gaji</th><th style="text-align:right">{{ $rp($summary->total()) }}</th></tr>
       </tbody>
     </table>

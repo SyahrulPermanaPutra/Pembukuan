@@ -17,7 +17,7 @@ class PayrollPayment extends Model
 {
     protected $fillable = [
         'employee_id', 'period_start', 'period_end', 'shift_count', 'shift_pay',
-        'bonus_total', 'total', 'details', 'paid_at', 'paid_by',
+        'bonus_total', 'pic_allowance', 'late_deduction', 'adjustment_total', 'total', 'details', 'paid_at', 'paid_by',
     ];
 
     protected function casts(): array
@@ -28,6 +28,9 @@ class PayrollPayment extends Model
             'shift_count' => 'integer',
             'shift_pay' => 'integer',
             'bonus_total' => 'integer',
+            'pic_allowance' => 'integer',
+            'late_deduction' => 'integer',
+            'adjustment_total' => 'integer',
             'total' => 'integer',
             'details' => 'array',
             'paid_at' => 'datetime',

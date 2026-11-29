@@ -4,6 +4,9 @@ namespace App\Filament\Pages;
 
 use App\Filament\Resources\BonusTiers\BonusTierResource;
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
+use App\Filament\Resources\LatePenaltyRules\LatePenaltyRuleResource;
+use App\Filament\Resources\Outlets\OutletResource;
+use App\Filament\Resources\PayrollAdjustments\PayrollAdjustmentResource;
 use App\Models\AuditLog;
 use App\Models\PayrollPayment;
 use App\Models\ShiftRate;
@@ -25,7 +28,8 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * Rekap gaji per karyawan pada rentang tanggal: jumlah shift × upah per shift + bonus omset.
+ * Rekap gaji per karyawan pada rentang tanggal: jumlah shift × upah per shift + bonus omset
+ * + tunjangan PIC − potongan telat ± bonus/potongan lain.
  * Belum dibayar → dihitung langsung dari rekap pembukuan. Sudah dibayar → snapshot pembayaran.
  */
 class PayrollSummary extends Page
@@ -95,6 +99,9 @@ class PayrollSummary extends Page
                 'shifts' => $summaries->sum(fn (SalarySummary $s) => $s->shiftCount),
                 'shiftPay' => $summaries->sum(fn (SalarySummary $s) => $s->shiftPay()),
                 'bonus' => $summaries->sum(fn (SalarySummary $s) => $s->bonusTotal()),
+                'pic' => $summaries->sum(fn (SalarySummary $s) => $s->picTotal()),
+                'late' => $summaries->sum(fn (SalarySummary $s) => $s->lateTotal()),
+                'adjustment' => $summaries->sum(fn (SalarySummary $s) => $s->adjustmentTotal()),
                 'total' => $summaries->sum(fn (SalarySummary $s) => $s->total()),
             ],
             'payment' => $calculator->payment($from, $to),
@@ -103,6 +110,9 @@ class PayrollSummary extends Page
             'unchecked' => $calculator->uncheckedCount($from, $to),
             'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
             'bonusTiersUrl' => BonusTierResource::getUrl('index'),
+            'latePenaltyUrl' => LatePenaltyRuleResource::getUrl('index'),
+            'adjustmentsUrl' => PayrollAdjustmentResource::getUrl('index'),
+            'outletsUrl' => OutletResource::getUrl('index'),
             'history' => PayrollPayment::query()
                 ->select('period_start', 'period_end', DB::raw('COUNT(*) as employees'), DB::raw('SUM(total) as total'), DB::raw('MIN(paid_at) as paid_at'))
                 ->groupBy('period_start', 'period_end')->orderByDesc('period_end')->limit(12)->get(),
