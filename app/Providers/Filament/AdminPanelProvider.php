@@ -4,6 +4,7 @@ namespace App\Providers\Filament;
 
 use App\Http\Middleware\AdminIdleTimeout;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\BrandAvatar;
 use App\Support\PortalDomains;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -13,7 +14,6 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -37,8 +37,12 @@ class AdminPanelProvider extends PanelProvider
             ->path(config('app.admin_path'))
             ->domains(array_filter([PortalDomains::domain(PortalDomains::ADMIN)]))
             ->brandName(config('app.name'))
+            ->brandLogo(fn () => view('filament.brand'))
+            ->brandLogoHeight('2.5rem')
+            ->favicon(asset('images/website/logo-mark.png'))
+            ->defaultAvatarProvider(BrandAvatar::class)
             ->colors([
-                'primary' => Color::Emerald,
+                'primary' => '#1F5C3A', // hijau Degan Ndhul, sama dengan portal & website
             ])
             ->navigationGroups([
                 NavigationGroup::make('Kasir'),

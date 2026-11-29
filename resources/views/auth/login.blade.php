@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Masuk · Pembukuan</title>
+<title>Masuk Admin · {{ config('app.name') }}</title>
+<link rel="icon" href="{{ asset('images/website/logo-mark.png') }}">
 <style>
   :root { --bg:#EEF3EC; --ink:#1B2A21; --muted:#5B6B61; --line:#C9D6CB; --green:#1F5C3A; --green-d:#174a2e; --danger:#B3261E; }
   * { box-sizing:border-box; }
@@ -22,11 +23,13 @@
   .err { color:var(--danger); margin:14px 0 0; font-size:.95rem; }
   .alt { margin:20px 0 0; text-align:center; color:var(--muted); font-size:.9rem; }
   .alt a { color:var(--green); }
+  .logo { display:block; width:120px; height:auto; margin:0 auto 14px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Masuk Outlet / Admin</h1>
+  <img class="logo" src="{{ asset('images/website/logo.png') }}" alt="{{ config('app.name') }}" width="120" height="119">
+  <h1>Masuk Admin</h1>
   <p class="sub">Khusus admin / owner untuk mengelola semua modul. Karyawan masuk lewat portal karyawan.</p>
   <form method="post" action="{{ url('/login') }}" autocomplete="off">
     @csrf

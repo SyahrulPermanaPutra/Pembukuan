@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>@yield('title', 'Portal Karyawan') · {{ config('app.name') }}</title>
+<link rel="icon" href="{{ asset('images/website/logo-mark.png') }}">
 <link rel="stylesheet" href="{{ asset('css/portal.css') }}">
 </head>
 <body>
 @php($me = auth('employee')->user())
 <header class="topbar">
-  <a class="brand" href="{{ $me ? route('karyawan.home') : route('karyawan.login') }}">Portal Karyawan</a>
+  <a class="brand" href="{{ $me ? route('karyawan.home') : route('karyawan.login') }}">
+    <span class="brand-mark"><img src="{{ asset('images/website/logo-mark.png') }}" alt="" width="20" height="29"></span>
+    <span class="brand-text">{{ config('app.name') }}<small>Portal Karyawan</small></span>
+  </a>
   @if ($me)
     <button class="nav-toggle" type="button" aria-controls="nav" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('nav').classList.toggle('open'))">Menu</button>
     <nav id="nav">

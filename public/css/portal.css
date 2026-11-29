@@ -9,7 +9,12 @@ a { color: var(--green); }
 
 .topbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between;
   gap: 12px; padding: 12px 20px; background: var(--green); color: #fff; flex-wrap: wrap; }
-.topbar .brand { color: #fff; font-weight: 700; text-decoration: none; }
+.topbar .brand { color: #fff; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.topbar .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; flex: none; }
+.topbar .brand-mark img { height: 29px; width: auto; }
+.topbar .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.topbar .brand-text small { font-weight: 500; font-size: .75rem; color: rgba(255,255,255,.75); }
+.login-logo { display: block; width: 120px; height: auto; margin: 0 auto 12px; }
 .topbar nav { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .topbar nav a, .topbar nav button { color: rgba(255,255,255,.85); text-decoration: none; font: inherit; font-size: .92rem;
   background: none; border: 0; padding: 4px 0; cursor: pointer; }
@@ -40,7 +45,7 @@ h3 { margin: 0 0 10px; font-size: 1.05rem; }
 .flash ul { margin: 6px 0 0; padding-left: 18px; }
 
 label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: .92rem; }
-input[type=text], input[type=password], input[type=email], input[type=date], input[type=time], input[type=number], select {
+input:not([type]), input[type=text], input[type=password], input[type=email], input[type=date], input[type=time], input[type=number], select {
   width: 100%; padding: 11px 12px; font: inherit; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
 input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #8CC5A0; outline-offset: 1px; }
 .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 14px; }
