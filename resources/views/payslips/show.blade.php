@@ -100,8 +100,9 @@
     </table>
   @endif
 
-  @if ($summary->lateLines !== [])
-    <h2>Rincian telat{{ $summary->lateDeducts ? '' : ' (informasi, tidak memotong gaji)' }}</h2>
+  {{-- Mode "hanya informasi": rincian telat hanya untuk admin (Rekap Gaji), tidak tampil di slip. --}}
+  @if ($summary->lateDeducts && $summary->lateLines !== [])
+    <h2>Rincian telat</h2>
     <table class="items">
       <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Telat</th><th class="num">Potongan</th></tr></thead>
       <tbody>
