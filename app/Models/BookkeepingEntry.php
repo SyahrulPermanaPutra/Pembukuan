@@ -30,6 +30,9 @@ class BookkeepingEntry extends Model
         'tf_pesanan' => 'TF pesanan',
     ];
 
+    /** @var array<string, string> kolom pembayaran non-tunai => nama metode bayar di POS XenPOS */
+    public const NON_CASH_FIELDS = ['qris' => 'QRIS', 'gofood' => 'GoFood', 'grabfood' => 'GrabFood', 'spfood' => 'ShopeeFood'];
+
     /**
      * Bagian rekap yang dicentang manajer saat krosscek. Rekap dianggap "sudah dicek" bila semuanya dicentang.
      *

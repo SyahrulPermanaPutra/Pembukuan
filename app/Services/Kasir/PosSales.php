@@ -29,7 +29,7 @@ class PosSales
     }
 
     /**
-     * @return array{transaksi: int, count: int, open: bool} open = ada shift POS yang belum ditutup kasir
+     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>} open = ada shift POS yang belum ditutup kasir
      *
      * @throws PosUnavailableException
      */
@@ -41,14 +41,15 @@ class PosSales
             throw new PosUnavailableException("Shift POS untuk {$shift->label} {$day} tidak ditemukan. Pastikan kasir sudah membuka shift di POS.");
         }
 
-        return ['transaksi' => $result['transaksi'], 'count' => $result['count'], 'open' => $result['open']];
+        return ['transaksi' => $result['transaksi'], 'count' => $result['count'], 'open' => $result['open'], 'payments' => $result['payments']];
     }
 
     /**
      * Semua shift outlet (wajib rekap) pada satu tanggal yang punya shift POS, dengan satu panggilan POS.
      * start = jam kasir membuka shift POS paling awal, end = jam menutup paling akhir (null bila masih terbuka).
+     * payments = net per metode bayar POS ("Cash", "QRIS", "GoFood", "GrabFood", "ShopeeFood", ...).
      *
-     * @return array<int, array{transaksi: int, count: int, open: bool, start: CarbonImmutable, end: ?CarbonImmutable}> per outlet_shift_id
+     * @return array<int, array{transaksi: int, count: int, open: bool, start: CarbonImmutable, end: ?CarbonImmutable, payments: array<string, int>}> per outlet_shift_id
      *
      * @throws PosUnavailableException
      */
@@ -77,13 +78,16 @@ class PosSales
             }
 
             $posEnd = $this->parseTime($rows->first()['shift']['end_date'] ?? null);
-            $r = $results[$nearest['id']] ?? ['transaksi' => 0, 'count' => 0, 'open' => false, 'start' => $posStart, 'end' => $posEnd];
+            $r = $results[$nearest['id']] ?? ['transaksi' => 0, 'count' => 0, 'open' => false, 'start' => $posStart, 'end' => $posEnd, 'payments' => []];
             $r['open'] = $r['open'] || $posEnd === null;
             $r['start'] = $posStart->lt($r['start']) ? $posStart : $r['start'];
             $r['end'] = $r['open'] ? null : ($r['end'] === null || $posEnd->gt($r['end']) ? $posEnd : $r['end']);
             foreach ($rows as $t) {
-                $r['transaksi'] += (int) $t['totalPrice'] - (int) ($t['totalRefund'] ?? 0);
+                $net = (int) $t['totalPrice'] - (int) ($t['totalRefund'] ?? 0);
+                $r['transaksi'] += $net;
                 $r['count']++;
+                $method = is_string($t['payment'] ?? null) ? $t['payment'] : '';
+                $r['payments'][$method] = ($r['payments'][$method] ?? 0) + $net;
             }
             $results[$nearest['id']] = $r;
         }

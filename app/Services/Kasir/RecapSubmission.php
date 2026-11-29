@@ -153,9 +153,22 @@ class RecapSubmission
             return [$amounts, 'Transaksi diisi manual, POS gagal: '.$e->getMessage()];
         }
 
+        // POS mencatat penjualan lewat metode ini, tetapi kolomnya di rekap 0 → kemungkinan lupa diisi.
+        $missing = [];
+        foreach (BookkeepingEntry::NON_CASH_FIELDS as $field => $posMethod) {
+            $posAmount = (int) ($sales['payments'][$posMethod] ?? 0);
+            if ($posAmount > 0 && (int) ($amounts[$field] ?? 0) === 0) {
+                $missing[] = BookkeepingEntry::RECEIPT_FIELDS[$field].' (POS Rp'.number_format($posAmount, 0, ',', '.').')';
+            }
+        }
+        $reasons = array_filter([
+            $sales['open'] ? 'Shift POS belum ditutup kasir saat rekap dikirim' : null,
+            $missing ? 'Kolom kosong padahal ada penjualan di POS: '.implode(', ', $missing) : null,
+        ]);
+
         return [
             ['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']] + $amounts,
-            $sales['open'] ? 'Shift POS belum ditutup kasir saat rekap dikirim' : null,
+            $reasons ? implode(' · ', $reasons) : null,
         ];
     }
 

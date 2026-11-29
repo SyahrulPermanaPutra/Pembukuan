@@ -183,6 +183,18 @@
       fmt();
     });
 
+    // Kolom pembayaran non-tunai yang masih kosong: tanya dulu sebelum dikirim (isi 0 bila memang tidak ada).
+    const mustFill = @json(collect(array_keys(\App\Models\BookkeepingEntry::NON_CASH_FIELDS))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
+    form.addEventListener('submit', e => {
+      const empty = Object.keys(mustFill).filter(id => document.getElementById(id).value.trim() === '');
+      if (empty.length === 0) return;
+      const names = empty.map(id => mustFill[id]).join(', ');
+      if (!confirm(`${names} belum diisi.\n\nKalau memang tidak ada penjualan, isi 0.\nTetap kirim dengan Rp0?`)) {
+        e.preventDefault();
+        document.getElementById(empty[0]).focus();
+      }
+    });
+
     // Rekan tambahan (maks. 5)
     document.getElementById('add-staff').addEventListener('click', () => {
       const box = document.getElementById('staff');
