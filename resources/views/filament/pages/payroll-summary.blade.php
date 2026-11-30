@@ -3,24 +3,25 @@
     <x-filament::section>
         <div style="display:flex; flex-wrap:wrap; gap:.75rem; align-items:end">
             <x-filament::input.wrapper>
-                <x-filament::input type="date" wire:model.live="from" aria-label="Dari tanggal" />
+                <x-filament::input.select wire:model.live="bulan" aria-label="Gaji bulan">
+                    @foreach ($monthOptions as $value => $label)
+                        <option value="{{ $value }}">Gaji {{ $label }}</option>
+                    @endforeach
+                </x-filament::input.select>
             </x-filament::input.wrapper>
-            <x-filament::input.wrapper>
-                <x-filament::input type="date" wire:model.live="to" aria-label="Sampai tanggal" />
-            </x-filament::input.wrapper>
-            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(0)">Periode ini</x-filament::button>
-            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(1)">Periode lalu</x-filament::button>
+            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(0)">Bulan ini</x-filament::button>
+            <x-filament::button size="sm" color="gray" wire:click="applyPeriod(1)">Bulan lalu</x-filament::button>
         </div>
         <p style="margin-top:.75rem; font-size:.875rem; opacity:.75">
-            {{ $rangeFrom->translatedFormat('d M Y') }} – {{ $rangeTo->translatedFormat('d M Y') }}
-            (tutup buku gaji tiap tanggal {{ $cutoffDay }}) ·
+            <strong>Gaji {{ $periodLabel }}</strong>
+            (tutup buku tiap tanggal {{ $cutoffDay }}) ·
             Upah per shift saat ini <strong>{{ $rp($currentRate) }}</strong>
             @if ($rates->isNotEmpty())
                 (riwayat: {{ $rates->map(fn ($r) => $rp($r->amount).' mulai '.$r->effective_from->translatedFormat('d M Y'))->implode(', ') }})
             @endif
             · Bonus mengikuti <a href="{{ $bonusTiersUrl }}" style="text-decoration:underline">tingkat bonus omset</a>
             (per shift, satu tingkat tertinggi yang tercapai oleh omset bersih = total transaksi − minus selisih).
-            · <a href="{{ $outletsUrl }}" style="text-decoration:underline">Tunjangan PIC</a> diatur per outlet (nominal tetap per periode, dihitung bila tanggal tutup buku ada di rentang)
+            · <a href="{{ $outletsUrl }}" style="text-decoration:underline">Tunjangan PIC</a> diatur per outlet (nominal tetap per bulan gaji)
             · <a href="{{ $latePenaltyUrl }}" style="text-decoration:underline">Potongan telat</a> per absen masuk ({{ $lateDeducts ? 'memotong gaji' : 'hanya informasi, tidak memotong gaji' }})
             · <a href="{{ $adjustmentsUrl }}" style="text-decoration:underline">Bonus &amp; potongan lain</a> diisi manual (mis. bonus performa).
         </p>
@@ -136,7 +137,7 @@
                 <tbody>
                     @foreach ($history as $h)
                         <tr style="border-bottom:1px solid rgba(127,127,127,.15)">
-                            <td style="padding:.5rem">{{ $h->period_start->translatedFormat('d M') }} – {{ $h->period_end->translatedFormat('d M Y') }}</td>
+                            <td style="padding:.5rem">Gaji {{ \App\Services\Payroll\PayrollPeriod::label($h->period_start, $h->period_end) }}</td>
                             <td style="padding:.5rem">{{ \Illuminate\Support\Carbon::parse($h->paid_at)->translatedFormat('d M Y') }}</td>
                             <td style="padding:.5rem; text-align:right">{{ $h->employees }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp((int) $h->total) }}</td>

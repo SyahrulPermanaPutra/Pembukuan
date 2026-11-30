@@ -1,7 +1,7 @@
 @php
   $rp = fn (int $n) => 'Rp'.number_format($n, 0, ',', '.');
   $e = $summary->employee;
-  $periodLabel = $from->translatedFormat('d M').' – '.$to->translatedFormat('d M Y');
+  $periodLabel = \App\Services\Payroll\PayrollPeriod::label($from, $to);
 @endphp
 <!doctype html>
 <html lang="id">

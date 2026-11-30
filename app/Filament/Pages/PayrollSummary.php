@@ -49,6 +49,10 @@ class PayrollSummary extends Page
 
     protected static ?string $slug = 'rekap-gaji';
 
+    /** Bulan gaji (Y-m), mis. "2026-11" = Gaji November (29 Okt – 28 Nov bila tutup buku 28). */
+    #[Url]
+    public string $bulan = '';
+
     #[Url]
     public string $from = '';
 
@@ -57,22 +61,39 @@ class PayrollSummary extends Page
 
     public function mount(): void
     {
+        if ($this->bulan === '' && $this->from === '' && $this->to === '') {
+            $this->bulan = PayrollPeriod::monthOf(today());
+        }
+        if ($this->bulan !== '') {
+            $this->updatedBulan();
+
+            return;
+        }
         [$from, $to] = PayrollCalculator::resolveRange($this->from, $this->to);
         $this->from = $from->toDateString();
         $this->to = $to->toDateString();
     }
 
-    public function applyPeriod(int $periodsAgo): void
+    public function updatedBulan(): void
     {
-        [$start, $end] = PayrollPeriod::before(today(), max($periodsAgo, 0));
+        $month = CarbonImmutable::createFromFormat('!Y-m', $this->bulan) ?: CarbonImmutable::createFromFormat('!Y-m', PayrollPeriod::monthOf(today()));
+        $this->bulan = $month->format('Y-m');
+        [$start, $end] = PayrollPeriod::forMonth($month->year, $month->month);
         $this->from = $start->toDateString();
         $this->to = $end->toDateString();
     }
 
+    public function applyPeriod(int $periodsAgo): void
+    {
+        [, $end] = PayrollPeriod::before(today(), max($periodsAgo, 0));
+        $this->bulan = $end->format('Y-m');
+        $this->updatedBulan();
+    }
+
     public function applyRange(string $from, string $to): void
     {
-        $this->from = $from;
-        $this->to = $to;
+        $this->bulan = CarbonImmutable::parse($to)->format('Y-m');
+        $this->updatedBulan();
     }
 
     /**
@@ -93,6 +114,8 @@ class PayrollSummary extends Page
             'rangeFrom' => $from,
             'rangeTo' => $to,
             'cutoffDay' => PayrollPeriod::cutoffDay(),
+            'periodLabel' => PayrollPeriod::label($from, $to),
+            'monthOptions' => PayrollPeriod::monthOptions(),
             'currentRate' => ShiftRate::amountOn(today()),
             'rates' => ShiftRate::timeline()->take(5),
             'summaries' => $summaries,
@@ -162,7 +185,7 @@ class PayrollSummary extends Page
                 ->modalDescription(function () {
                     [$from, $to] = $this->range();
 
-                    return "Angka gaji {$from->translatedFormat('d M')} – {$to->translatedFormat('d M Y')} disimpan sebagai bukti pembayaran, dan rekap pembukuan di rentang ini dikunci (tidak bisa diubah lagi).";
+                    return 'Angka Gaji '.PayrollPeriod::label($from, $to).' disimpan sebagai bukti pembayaran, dan rekap pembukuan bulan gaji ini dikunci (tidak bisa diubah lagi).';
                 })
                 ->hidden(function () {
                     [$from, $to] = $this->range();

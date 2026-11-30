@@ -6,11 +6,12 @@ use App\Filament\Resources\PayrollAdjustments\Pages\ManagePayrollAdjustments;
 use App\Models\Employee;
 use App\Models\PayrollAdjustment;
 use App\Models\PayrollPayment;
+use App\Services\Payroll\PayrollPeriod;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Closure;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -48,11 +49,18 @@ class PayrollAdjustmentResource extends Resource
                 Select::make('employee_id')->label('Karyawan')
                     ->options(fn () => Employee::active()->orderBy('code')->get()->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->code} – {$e->name}"]))
                     ->searchable()->required(),
-                DatePicker::make('date')->label('Tanggal')->default(today())->required()
-                    ->helperText('Masuk ke gaji periode yang memuat tanggal ini.')
+                // Disimpan sebagai tanggal tutup buku bulan itu (mis. Gaji November → 28 Nov).
+                Select::make('date')->label('Gaji bulan')->required()
+                    ->options(fn () => self::monthEndOptions())
+                    ->default(fn () => PayrollPeriod::containing(today())[1]->toDateString())
+                    ->afterStateHydrated(function (Select $component, $state) {
+                        if ($state) {
+                            $component->state(PayrollPeriod::containing(CarbonImmutable::parse($state))[1]->toDateString());
+                        }
+                    })
                     ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail) {
                         if (PayrollPayment::covers($value)) {
-                            $fail('Gaji untuk tanggal ini sudah dibayar.');
+                            $fail('Gaji bulan ini sudah dibayar.');
                         }
                     }),
                 Select::make('type')->label('Jenis')->options(PayrollAdjustment::TYPES)->default(PayrollAdjustment::BONUS)->required()
@@ -69,7 +77,8 @@ class PayrollAdjustmentResource extends Resource
             ->defaultSort('date', 'desc')
             ->description('Bonus atau potongan di luar perhitungan otomatis, mis. bonus performa dari owner atau kasbon. Tampil di rekap gaji dan slip karyawan beserta keterangannya. Jenis "Telat (manual)" (rekap kertas / cek CCTV) ikut mode Potongan Telat: selama mode hanya informasi, tidak memotong gaji dan tidak tampil di slip karyawan.')
             ->columns([
-                TextColumn::make('date')->label('Tanggal')->date('d M Y')->sortable(),
+                TextColumn::make('date')->label('Gaji bulan')->sortable()
+                    ->formatStateUsing(fn ($state) => PayrollPeriod::containing(CarbonImmutable::parse($state))[1]->translatedFormat('F Y')),
                 TextColumn::make('employee.code')->label('Kode')->weight('bold')->searchable(),
                 TextColumn::make('employee.name')->label('Nama')->searchable(),
                 TextColumn::make('type')->label('Jenis')->badge()
@@ -89,6 +98,22 @@ class PayrollAdjustmentResource extends Resource
                 EditAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date)),
                 DeleteAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date)),
             ]);
+    }
+
+    /**
+     * Bulan gaji → tanggal tutup bukunya, mis. "2026-11-28" => "November 2026".
+     *
+     * @return array<string, string>
+     */
+    private static function monthEndOptions(): array
+    {
+        $options = [];
+        foreach (PayrollPeriod::monthOptions(12, 1) as $ym => $label) {
+            [$y, $m] = array_map('intval', explode('-', $ym));
+            $options[PayrollPeriod::forMonth($y, $m)[1]->toDateString()] = $label;
+        }
+
+        return $options;
     }
 
     public static function getPages(): array

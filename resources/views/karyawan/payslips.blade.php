@@ -19,7 +19,7 @@
     </select>
   </form>
 </div>
-<p class="small muted">Periode {{ $from->translatedFormat('d M') }} – {{ $to->translatedFormat('d M Y') }}</p>
+<p class="small muted">Tutup buku tiap tanggal {{ \App\Services\Payroll\PayrollPeriod::cutoffDay() }}.</p>
 
 @if ($summary->isEmpty())
   <div class="card center muted">Belum ada shift tercatat di rekap pembukuan periode ini.</div>
@@ -62,7 +62,7 @@
       <tbody>
         @foreach ($payments as $p)
           <tr>
-            <td>{{ $p->period_start->translatedFormat('d M') }} – {{ $p->period_end->translatedFormat('d M Y') }}</td>
+            <td>Gaji {{ \App\Services\Payroll\PayrollPeriod::label($p->period_start, $p->period_end) }}</td>
             <td>{{ $p->shift_count }}</td>
             <td style="text-align:right">{{ $rp($p->total) }}</td>
             <td><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $p->period_start->toDateString(), 'to' => $p->period_end->toDateString()]) }}" target="_blank" rel="noopener">Slip</a></td>

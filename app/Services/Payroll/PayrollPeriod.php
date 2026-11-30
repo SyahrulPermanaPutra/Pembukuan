@@ -70,6 +70,44 @@ final class PayrollPeriod
         return [$start, $end];
     }
 
+    /**
+     * Bulan gaji (Y-m) yang dimiliki sebuah tanggal, mis. 30 Nov → "2026-12" (tutup buku 28).
+     */
+    public static function monthOf(CarbonInterface $date): string
+    {
+        return self::containing($date)[1]->format('Y-m');
+    }
+
+    /**
+     * Nama bulan gaji, mis. "November 2026". Rentang yang bukan tepat satu periode tetap ditulis sebagai tanggal.
+     */
+    public static function label(CarbonInterface $from, CarbonInterface $to): string
+    {
+        [$start, $end] = self::forMonth($to->year, $to->month);
+        if ($start->toDateString() === $from->toDateString() && $end->toDateString() === $to->toDateString()) {
+            return $end->translatedFormat('F Y');
+        }
+
+        return $from->translatedFormat('d M').' – '.$to->translatedFormat('d M Y');
+    }
+
+    /**
+     * Pilihan bulan gaji untuk form: "Y-m" => "November 2026", dari $back bulan lalu sampai $ahead bulan depan.
+     *
+     * @return array<string, string>
+     */
+    public static function monthOptions(int $back = 12, int $ahead = 1): array
+    {
+        $current = CarbonImmutable::createFromFormat('!Y-m', self::monthOf(today()));
+        $options = [];
+        for ($i = $ahead; $i >= -$back; $i--) {
+            $m = $current->addMonthsNoOverflow($i);
+            $options[$m->format('Y-m')] = $m->translatedFormat('F Y');
+        }
+
+        return $options;
+    }
+
     public static function cutoffDay(): int
     {
         return min(max((int) config('payroll.cutoff_day', 28), 1), 31);
