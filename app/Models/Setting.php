@@ -18,6 +18,9 @@ class Setting extends Model
     /** Bagian upah per shift yang merupakan uang makan/transport (sisanya gaji). Bawaan Rp15.000. */
     public const MEAL_ALLOWANCE_PER_SHIFT = 'payroll.meal_allowance_per_shift';
 
+    /** Absen aplikasi baru dihitung telat mulai tanggal ini (Y-m-d); sebelumnya hanya telat manual. Kosong = semua. */
+    public const LATE_FROM_ATTENDANCE_SINCE = 'payroll.late_from_attendance_since';
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;
@@ -46,6 +49,11 @@ class Setting extends Model
     public static function mealAllowancePerShift(): int
     {
         return (int) static::get(self::MEAL_ALLOWANCE_PER_SHIFT, '15000');
+    }
+
+    public static function lateFromAttendanceSince(): ?string
+    {
+        return static::get(self::LATE_FROM_ATTENDANCE_SINCE) ?: null;
     }
 
     public static function latePenaltyDeducts(): bool

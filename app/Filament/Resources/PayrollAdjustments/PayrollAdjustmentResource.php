@@ -55,7 +55,8 @@ class PayrollAdjustmentResource extends Resource
                             $fail('Gaji untuk tanggal ini sudah dibayar.');
                         }
                     }),
-                Select::make('type')->label('Jenis')->options(PayrollAdjustment::TYPES)->default(PayrollAdjustment::BONUS)->required(),
+                Select::make('type')->label('Jenis')->options(PayrollAdjustment::TYPES)->default(PayrollAdjustment::BONUS)->required()
+                    ->helperText('Telat (manual): untuk telat yang tidak tercatat di absen aplikasi, mis. hasil cek CCTV.'),
                 TextInput::make('amount')->label('Nominal')->integer()->minValue(1)->prefix('Rp')->required(),
                 TextInput::make('note')->label('Keterangan')->placeholder('mis. Bonus performa – pelayanan bagus')->maxLength(255)->required()->columnSpanFull(),
             ]);
@@ -66,14 +67,16 @@ class PayrollAdjustmentResource extends Resource
         return $table
             ->modifyQueryUsing(fn ($query) => $query->with(['employee:id,code,name', 'creator:id,username']))
             ->defaultSort('date', 'desc')
-            ->description('Bonus atau potongan di luar perhitungan otomatis, mis. bonus performa dari owner atau kasbon. Tampil di rekap gaji dan slip karyawan beserta keterangannya.')
+            ->description('Bonus atau potongan di luar perhitungan otomatis, mis. bonus performa dari owner atau kasbon. Tampil di rekap gaji dan slip karyawan beserta keterangannya. Jenis "Telat (manual)" (rekap kertas / cek CCTV) ikut mode Potongan Telat: selama mode hanya informasi, tidak memotong gaji dan tidak tampil di slip karyawan.')
             ->columns([
                 TextColumn::make('date')->label('Tanggal')->date('d M Y')->sortable(),
                 TextColumn::make('employee.code')->label('Kode')->weight('bold')->searchable(),
                 TextColumn::make('employee.name')->label('Nama')->searchable(),
                 TextColumn::make('type')->label('Jenis')->badge()
                     ->formatStateUsing(fn (string $state) => PayrollAdjustment::TYPES[$state] ?? $state)
-                    ->color(fn (string $state) => $state === PayrollAdjustment::DEDUCTION ? 'danger' : 'success'),
+                    ->color(fn (string $state) => match ($state) {
+                        PayrollAdjustment::DEDUCTION => 'danger', PayrollAdjustment::LATE => 'warning', default => 'success'
+                    }),
                 TextColumn::make('amount')->label('Nominal')->money('IDR', decimalPlaces: 0),
                 TextColumn::make('note')->label('Keterangan')->wrap(),
                 TextColumn::make('creator.username')->label('Dibuat oleh')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),

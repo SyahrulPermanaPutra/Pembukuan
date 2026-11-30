@@ -16,7 +16,10 @@ class PayrollAdjustment extends Model
 
     public const DEDUCTION = 'deduction';
 
-    public const TYPES = [self::BONUS => 'Bonus', self::DEDUCTION => 'Potongan'];
+    /** Telat dicatat manual (rekap kertas / cek CCTV): ikut mode Potongan Telat, bukan potongan biasa. */
+    public const LATE = 'late';
+
+    public const TYPES = [self::BONUS => 'Bonus', self::DEDUCTION => 'Potongan', self::LATE => 'Telat (manual)'];
 
     protected $fillable = ['employee_id', 'date', 'type', 'amount', 'note', 'created_by'];
 

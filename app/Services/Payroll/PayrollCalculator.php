@@ -42,7 +42,9 @@ use Illuminate\Validation\ValidationException;
  *  - Potongan telat: per absen masuk yang telat (tidak dibatalkan / ditolak), SATU tingkat tertinggi
  *                 late_penalty_rules yang tercapai oleh menit telat (nominal tetap, atau × menit bila per_minute).
  *                 Pengaturan Setting::LATE_PENALTY_DEDUCTS: mati (bawaan) = hanya informasi, tidak mengurangi gaji.
- *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang.
+ *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang. Jenis "late" (telat manual)
+ *                 dihitung sebagai potongan telat (ikut mode info/potong). Absen aplikasi hanya dihitung telat mulai
+ *                 Setting::LATE_FROM_ATTENDANCE_SINCE bila diisi.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
  */
@@ -123,7 +125,9 @@ class PayrollCalculator
             'late' => $only(Attendance::query()->with(['outlet:id,name', 'outletShift:id,label'])
                 ->where('type', AttendanceType::CheckIn)->whereNotNull('late_minutes')->notCancelled()
                 ->where(fn (Builder $q) => $q->whereNull('review_status')->orWhere('review_status', '!=', AttendanceReviewStatus::Rejected))
-                ->whereBetween('work_date', $range)->orderBy('work_date'))->get()->groupBy('employee_id'),
+                ->whereBetween('work_date', $range)
+                ->when(Setting::lateFromAttendanceSince(), fn (Builder $q, string $since) => $q->where('work_date', '>=', $since))
+                ->orderBy('work_date'))->get()->groupBy('employee_id'),
             'adjustments' => $only(PayrollAdjustment::query()->whereBetween('date', $range)->orderBy('date')->orderBy('id'))
                 ->get()->groupBy('employee_id'),
             'pic' => $this->picLines($from, $to, $employeeId),
@@ -390,7 +394,14 @@ class PayrollCalculator
             }
         }
 
-        $adjustmentLines = $parts['adjustments']->get($employee->id, collect())
+        // Telat manual (rekap kertas / hasil cek CCTV) ikut aturan telat: masuk lateLines, bukan penyesuaian biasa.
+        [$manualLate, $adjustments] = $parts['adjustments']->get($employee->id, collect())
+            ->partition(fn (PayrollAdjustment $a) => $a->type === PayrollAdjustment::LATE);
+        foreach ($manualLate as $a) {
+            $lateLines[] = ['date' => $a->date->toDateString(), 'outlet' => $a->note, 'shift' => 'manual', 'minutes' => null, 'amount' => $a->amount];
+        }
+
+        $adjustmentLines = $adjustments
             ->map(fn (PayrollAdjustment $a) => [
                 'date' => $a->date->toDateString(),
                 'type' => $a->type,

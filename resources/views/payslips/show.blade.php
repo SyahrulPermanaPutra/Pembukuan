@@ -119,7 +119,7 @@
       <thead><tr><th>Tanggal</th><th>Outlet</th><th>Shift</th><th class="num">Telat</th><th class="num">Potongan</th></tr></thead>
       <tbody>
         @foreach ($summary->lateLines as $line)
-          <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $line['minutes'] }} menit</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+          <tr><td>{{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}</td><td>{{ $line['outlet'] }}</td><td>{{ $line['shift'] }}</td><td class="num">{{ $line['minutes'] === null ? '—' : $line['minutes'].' menit' }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
       </tbody>
     </table>
