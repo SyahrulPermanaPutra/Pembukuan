@@ -32,9 +32,13 @@ use Illuminate\Validation\ValidationException;
  *  - Bonus      : per shift, SATU tingkat tertinggi yang tercapai oleh omset bersih shift (tidak dijumlah
  *                 dengan tingkat di bawahnya). Omset bersih = total transaksi − minus selisih rekap
  *                 (selisih lebih tidak menambah). Tingkat outlet mengalahkan tingkat umum.
- *  - Tunjangan PIC : nominal tetap outlet (outlets.pic_allowance) untuk tiap PIC aktif outlet itu, sekali per
- *                 periode gaji yang TANGGAL TUTUP BUKU-nya ada di rentang (tidak tergantung jumlah masuk).
- *                 PIC = penanggung jawab stok saat ini; snapshot saat ditandai dibayar.
+ *  - Upah shift  : = gaji + uang makan/transport (Setting::MEAL_ALLOWANCE_PER_SHIFT, bawaan 15rb). Karyawan dengan
+ *                 uang makan khusus (employees.meal_allowance_per_shift, mis. 20rb) mendapat upah + selisihnya.
+ *  - Gaji bulanan: employees.monthly_salary; bila jumlah shift >= hari rentang − monthly_days_off → gaji bulanan
+ *                 + shift kelebihan × upah shift, selain itu upah per shift biasa.
+ *  - Tunjangan PIC : nominal tetap outlet (outlets.pic_allowance) untuk PIC outlet itu (outlets.pic_employee_id),
+ *                 + tunjangan tetap karyawan (employees.fixed_allowance), sekali per periode gaji yang TANGGAL
+ *                 TUTUP BUKU-nya ada di rentang (tidak tergantung jumlah masuk). Snapshot saat ditandai dibayar.
  *  - Potongan telat: per absen masuk yang telat (tidak dibatalkan / ditolak), SATU tingkat tertinggi
  *                 late_penalty_rules yang tercapai oleh menit telat (nominal tetap, atau × menit bila per_minute).
  *                 Pengaturan Setting::LATE_PENALTY_DEDUCTS: mati (bawaan) = hanya informasi, tidak mengurangi gaji.
@@ -127,6 +131,9 @@ class PayrollCalculator
             'rates' => ShiftRate::timeline(),
             'rules' => LatePenaltyRule::active()->orderByDesc('min_minutes')->get(),
             'lateDeducts' => Setting::latePenaltyDeducts(),
+            'meal' => Setting::mealAllowancePerShift(),
+            'from' => CarbonImmutable::parse($from->toDateString()),
+            'to' => CarbonImmutable::parse($to->toDateString()),
         ];
     }
 
@@ -146,7 +153,10 @@ class PayrollCalculator
     }
 
     /**
-     * @return array<int, list<array{outlet: string, periods: int, amount: int}>>
+     * Tunjangan tetap per periode: PIC outlet (outlets.pic_employee_id) dan tunjangan tetap karyawan
+     * (employees.fixed_allowance, mis. PIC semua outlet).
+     *
+     * @return array<int, list<array{label: string, outlet: string, periods: int, amount: int}>>
      */
     private function picLines(CarbonInterface $from, CarbonInterface $to, ?int $employeeId): array
     {
@@ -156,14 +166,21 @@ class PayrollCalculator
         }
 
         $lines = [];
-        $outlets = Outlet::active()->where('pic_allowance', '>', 0)->orderBy('sort_order')->orderBy('name')
-            ->with(['stockKeepers' => fn ($q) => $q->where('employees.is_active', true)])->get();
+        $outlets = Outlet::active()->where('pic_allowance', '>', 0)->whereNotNull('pic_employee_id')
+            ->whereHas('picEmployee', fn (Builder $q) => $q->where('is_active', true))
+            ->when($employeeId, fn (Builder $q) => $q->where('pic_employee_id', $employeeId))
+            ->orderBy('sort_order')->orderBy('name')->get();
         foreach ($outlets as $outlet) {
-            foreach ($outlet->stockKeepers as $keeper) {
-                if ($employeeId === null || $keeper->id === $employeeId) {
-                    $lines[$keeper->id][] = ['outlet' => $outlet->name, 'periods' => $periods, 'amount' => $outlet->pic_allowance * $periods];
-                }
-            }
+            $lines[$outlet->pic_employee_id][] = ['label' => 'Tunjangan PIC '.$outlet->name, 'outlet' => $outlet->name,
+                'periods' => $periods, 'amount' => $outlet->pic_allowance * $periods];
+        }
+
+        $fixed = Employee::active()->where('fixed_allowance', '>', 0)
+            ->when($employeeId, fn (Builder $q) => $q->whereKey($employeeId))->get();
+        foreach ($fixed as $employee) {
+            $label = $employee->fixed_allowance_label ?: 'Tunjangan tetap';
+            $lines[$employee->id][] = ['label' => $label, 'outlet' => $label, 'periods' => $periods,
+                'amount' => $employee->fixed_allowance * $periods];
         }
 
         return $lines;
@@ -275,7 +292,7 @@ class PayrollCalculator
                     'details' => [
                         'rates' => $s->rateCounts, 'bonus' => $s->bonusLines,
                         'pic' => $s->picLines, 'late' => $s->lateLines, 'adjustments' => $s->adjustmentLines,
-                        'late_deducts' => $s->lateDeducts,
+                        'late_deducts' => $s->lateDeducts, 'meal' => $s->mealPerShift, 'monthly' => $s->monthly,
                     ],
                     'paid_at' => now(),
                     'paid_by' => $admin->id,
@@ -307,7 +324,7 @@ class PayrollCalculator
         $d = $payment->details;
 
         return new SalarySummary($payment->employee, $payment->shift_count, $rates, $d['bonus'] ?? [], $payment->paid_at,
-            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? [], $d['late_deducts'] ?? true);
+            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? [], $d['late_deducts'] ?? true, $d['meal'] ?? 0, $d['monthly'] ?? null);
     }
 
     /**
@@ -333,15 +350,29 @@ class PayrollCalculator
     }
 
     /**
-     * @param  array{shifts: Collection, late: Collection, adjustments: Collection, pic: array, tiers: Collection, rates: Collection, rules: Collection, lateDeducts: bool}  $parts
+     * @param  array{shifts: Collection, late: Collection, adjustments: Collection, pic: array, tiers: Collection, rates: Collection, rules: Collection, lateDeducts: bool, meal: int, from: CarbonImmutable, to: CarbonImmutable}  $parts
      */
     private function build(Employee $employee, array $parts): SalarySummary
     {
         $shifts = $parts['shifts']->get($employee->id, collect());
+        // Upah shift = gaji + uang makan/transport; karyawan dengan uang makan khusus (mis. 20rb) mendapat selisihnya.
+        $meal = $employee->meal_allowance_per_shift ?? $parts['meal'];
+        $rateFor = fn (CarbonInterface $date) => ShiftRate::amountOn($date, $parts['rates']) - $parts['meal'] + $meal;
         $rateCounts = [];
         foreach ($shifts as $row) {
-            $rate = ShiftRate::amountOn($row->work_date, $parts['rates']);
+            $rate = $rateFor($row->work_date);
             $rateCounts[$rate] = ($rateCounts[$rate] ?? 0) + 1;
+        }
+
+        // Gaji bulanan berlaku bila masuk >= hari rentang − jatah libur; kelebihan shift dibayar per shift.
+        $monthly = null;
+        if ($employee->monthly_salary > 0) {
+            $days = (int) $parts['from']->diffInDays($parts['to']) + 1;
+            $min = max(0, $days - $employee->monthly_days_off);
+            if ($shifts->count() >= $min) {
+                $monthly = ['salary' => $employee->monthly_salary, 'days' => $days, 'days_off' => $employee->monthly_days_off,
+                    'min_shifts' => $min, 'extra_shifts' => $shifts->count() - $min, 'extra_rate' => $rateFor($parts['to'])];
+            }
         }
 
         $lateLines = [];
@@ -368,7 +399,7 @@ class PayrollCalculator
             ])->values()->all();
 
         return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $parts['tiers']),
-            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines, $parts['lateDeducts']);
+            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines, $parts['lateDeducts'], $meal, $monthly);
     }
 
     /**

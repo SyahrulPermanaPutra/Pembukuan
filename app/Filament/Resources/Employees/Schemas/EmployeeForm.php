@@ -65,6 +65,19 @@ class EmployeeForm
                         Select::make('stockOutlets')->label('PIC / penanggung jawab stok di outlet')
                             ->relationship('stockOutlets', 'name')->multiple()->preload(),
                     ]),
+                Section::make('Gaji khusus')
+                    ->description('Kosongkan untuk aturan umum: upah per shift dari Rekap Gaji. Tunjangan PIC outlet diatur di form Outlet.')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('meal_allowance_per_shift')->label('Uang makan/transport per shift')->integer()->minValue(0)->prefix('Rp')
+                            ->helperText('Hanya bila berbeda dari umum, mis. 20.000 (upah shift naik sebesar selisihnya).'),
+                        TextInput::make('monthly_salary')->label('Gaji bulanan')->integer()->minValue(0)->prefix('Rp')
+                            ->helperText('Berlaku bila jumlah shift ≥ jumlah hari periode − jatah libur; shift kelebihan dibayar per shift. Bila kurang, dibayar per shift biasa.'),
+                        TextInput::make('monthly_days_off')->label('Jatah libur per periode')->integer()->minValue(0)->maxValue(31)->default(3)->suffix('hari'),
+                        TextInput::make('fixed_allowance')->label('Tunjangan tetap per periode')->integer()->minValue(0)->prefix('Rp')
+                            ->helperText('Mis. PIC semua outlet. Dibayar sekali per periode gaji, di luar upah shift.'),
+                        TextInput::make('fixed_allowance_label')->label('Keterangan tunjangan tetap')->maxLength(100)->placeholder('Tunjangan PIC semua outlet'),
+                    ]),
                 Section::make('Biodata')
                     ->collapsed()
                     ->columns(2)

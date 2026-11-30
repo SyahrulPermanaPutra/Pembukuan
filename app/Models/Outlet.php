@@ -6,6 +6,7 @@ use App\Enums\OutletRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,7 @@ class Outlet extends Model
 
     protected $fillable = [
         'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
-        'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'pic_allowance', 'sort_order',
+        'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'pic_allowance', 'pic_employee_id', 'sort_order',
         'website_visible', 'website_area', 'website_photo_path', 'maps_url',
     ];
 
@@ -36,6 +37,7 @@ class Outlet extends Model
             'pos_outlet_id' => 'integer',
             'leave_quota_per_day' => 'integer',
             'pic_allowance' => 'integer',
+            'pic_employee_id' => 'integer',
         ];
     }
 
@@ -110,6 +112,14 @@ class Outlet extends Model
     public function scheduleSlots(): HasMany
     {
         return $this->hasMany(ScheduleSlot::class);
+    }
+
+    /**
+     * Karyawan penerima tunjangan PIC outlet ini (bisa berbeda dari penanggung jawab stok).
+     */
+    public function picEmployee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'pic_employee_id');
     }
 
     /**

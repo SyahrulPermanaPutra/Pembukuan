@@ -19,6 +19,9 @@ final readonly class SalarySummary
      * @param  list<array{date: string, outlet: string, shift: string, minutes: int, amount: int}>  $lateLines
      * @param  list<array{date: string, type: string, note: string, amount: int}>  $adjustmentLines  amount bertanda (potongan negatif)
      * @param  bool  $lateDeducts  false = potongan telat hanya informasi, tidak mengurangi total
+     * @param  int  $mealPerShift  bagian tiap upah shift yang berupa uang makan/transport (sisanya gaji)
+     * @param  array{salary: int, days: int, days_off: int, min_shifts: int, extra_shifts: int, extra_rate: int}|null  $monthly
+     *                                                                                                                           gaji bulanan yang berlaku (null = upah per shift)
      */
     public function __construct(
         public Employee $employee,
@@ -30,10 +33,19 @@ final readonly class SalarySummary
         public array $lateLines = [],
         public array $adjustmentLines = [],
         public bool $lateDeducts = true,
+        public int $mealPerShift = 0,
+        public ?array $monthly = null,
     ) {}
 
+    /**
+     * Upah kerja: gaji bulanan + shift kelebihan bila berlaku, selain itu jumlah shift × upah per shift.
+     */
     public function shiftPay(): int
     {
+        if ($this->monthly !== null) {
+            return $this->monthly['salary'] + $this->monthly['extra_shifts'] * $this->monthly['extra_rate'];
+        }
+
         $total = 0;
         foreach ($this->rateCounts as $rate => $count) {
             $total += $rate * $count;
@@ -43,12 +55,35 @@ final readonly class SalarySummary
     }
 
     /**
+     * Shift yang dibayar per shift (bulanan: hanya shift kelebihan).
+     */
+    public function paidShiftCount(): int
+    {
+        return $this->monthly !== null ? $this->monthly['extra_shifts'] : $this->shiftCount;
+    }
+
+    /**
+     * Total uang makan/transport di dalam upah shift (shift yang dibayar per shift × bagian uang makan).
+     */
+    public function mealTotal(): int
+    {
+        return $this->paidShiftCount() * $this->mealPerShift;
+    }
+
+    /**
      * Mis. "24 × Rp50.000" atau "10 × Rp50.000 + 14 × Rp55.000" bila upah berubah di tengah rentang.
+     * Gaji bulanan: "Bulanan Rp2.100.000 + 10 × Rp60.000".
      */
     public function rateLabel(): string
     {
+        $rp = fn (int $n) => 'Rp'.number_format($n, 0, ',', '.');
+        if ($this->monthly !== null) {
+            return 'Bulanan '.$rp($this->monthly['salary'])
+                .($this->monthly['extra_shifts'] > 0 ? ' + '.$this->monthly['extra_shifts'].' × '.$rp($this->monthly['extra_rate']) : '');
+        }
+
         return collect($this->rateCounts)
-            ->map(fn (int $count, int $rate) => $count.' × Rp'.number_format($rate, 0, ',', '.'))
+            ->map(fn (int $count, int $rate) => $count.' × '.$rp($rate))
             ->implode(' + ') ?: '0 shift';
     }
 

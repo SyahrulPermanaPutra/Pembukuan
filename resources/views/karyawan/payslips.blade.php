@@ -27,10 +27,10 @@
   <div class="card">
     <table class="data-table">
       <tbody>
-        <tr><td>Shift ({{ $summary->rateLabel() }})</td><td style="text-align:right">{{ $rp($summary->shiftPay()) }}</td></tr>
+        <tr><td>{{ $summary->monthly ? 'Gaji bulanan + shift tambahan' : 'Shift' }} ({{ $summary->rateLabel() }})@if ($summary->mealTotal() > 0)<br><small class="muted">termasuk uang makan/transport {{ $rp($summary->mealTotal()) }}</small>@endif</td><td style="text-align:right">{{ $rp($summary->shiftPay()) }}</td></tr>
         <tr><td>Bonus omset ({{ $summary->bonusShiftCount() }} shift capai target)</td><td style="text-align:right">{{ $rp($summary->bonusTotal()) }}</td></tr>
         @foreach ($summary->picLines as $line)
-          <tr><td>Tunjangan PIC {{ $line['outlet'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
+          <tr><td>{{ $line['label'] ?? 'Tunjangan PIC '.$line['outlet'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
         @foreach ($summary->adjustmentBonuses() as $line)
           <tr><td>{{ $line['note'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>

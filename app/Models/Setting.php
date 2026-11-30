@@ -15,6 +15,9 @@ class Setting extends Model
     /** '1' = potongan telat mengurangi gaji; selain itu hanya informasi di rekap & slip (bawaan). */
     public const LATE_PENALTY_DEDUCTS = 'payroll.late_penalty_deducts';
 
+    /** Bagian upah per shift yang merupakan uang makan/transport (sisanya gaji). Bawaan Rp15.000. */
+    public const MEAL_ALLOWANCE_PER_SHIFT = 'payroll.meal_allowance_per_shift';
+
     protected $primaryKey = 'key';
 
     public $incrementing = false;
@@ -38,6 +41,11 @@ class Setting extends Model
         $value = (int) static::get(self::LEAVE_QUOTA_PER_DAY);
 
         return $value > 0 ? $value : null;
+    }
+
+    public static function mealAllowancePerShift(): int
+    {
+        return (int) static::get(self::MEAL_ALLOWANCE_PER_SHIFT, '15000');
     }
 
     public static function latePenaltyDeducts(): bool

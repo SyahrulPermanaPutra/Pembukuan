@@ -91,7 +91,7 @@
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ $s->rateLabel() }}">{{ $rp($s->shiftPay()) }}</td>
                                 <td style="padding:.5rem; text-align:right">{{ $s->bonusShiftCount() }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($s->bonusTotal()) }}</td>
-                                <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->picLines)->pluck('outlet')->implode(', ') }}">{{ $rp($s->picTotal()) }}</td>
+                                <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->picLines)->map(fn ($l) => $l['label'] ?? $l['outlet'])->implode(', ') }}">{{ $rp($s->picTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ count($s->lateLines) }}× telat">@if ($s->lateDeducts){{ $s->lateTotal() > 0 ? '−'.$rp($s->lateTotal()) : $rp(0) }}@else<span style="opacity:.6">{{ $rp($s->lateTotal()) }}</span>@endif</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->adjustmentLines)->pluck('note')->implode('; ') }}">{{ $s->adjustmentTotal() < 0 ? '−'.$rp(-$s->adjustmentTotal()) : $rp($s->adjustmentTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap; font-weight:700">{{ $rp($s->total()) }}</td>

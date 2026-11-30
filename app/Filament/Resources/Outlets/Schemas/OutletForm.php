@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Outlets\Schemas;
 
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
@@ -43,12 +44,19 @@ class OutletForm
                             ->maxValue(50),
                         TextInput::make('pic_allowance')
                             ->label('Tunjangan PIC per periode gaji')
-                            ->helperText('Nominal tetap per periode gaji untuk tiap PIC (penanggung jawab stok) outlet ini, tidak tergantung jumlah masuk. 0 = tidak ada.')
+                            ->helperText('Nominal tetap per periode gaji untuk PIC outlet ini, tidak tergantung jumlah masuk. 0 = tidak ada.')
                             ->integer()
                             ->minValue(0)
                             ->prefix('Rp')
                             ->default(0)
                             ->required(),
+                        Select::make('pic_employee_id')
+                            ->label('PIC penerima tunjangan')
+                            ->relationship('picEmployee', 'code', fn ($query) => $query->where('is_active', true)->orderBy('code'))
+                            ->searchable()
+                            ->preload()
+                            ->placeholder('Belum ada PIC')
+                            ->helperText('Terpisah dari akses stok: penanggung jawab stok tidak otomatis menerima tunjangan.'),
                         TextInput::make('sort_order')
                             ->label('Urutan tampil')
                             ->numeric()

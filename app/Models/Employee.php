@@ -29,6 +29,7 @@ class Employee extends Authenticatable
     protected $fillable = [
         'code', 'employee_number', 'name', 'position', 'pin', 'outlet_id', 'is_fulltime', 'is_active',
         'team_outlet_id', 'secondary_outlet_id',
+        'meal_allowance_per_shift', 'monthly_salary', 'monthly_days_off', 'fixed_allowance', 'fixed_allowance_label',
         'birth_place', 'birth_date', 'domicile', 'phone', 'email', 'latitude', 'longitude',
     ];
 
@@ -40,6 +41,10 @@ class Employee extends Authenticatable
             'pin' => 'hashed',
             'is_active' => 'boolean',
             'is_fulltime' => 'boolean',
+            'meal_allowance_per_shift' => 'integer',
+            'monthly_salary' => 'integer',
+            'monthly_days_off' => 'integer',
+            'fixed_allowance' => 'integer',
             'birth_date' => 'date',
             'latitude' => 'float',
             'longitude' => 'float',

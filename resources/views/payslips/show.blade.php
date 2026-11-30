@@ -54,13 +54,25 @@
   <table class="items">
     <thead><tr><th>No</th><th>Komponen</th><th class="num">Nominal</th><th class="num">Qty</th><th class="num">Total</th></tr></thead>
     <tbody>
-      @foreach ($summary->rateCounts as $rate => $count)
-        <tr><td>{{ $loop->iteration }}</td><td>Shift</td><td class="num">{{ $rp($rate) }}</td><td class="num">{{ $count }}</td><td class="num">{{ $rp($rate * $count) }}</td></tr>
-      @endforeach
-      @php($no = count($summary->rateCounts) + 1)
+      @php($no = 1)
+      @php($meal = $summary->mealPerShift)
+      @if ($summary->monthly)
+        @php($m = $summary->monthly)
+        <tr><td>{{ $no++ }}</td><td>Gaji bulanan <small>(masuk {{ $summary->shiftCount }} shift, minimal {{ $m['min_shifts'] }})</small></td><td class="num">{{ $rp($m['salary']) }}</td><td class="num">1</td><td class="num">{{ $rp($m['salary']) }}</td></tr>
+        @if ($m['extra_shifts'] > 0)
+          <tr><td>{{ $no++ }}</td><td>Gaji shift tambahan</td><td class="num">{{ $rp($m['extra_rate'] - $meal) }}</td><td class="num">{{ $m['extra_shifts'] }}</td><td class="num">{{ $rp(($m['extra_rate'] - $meal) * $m['extra_shifts']) }}</td></tr>
+        @endif
+      @else
+        @foreach ($summary->rateCounts as $rate => $count)
+          <tr><td>{{ $no++ }}</td><td>Gaji shift</td><td class="num">{{ $rp($rate - $meal) }}</td><td class="num">{{ $count }}</td><td class="num">{{ $rp(($rate - $meal) * $count) }}</td></tr>
+        @endforeach
+      @endif
+      @if ($meal > 0 && $summary->paidShiftCount() > 0)
+        <tr><td>{{ $no++ }}</td><td>Uang makan/transport</td><td class="num">{{ $rp($meal) }}</td><td class="num">{{ $summary->paidShiftCount() }}</td><td class="num">{{ $rp($summary->mealTotal()) }}</td></tr>
+      @endif
       <tr><td>{{ $no++ }}</td><td>Bonus omset ({{ $summary->bonusShiftCount() }} shift capai target)</td><td class="num">—</td><td class="num">{{ $summary->bonusShiftCount() }}</td><td class="num">{{ $rp($summary->bonusTotal()) }}</td></tr>
       @foreach ($summary->picLines as $line)
-        <tr><td>{{ $no++ }}</td><td>Tunjangan PIC {{ $line['outlet'] }}</td><td class="num">{{ $rp(intdiv($line['amount'], max($line['periods'], 1))) }}</td><td class="num">{{ $line['periods'] }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+        <tr><td>{{ $no++ }}</td><td>{{ $line['label'] ?? 'Tunjangan PIC '.$line['outlet'] }}</td><td class="num">{{ $rp(intdiv($line['amount'], max($line['periods'], 1))) }}</td><td class="num">{{ $line['periods'] }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
       @endforeach
       @foreach ($summary->adjustmentBonuses() as $line)
         <tr><td>{{ $no++ }}</td><td>{{ $line['note'] }}</td><td class="num">{{ $rp($line['amount']) }}</td><td class="num">1</td><td class="num">{{ $rp($line['amount']) }}</td></tr>

@@ -130,9 +130,11 @@ class PayrollSummary extends Page
                 ->icon(Heroicon::OutlinedBanknotes)
                 ->color('gray')
                 ->modalDescription('Upah baru berlaku mulai tanggal yang dipilih. Shift sebelum tanggal itu tetap memakai upah lama.')
-                ->fillForm(fn () => ['amount' => ShiftRate::amountOn(today()), 'effective_from' => today()->toDateString()])
+                ->fillForm(fn () => ['amount' => ShiftRate::amountOn(today()), 'effective_from' => today()->toDateString(), 'meal' => Setting::mealAllowancePerShift()])
                 ->schema([
                     TextInput::make('amount')->label('Upah per shift')->numeric()->minValue(0)->prefix('Rp')->required(),
+                    TextInput::make('meal')->label('Di dalamnya: uang makan/transport')->integer()->minValue(0)->prefix('Rp')->required()
+                        ->helperText('Sisanya tercatat sebagai gaji di slip, mis. 60.000 = gaji 45.000 + uang makan/transport 15.000.'),
                     DatePicker::make('effective_from')->label('Berlaku mulai')->required()
                         ->minDate(fn () => ($last = PayrollPayment::lastPaidDate()) ? CarbonImmutable::parse($last)->addDay() : null)
                         ->helperText(fn () => ($last = PayrollPayment::lastPaidDate())
@@ -146,6 +148,7 @@ class PayrollSummary extends Page
 
                         return;
                     }
+                    Setting::put(Setting::MEAL_ALLOWANCE_PER_SHIFT, (string) (int) $data['meal']);
                     $rate = ShiftRate::updateOrCreate(['effective_from' => $data['effective_from']], ['amount' => (int) $data['amount'], 'created_by' => auth()->id()]);
                     AuditLog::record('shift_rate_set', "shift_rate:{$rate->id}", "Rp{$rate->amount} mulai {$data['effective_from']}");
                     Notification::make()->title('Upah per shift disimpan')->success()->send();
