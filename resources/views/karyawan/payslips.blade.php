@@ -50,7 +50,7 @@
     @elseif (today()->between($from, $to))
       <p class="small muted">Periode berjalan — angka bertambah mengikuti rekap pembukuan.</p>
     @endif
-    <p><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}" target="_blank" rel="noopener">Lihat / cetak slip</a></p>
+    <p><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $from->toDateString(), 'to' => $to->toDateString()]) }}">Lihat / cetak slip</a></p>
   </div>
 @endif
 
@@ -65,7 +65,7 @@
             <td>Gaji {{ \App\Services\Payroll\PayrollPeriod::label($p->period_start, $p->period_end) }}</td>
             <td>{{ $p->shift_count }}</td>
             <td style="text-align:right">{{ $rp($p->total) }}</td>
-            <td><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $p->period_start->toDateString(), 'to' => $p->period_end->toDateString()]) }}" target="_blank" rel="noopener">Slip</a></td>
+            <td><a class="btn btn-outline btn-sm" href="{{ route('payslips.print', ['employee' => $summary->employee, 'from' => $p->period_start->toDateString(), 'to' => $p->period_end->toDateString()]) }}">Slip</a></td>
           </tr>
         @endforeach
       </tbody>

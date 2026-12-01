@@ -5,7 +5,8 @@
 @section('content')
 @php($months = \App\Support\IndonesianCalendar::MONTHS)
 <div class="card">
-  <h1>Halo, {{ $employee->name }}@if ($employee->outlet) — {{ $employee->outlet->name }}@endif</h1>
+  <h1>Request Jadwal</h1>
+  @if ($employee->outlet)<p class="muted small" style="margin-top:-8px">Tim {{ $employee->outlet->name }}</p>@endif
 
   @if ($employee->is_fulltime)
     <div class="flash flash-info">

@@ -7,24 +7,49 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--green); }
 
-.topbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 12px 20px; background: var(--green); color: #fff; flex-wrap: wrap; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px;
+  background: var(--green); color: #fff; }
 .topbar .brand { color: #fff; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
 .topbar .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; flex: none; }
 .topbar .brand-mark img { height: 29px; width: auto; }
 .topbar .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .topbar .brand-text small { font-weight: 500; font-size: .75rem; color: rgba(255,255,255,.75); }
 .login-logo { display: block; width: 120px; height: auto; margin: 0 auto 12px; }
-.topbar nav { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
-.topbar nav a, .topbar nav button { color: rgba(255,255,255,.85); text-decoration: none; font: inherit; font-size: .92rem;
-  background: none; border: 0; padding: 4px 0; cursor: pointer; }
-.topbar nav a.active, .topbar nav a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-.nav-toggle { display: none; background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; }
+.topbar-logout button { background: none; border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 8px;
+  padding: 5px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
+.topbar-logout button:hover { background: rgba(255,255,255,.12); }
+
+/* Menu: desktop = sidebar kiri (semua halaman); HP (<=860px) = 5 tab tetap di bawah layar + sub-tab di atas konten. */
+.shell { display: flex; align-items: flex-start; }
+.shell > main { flex: 1; min-width: 0; }
+.tabbar, .section-tabs { display: none; }
+.sidenav svg, .tabbar svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
+.sidenav { position: sticky; top: 0; flex: none; width: 230px; height: 100vh; overflow-y: auto; padding: 16px 12px;
+  background: #fff; border-right: 1px solid var(--line); }
+.sidenav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 2px; border-radius: 10px;
+  color: var(--ink); text-decoration: none; font-weight: 600; font-size: .92rem; }
+.sidenav a.sub { padding-left: 42px; font-weight: 500; }
+.sidenav a:hover { background: var(--bg); }
+.sidenav a.active { background: var(--ok-bg); color: var(--green); }
+.sidenav-group { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; padding: 0 12px; color: var(--muted);
+  font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+
 @media (max-width: 860px) {
-  .nav-toggle { display: block; }
-  .topbar nav { display: none; width: 100%; flex-direction: column; align-items: stretch; }
-  .topbar nav.open { display: flex; }
-  .topbar nav a, .topbar nav button { padding: 10px 0; border-top: 1px solid rgba(255,255,255,.15); text-align: left; }
+  .sidenav { display: none; }
+  body:has(.tabbar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 50; display: flex; background: #fff;
+    padding: 0 0 env(safe-area-inset-bottom); border-top: 1px solid var(--line); box-shadow: 0 -2px 12px rgba(27,42,33,.06); }
+  .tabbar a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px 8px;
+    color: var(--muted); text-decoration: none; font-weight: 600; font-size: .72rem; border-top: 3px solid transparent; }
+  .tabbar a.active { color: var(--green); border-top-color: var(--green); }
+  .tabbar svg { width: 22px; height: 22px; }
+
+  /* Sub-tab dalam satu menu (mis. Jadwal Saya / Request / KRS). */
+  .section-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 16px; background: #DCE6DE; border-radius: 12px; overflow-x: auto; }
+  .section-tabs a { flex: 1; text-align: center; white-space: nowrap; padding: 8px 12px; border-radius: 9px; color: var(--ink);
+    text-decoration: none; font-weight: 600; font-size: .88rem; }
+  .section-tabs a.active { background: #fff; color: var(--green); box-shadow: 0 1px 3px rgba(27,42,33,.12); }
 }
 
 .container { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
