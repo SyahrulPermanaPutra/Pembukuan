@@ -5,7 +5,7 @@
 --}}
 @props(['grid', 'mine' => null, 'editUrl' => null, 'notes' => true])
 
-<link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}">
+<link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}?v={{ filemtime(public_path('css/schedule-grid.css')) }}">
 
 <div class="sched-scroll">
   <table class="sched-grid">

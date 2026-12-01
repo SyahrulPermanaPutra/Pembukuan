@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex,nofollow">
 <title>@yield('title', 'Portal Karyawan') · {{ config('app.name') }}</title>
 <link rel="icon" href="{{ asset('images/website/logo-mark.png') }}">
-<link rel="stylesheet" href="{{ asset('css/portal.css') }}">
+{{-- ?v= berubah tiap file diubah, jadi HP karyawan tidak memakai CSS lama dari cache. --}}
+<link rel="stylesheet" href="{{ asset('css/portal.css') }}?v={{ filemtime(public_path('css/portal.css')) }}">
 </head>
 <body>
 @php $me = auth('employee')->user(); @endphp
@@ -54,7 +55,7 @@
   <nav class="tabbar" aria-label="Menu utama">
     @foreach ($sections as $key => [$label, $items])
       <a href="{{ route($items[0][1]) }}" @class(['active' => $current === $key]) @if ($current === $key) aria-current="page" @endif>
-        <svg viewBox="0 0 24 24" aria-hidden="true">{!! $icons[$key] !!}</svg><span>{{ $label }}</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">{!! $icons[$key] !!}</svg><span>{{ $label }}</span>
       </a>
     @endforeach
   </nav>
@@ -64,14 +65,36 @@
 @if ($me)
   <aside class="sidenav" aria-label="Menu">
     @foreach ($sections as $key => [$label, $items])
-      @if (count($items) > 1)<p class="sidenav-group"><svg viewBox="0 0 24 24" aria-hidden="true">{!! $icons[$key] !!}</svg>{{ $label }}</p>@endif
-      @foreach ($items as [$itemLabel, $route, $pattern])
-        <a href="{{ route($route) }}" @class(['active' => request()->routeIs($pattern), 'sub' => count($items) > 1]) @if (request()->routeIs($pattern)) aria-current="page" @endif>
-          @if (count($items) === 1)<svg viewBox="0 0 24 24" aria-hidden="true">{!! $icons[$key] !!}</svg>@endif{{ $itemLabel }}
+      @if (count($items) > 1)
+        {{-- Kelompok bisa dibuka/tutup; kelompok halaman aktif selalu terbuka. --}}
+        <details class="sidenav-group" data-group="{{ $key }}" data-current="{{ $current === $key ? 1 : 0 }}" open>
+          <summary><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">{!! $icons[$key] !!}</svg>{{ $label }}<svg class="chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+          @foreach ($items as [$itemLabel, $route, $pattern])
+            <a href="{{ route($route) }}" @class(['sub', 'active' => request()->routeIs($pattern)]) @if (request()->routeIs($pattern)) aria-current="page" @endif>{{ $itemLabel }}</a>
+          @endforeach
+        </details>
+      @else
+        @php [$itemLabel, $route, $pattern] = $items[0]; @endphp
+        <a href="{{ route($route) }}" @class(['active' => request()->routeIs($pattern)]) @if (request()->routeIs($pattern)) aria-current="page" @endif>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">{!! $icons[$key] !!}</svg>{{ $itemLabel }}
         </a>
-      @endforeach
+      @endif
     @endforeach
   </aside>
+  <script>
+    // Ingat kelompok sidebar yang ditutup (per browser), kecuali kelompok halaman yang sedang dibuka.
+    (() => {
+      const key = 'portal-sidenav-closed';
+      const closed = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+      document.querySelectorAll('.sidenav-group').forEach((group) => {
+        if (closed.has(group.dataset.group) && group.dataset.current !== '1') group.open = false;
+        group.addEventListener('toggle', () => {
+          group.open ? closed.delete(group.dataset.group) : closed.add(group.dataset.group);
+          localStorage.setItem(key, JSON.stringify([...closed]));
+        });
+      });
+    })();
+  </script>
 @endif
 <main class="container @yield('container-class')">
   @if ($me && $current && count($sections[$current][1]) > 1)
