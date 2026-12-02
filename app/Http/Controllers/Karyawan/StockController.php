@@ -12,7 +12,6 @@ use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
-use App\Services\Stok\AutoUsage;
 use App\Services\Stok\CountSchedule;
 use App\Services\Stok\ShoppingList;
 use App\Services\Stok\StockLedger;
@@ -23,7 +22,7 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Stok outlet di portal karyawan: ringkasan, pemakaian harian, dan barang masuk.
+ * Stok outlet di portal karyawan (PIC): ringkasan dan barang masuk. Pemakaian diisi petugas di form rekap shift.
  */
 class StockController extends Controller
 {
@@ -56,10 +55,7 @@ class StockController extends Controller
             'outlet' => $outlet,
             'shifts' => $outlet->shifts()->get(['id', 'label']),
             'currentShiftId' => $ledger->shiftFor($outlet, $request->user('employee'), today()),
-            // Barang pemakaian otomatis (dari POS) tidak diinput PIC; barang masuk tetap bisa.
-            'levels' => $type === StockMovementType::Usage->value
-                ? $this->levels($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item'], $outlet))->values()
-                : $this->levels($outlet),
+            'levels' => $this->levels($outlet),
             'dates' => collect(range(0, max(0, (int) config('stok.backdate_days'))))->map(fn (int $d) => today()->subDays($d)),
         ]);
     }

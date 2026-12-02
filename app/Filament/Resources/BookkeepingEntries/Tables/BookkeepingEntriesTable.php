@@ -43,6 +43,10 @@ class BookkeepingEntriesTable
                     ->description(fn (BookkeepingEntry $record) => $record->distance_m !== null ? "±{$record->distance_m} m dari outlet" : ($record->submitter ? 'lokasi tidak ada' : null)),
                 IconColumn::make('is_flagged')->label('Tinjau')->boolean()->trueIcon('heroicon-o-exclamation-triangle')->trueColor('warning')->falseColor('gray')
                     ->tooltip(fn (BookkeepingEntry $record) => $record->flag_reason),
+                IconColumn::make('warning_reason')->label('Peringatan')
+                    ->state(fn (BookkeepingEntry $record) => $record->warning_reason !== null)->boolean()
+                    ->trueIcon('heroicon-o-information-circle')->trueColor('info')->falseIcon('heroicon-o-minus')->falseColor('gray')
+                    ->tooltip(fn (BookkeepingEntry $record) => $record->warning_reason),
                 TextColumn::make('checks_count')->label('Krosscek')->badge()
                     ->formatStateUsing(fn (int $state) => $state >= count(BookkeepingEntry::checkSections()) ? 'Cocok' : $state.'/'.count(BookkeepingEntry::checkSections()))
                     ->color(fn (int $state) => match (true) {
@@ -56,7 +60,8 @@ class BookkeepingEntriesTable
                     ->description(fn (BookkeepingEntry $record) => $record->pos_synced_at ? "POS · {$record->pos_transaction_count} trx" : 'manual')
                     ->tooltip(fn (BookkeepingEntry $record) => $record->pos_synced_at ? 'Diambil dari POS '.$record->pos_synced_at->translatedFormat('d M H:i') : 'Diketik manual'),
                 ...collect(BookkeepingEntry::RECEIPT_FIELDS)
-                    ->map(fn (string $label, string $name) => $money($name, $label)->toggleable(isToggledHiddenByDefault: ! in_array($name, ['cash', 'qris'])))
+                    ->map(fn (string $label, string $name) => $money($name, $label)->toggleable(isToggledHiddenByDefault: ! in_array($name, ['cash', 'qris']))
+                        ->description(fn (BookkeepingEntry $record) => array_key_exists($name, BookkeepingEntry::ONLINE_FIELDS) ? $record->{"{$name}_note"} : null))
                     ->values()->all(),
                 $money('selisih', 'Selisih')->color(fn (int $state) => $state === 0 ? 'success' : 'danger')->weight('bold'),
                 TextColumn::make('creator.username')->label('Diisi oleh')->toggleable(isToggledHiddenByDefault: true),

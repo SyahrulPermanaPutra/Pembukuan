@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Hasil hitung fisik stok opname; pada hari opname (default Minggu) atau masa susulannya.
+ * Hasil hitung fisik stok opname; pada hari opname (default Jumat) atau masa susulannya.
  */
 class StoreStockCountRequest extends FormRequest
 {

@@ -11,6 +11,8 @@ use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
 use App\Services\Absensi\Geofence;
 use App\Services\Auth\EmployeePinVerifier;
+use App\Services\Stok\StockLedger;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -21,11 +23,14 @@ use Illuminate\Validation\ValidationException;
  * - Pengirim = karyawan yang login di portal (otomatis petugas pertama).
  *   Rekan satu shift mengonfirmasi dengan kode + PIN.
  * - shift & tanggal kerja divalidasi server (RecapShiftResolver)
- * - total transaksi diambil dari POS XenPOS bila outlet terhubung (input karyawan diabaikan);
- *   POS gagal → angka dari form dipakai dan rekap ditandai
- * - ditandai untuk ditinjau admin bila: ada petugas tidak terjadwal, rekap susulan,
- *   posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
+ * - total transaksi & GoFood/GrabFood/ShopeeFood diambil dari POS XenPOS bila outlet terhubung
+ *   (input karyawan diabaikan; admin hanya memberi catatan per online food). POS gagal → angka dari form
+ *   dipakai dan rekap ditandai. Karyawan mengisi cash, QRIS, TF pesanan.
+ * - pemakaian stok shift (semua petugas, bukan hanya PIC) dan hitung fisik harian degan (opsional) ikut disimpan
+ * - ditandai untuk ditinjau admin (shift tidak masuk gaji sampai ditinjau) bila: ada petugas tidak terjadwal,
+ *   rekap susulan, posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
  *   atau shift POS belum ditutup kasir
+ * - peringatan saja (warning_reason, shift tetap masuk gaji): online food diisi manual, pemakaian membuat stok minus
  * - 1 rekap per (outlet, tanggal, shift); 1 orang dibayar maks. 1x per (tanggal, shift)
  */
 class RecapSubmission
@@ -35,16 +40,19 @@ class RecapSubmission
         private EmployeePinVerifier $verifier,
         private Geofence $geofence,
         private PosSales $posSales,
+        private StockLedger $ledger,
     ) {}
 
     /**
      * @param  array<string, mixed>  $amounts  nominal & jam (sudah tervalidasi)
      * @param  list<array{code: string, pin: string}>  $staff  rekan yang mengonfirmasi dengan kode + PIN
      * @param  array{latitude: ?float, longitude: ?float, accuracy: ?float}|null  $location  posisi HP
+     * @param  array<int|string, mixed>  $usage  pemakaian stok shift: stock_item_id => jumlah
+     * @param  array<int|string, mixed>  $dailyCount  hitung fisik harian (opsional): stock_item_id => jumlah fisik
      *
      * @throws ValidationException
      */
-    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null): BookkeepingEntry
+    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = []): BookkeepingEntry
     {
         $open = $this->resolver->find($outlet, $outletShiftId, $date)
             ?? throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini tidak sedang dibuka untuk rekap atau sudah direkap.']);
@@ -105,7 +113,7 @@ class RecapSubmission
             throw ValidationException::withMessages(['staff' => $alreadyPaid->pluck('employee.code')->implode(', ').' sudah tercatat bertugas di shift ini pada rekap lain.']);
         }
 
-        [$amounts, $posReason] = $this->withPosSales($outlet, $shift, $date, $amounts);
+        [$amounts, $posReason, $warnings] = $this->withPosSales($outlet, $shift, $date, $amounts);
 
         try {
             [$position, $locationReason] = $this->checkLocation($outlet, $location);
@@ -116,7 +124,15 @@ class RecapSubmission
                 $posReason,
             ]);
 
-            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position) {
+            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount) {
+                $day = CarbonImmutable::parse($date);
+                // Pemakaian dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
+                $negative = $this->ledger->recordShiftUsage($outlet, $day, $shift->id, $usage, $actor);
+                $this->ledger->recordDailyCount($outlet, $day, $shift->id, $dailyCount, $actor);
+                if ($negative) {
+                    $warnings[] = 'Stok jadi minus setelah pemakaian: '.implode(', ', $negative).' (barang masuk belum dicatat PIC?)';
+                }
+
                 $entry = BookkeepingEntry::create($amounts + $position + [
                     'outlet_id' => $outlet->id,
                     'outlet_shift_id' => $shift->id,
@@ -125,6 +141,7 @@ class RecapSubmission
                     'submitted_by_employee_id' => $actor->id,
                     'is_flagged' => $reasons !== [],
                     'flag_reason' => $reasons ? implode(' · ', $reasons) : null,
+                    'warning_reason' => $warnings ? implode(' · ', $warnings) : null,
                 ]);
                 $entry->participants()->createMany($participants);
 
@@ -136,30 +153,29 @@ class RecapSubmission
     }
 
     /**
-     * Ganti total transaksi dengan angka POS bila outlet terhubung ke POS.
+     * Ganti total transaksi & online food dengan angka POS bila outlet terhubung ke POS.
      *
      * @param  array<string, mixed>  $amounts
-     * @return array{0: array<string, mixed>, 1: ?string} [nominal, alasan ditandai]
+     * @return array{0: array<string, mixed>, 1: ?string, 2: list<string>} [nominal, alasan ditandai, peringatan]
      */
     private function withPosSales(Outlet $outlet, OutletShift $shift, string $date, array $amounts): array
     {
+        $typedOnline = array_filter(array_intersect_key($amounts, BookkeepingEntry::ONLINE_FIELDS), fn ($v) => (int) $v > 0) !== [];
         if (! PosSales::isEnabledFor($outlet)) {
-            return [$amounts, null];
+            return [$amounts, null, $typedOnline ? ['Online food diisi manual (outlet belum terhubung POS)'] : []];
         }
 
         try {
             $sales = $this->posSales->forShift($outlet, $shift, $date);
         } catch (PosUnavailableException $e) {
-            return [$amounts, 'Transaksi diisi manual, POS gagal: '.$e->getMessage()];
+            return [$amounts, 'Transaksi diisi manual, POS gagal: '.$e->getMessage(), $typedOnline ? ['Online food diisi manual karena POS gagal'] : []];
         }
 
-        // POS mencatat penjualan lewat metode ini, tetapi kolomnya di rekap 0 → kemungkinan lupa diisi.
+        // POS mencatat penjualan QRIS, tetapi kolomnya di rekap 0 → kemungkinan lupa diisi.
         $missing = [];
-        foreach (BookkeepingEntry::NON_CASH_FIELDS as $field => $posMethod) {
-            $posAmount = (int) ($sales['payments'][$posMethod] ?? 0);
-            if ($posAmount > 0 && (int) ($amounts[$field] ?? 0) === 0) {
-                $missing[] = BookkeepingEntry::RECEIPT_FIELDS[$field].' (POS Rp'.number_format($posAmount, 0, ',', '.').')';
-            }
+        $posQris = (int) ($sales['payments'][BookkeepingEntry::NON_CASH_FIELDS['qris']] ?? 0);
+        if ($posQris > 0 && (int) ($amounts['qris'] ?? 0) === 0) {
+            $missing[] = 'QRIS (POS Rp'.number_format($posQris, 0, ',', '.').')';
         }
         $reasons = array_filter([
             $sales['open'] ? 'Shift POS belum ditutup kasir saat rekap dikirim' : null,
@@ -167,8 +183,10 @@ class RecapSubmission
         ]);
 
         return [
-            ['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']] + $amounts,
+            ['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']]
+            + PosSales::onlineAmounts($sales['payments']) + $amounts,
             $reasons ? implode(' · ', $reasons) : null,
+            [],
         ];
     }
 

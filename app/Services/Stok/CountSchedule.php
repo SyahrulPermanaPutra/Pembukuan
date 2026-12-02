@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Jadwal stok opname mingguan. Opname dilakukan pada hari opname (default Minggu);
+ * Jadwal stok opname mingguan. Opname dilakukan pada hari opname (default Jumat pagi);
  * bila terlewat, masih bisa disusulkan sampai `stok.count_grace_days` hari sesudahnya.
  */
 class CountSchedule

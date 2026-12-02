@@ -34,6 +34,14 @@ class BookkeepingEntry extends Model
     public const NON_CASH_FIELDS = ['qris' => 'QRIS', 'gofood' => 'GoFood', 'grabfood' => 'GrabFood', 'spfood' => 'ShopeeFood'];
 
     /**
+     * Online food: nominal diambil dari POS (karyawan tidak mengisi bila outlet terhubung POS).
+     * Admin hanya memberi catatan per aplikasi (kolom {field}_note) dari cek aplikasinya.
+     *
+     * @var array<string, string> kolom => nama metode bayar di POS XenPOS
+     */
+    public const ONLINE_FIELDS = ['gofood' => 'GoFood', 'grabfood' => 'GrabFood', 'spfood' => 'ShopeeFood'];
+
+    /**
      * Bagian rekap yang dicentang manajer saat krosscek. Rekap dianggap "sudah dicek" bila semuanya dicentang.
      *
      * @return array<string, string> bagian => label
@@ -47,7 +55,8 @@ class BookkeepingEntry extends Model
         'outlet_id', 'entry_date', 'outlet_shift_id', 'employee_id', 'start_time', 'end_time',
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',
         'created_by', 'submitted_by_employee_id', 'latitude', 'longitude', 'distance_m',
-        'is_flagged', 'flag_reason', 'pos_synced_at', 'pos_transaction_count',
+        'is_flagged', 'flag_reason', 'warning_reason', 'pos_synced_at', 'pos_transaction_count',
+        'gofood_note', 'grabfood_note', 'spfood_note',
     ];
 
     // 'selisih' sengaja TIDAK fillable: selalu dihitung server.

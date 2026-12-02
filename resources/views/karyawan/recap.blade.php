@@ -14,7 +14,7 @@
   </form>
 </div>
 
-@foreach (['staff', 'outlet_id', 'shift_key', 'outlet_shift_id'] as $key)
+@foreach (['staff', 'outlet_id', 'shift_key', 'outlet_shift_id', 'items', 'daily_count'] as $key)
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
@@ -100,15 +100,66 @@
       @error('transaksi') <p class="err">{{ $message }}</p> @enderror
       <div class="form-row">
         @foreach ($receiptFields as $name => $label)
+          {{-- Online food dari POS (diambil ulang saat dikirim); admin mengecek di aplikasinya. --}}
+          @php($fromPos = is_array($pos) && array_key_exists($name, \App\Models\BookkeepingEntry::ONLINE_FIELDS))
           <div>
-            <label for="{{ $name }}">{{ $label }}</label>
-            <input type="text" class="money" id="{{ $name }}" name="{{ $name }}" inputmode="numeric" placeholder="0" value="{{ old($name) }}">
+            <label for="{{ $name }}">{{ $label }} @if ($fromPos)<span class="badge badge-ok">dari POS</span>@endif</label>
+            @if ($fromPos)
+              <input type="text" class="money" id="{{ $name }}" name="{{ $name }}" inputmode="numeric" value="{{ \App\Services\Kasir\PosSales::onlineAmounts($pos['payments'])[$name] }}" readonly>
+            @else
+              <input type="text" class="money" id="{{ $name }}" name="{{ $name }}" inputmode="numeric" placeholder="0" value="{{ old($name) }}">
+            @endif
             @error($name) <p class="err">{{ $message }}</p> @enderror
           </div>
         @endforeach
       </div>
       <div class="recap-selisih" id="sel"><span>Selisih</span><output id="selv">Rp 0</output></div>
     </div>
+
+    @php($q = fn ($n) => \App\Services\Stok\Quantity::format($n))
+    @if ($usageItems->isNotEmpty())
+      <div class="card">
+        <h3>Pemakaian stok shift ini</h3>
+        <p class="small muted" style="margin-top:0">Isi jumlah barang yang terpakai selama shift. Barang yang tidak dipakai biarkan kosong.</p>
+        @error('usage.*') <p class="err">{{ $message }}</p> @enderror
+        <table class="data-table">
+          <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th></tr></thead>
+          <tbody>
+            @foreach ($usageItems as $row)
+              @php($item = $row['item'])
+              <tr>
+                <td><label for="usage-{{ $item->id }}" style="margin:0; font-weight:400">{{ $item->name }}</label></td>
+                <td class="num small muted">{{ $q($row['quantity']) }} {{ $item->unit }}</td>
+                <td class="num"><input class="qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
+                  min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})"></td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+    @endif
+
+    @if ($dailyCountItems->isNotEmpty())
+      <details class="card" @if (array_filter(old('daily_count', []), 'filled')) open @endif>
+        <summary style="cursor:pointer"><strong>Hitung fisik degan</strong> <span class="small muted">· isi hanya bila ada arahan owner/admin/PIC</span></summary>
+        <p class="small muted">Stok di bawah akan disetel ke jumlah yang kamu hitung (setelah pemakaian shift ini). Biarkan kosong bila tidak diminta.</p>
+        @error('daily_count.*') <p class="err">{{ $message }}</p> @enderror
+        <table class="data-table">
+          <thead><tr><th>Barang</th><th class="num">Stok sistem</th><th class="num">Fisik</th></tr></thead>
+          <tbody>
+            @foreach ($dailyCountItems as $row)
+              @php($item = $row['item'])
+              <tr>
+                <td><label for="count-{{ $item->id }}" style="margin:0; font-weight:400">{{ $item->name }}</label></td>
+                <td class="num small muted">{{ $q($row['quantity']) }} {{ $item->unit }}</td>
+                <td class="num"><input class="qty" id="count-{{ $item->id }}" type="number" name="daily_count[{{ $item->id }}]" value="{{ old("daily_count.{$item->id}") }}"
+                  min="0" step="0.01" inputmode="decimal" aria-label="Jumlah fisik {{ $item->name }} ({{ $item->unit }})"></td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </details>
+    @endif
 
     <div class="card">
       <h3>Petugas shift</h3>
@@ -184,9 +235,10 @@
     });
 
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu sebelum dikirim (isi 0 bila memang tidak ada).
+    // Online food dari POS (readonly) tidak ditanyakan.
     const mustFill = @json(collect(array_keys(\App\Models\BookkeepingEntry::NON_CASH_FIELDS))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
     form.addEventListener('submit', e => {
-      const empty = Object.keys(mustFill).filter(id => document.getElementById(id).value.trim() === '');
+      const empty = Object.keys(mustFill).filter(id => !document.getElementById(id).readOnly && document.getElementById(id).value.trim() === '');
       if (empty.length === 0) return;
       const names = empty.map(id => mustFill[id]).join(', ');
       if (!confirm(`${names} belum diisi.\n\nKalau memang tidak ada penjualan, isi 0.\nTetap kirim dengan Rp0?`)) {

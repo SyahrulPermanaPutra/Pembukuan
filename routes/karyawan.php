@@ -57,11 +57,9 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
         Route::put('/profil', [ProfileController::class, 'update'])->name('profile.update');
         Route::post('/profil/pin', [ProfileController::class, 'requestPinChange'])->middleware('throttle:pin-change')->name('profile.pin');
 
-        // Stok outlet: pemakaian harian, barang masuk, transfer antar outlet, opname mingguan
+        // Stok outlet (PIC): barang masuk, transfer antar outlet, opname mingguan. Pemakaian diisi di form rekap.
         Route::prefix('stok')->name('stock.')->group(function () {
             Route::get('/', [StockController::class, 'index'])->name('index');
-            Route::get('/pemakaian', [StockController::class, 'create'])->defaults('type', 'usage')->name('usage');
-            Route::post('/pemakaian', [StockController::class, 'store'])->defaults('type', 'usage')->middleware('throttle:stock')->name('usage.store');
             Route::get('/masuk', [StockController::class, 'create'])->defaults('type', 'in')->name('in');
             Route::post('/masuk', [StockController::class, 'store'])->defaults('type', 'in')->middleware('throttle:stock')->name('in.store');
             Route::delete('/catatan/{stockMovement}', [StockController::class, 'destroy'])->name('destroy');

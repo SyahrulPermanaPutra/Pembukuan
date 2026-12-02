@@ -49,6 +49,7 @@ class StockItemResource extends Resource
                     ->helperText('Dipakai untuk outlet yang belum punya batas minimum sendiri (saat barang/outlet baru dibuat).'),
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
                 Toggle::make('is_active')->label('Aktif (tampil di portal & opname)')->default(true)->inline(false),
+                Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan)')->default(false)->inline(false),
             ]);
     }
 
@@ -62,6 +63,7 @@ class StockItemResource extends Resource
                 TextColumn::make('category')->label('Kategori')->placeholder('—')->searchable(),
                 TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: 2, locale: 'id')->alignEnd(),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
+                ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),

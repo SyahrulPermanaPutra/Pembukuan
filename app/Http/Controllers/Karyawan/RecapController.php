@@ -7,17 +7,22 @@ use App\Http\Requests\Karyawan\StoreRecapRequest;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Outlet;
+use App\Models\StockItem;
+use App\Models\StockLevel;
 use App\Services\Kasir\PosSales;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Kasir\RecapSubmission;
+use App\Services\Stok\AutoUsage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
  * Rekap pembukuan per shift dari HP karyawan.
  * Outlet default = outlet jadwal hari ini; shift & tanggal kerja ditentukan server.
- * Total transaksi ditampilkan dari POS (bila outlet terhubung) dan diambil ulang saat dikirim.
+ * Total transaksi & online food ditampilkan dari POS (bila outlet terhubung) dan diambil ulang saat dikirim.
+ * Form juga berisi pemakaian stok shift (semua petugas) dan hitung fisik harian degan (opsional).
  * Karyawan hanya melihat rekap yang ia ikuti, tanpa bisa mengubahnya.
  */
 class RecapController extends Controller
@@ -47,6 +52,9 @@ class RecapController extends Controller
             'pos' => $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null,
             'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
+            // Barang pemakaian otomatis (dari POS) tidak diinput.
+            'usageItems' => $selected ? $this->stockRows($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item'], $outlet))->values() : collect(),
+            'dailyCountItems' => $selected ? $this->stockRows($outlet)->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
             'mine' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
                 ->where('employee_id', $employee->id)->latest('work_date')->limit(10)->get(),
         ]);
@@ -66,10 +74,25 @@ class RecapController extends Controller
             $request->validated('staff') ?? [],
             $request->ip(),
             $request->location(),
+            $request->usage(),
+            $request->dailyCount(),
         );
 
         return redirect()->route('karyawan.recap.create', ['outlet' => $outlet->id])
             ->with('status', 'Pembukuan tersimpan. Terima kasih!')
             ->with('details', $entry->is_flagged ? ['Rekap ini akan ditinjau admin: '.$entry->flag_reason] : null);
+    }
+
+    /**
+     * Barang aktif + stok tercatat outlet.
+     *
+     * @return Collection<int, array{item: StockItem, quantity: float}>
+     */
+    private function stockRows(Outlet $outlet): Collection
+    {
+        $levels = StockLevel::where('outlet_id', $outlet->id)->pluck('quantity', 'stock_item_id');
+
+        return StockItem::active()->ordered()->get()
+            ->map(fn (StockItem $item) => ['item' => $item, 'quantity' => (float) ($levels[$item->id] ?? 0)]);
     }
 }

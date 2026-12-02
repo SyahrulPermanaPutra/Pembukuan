@@ -6,8 +6,9 @@
 
 return [
 
-    // Hari stok opname di portal karyawan (ISO: 1 = Senin … 7 = Minggu).
-    'count_weekday' => (int) env('STOK_COUNT_WEEKDAY', 7),
+    // Hari stok opname di portal karyawan (ISO: 1 = Senin … 7 = Minggu). Default Jumat: dihitung pagi
+    // sebelum buka = stok akhir Kamis malam; pemakaian hari Jumat tetap dicatat di atasnya.
+    'count_weekday' => (int) env('STOK_COUNT_WEEKDAY', 5),
 
     // Opname yang terlewat masih bisa disusulkan sampai sekian hari setelah hari opname.
     'count_grace_days' => (int) env('STOK_COUNT_GRACE_DAYS', 2),

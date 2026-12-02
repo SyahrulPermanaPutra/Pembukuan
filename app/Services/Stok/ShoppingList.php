@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * - Barang lain / outlet tanpa POS: dari pemakaian yang dicatat PIC.
  * - Faktor musim = total porsi POS minggu yang sama tahun lalu ÷ rata-rata mingguan 4 minggu
  *   sebelumnya (tahun lalu), dibatasi 0,5–2. Tanpa data setahun lalu yang lengkap = 1.
- * Stok tercatat sudah disetel ke hitung fisik saat opname Minggu, jadi dibuka Senin = sisa fisik.
+ * Stok tercatat sudah disetel ke hitung fisik saat opname Jumat (+ pemakaian sesudahnya), jadi dibuka Senin ≈ sisa fisik.
  */
 class ShoppingList
 {

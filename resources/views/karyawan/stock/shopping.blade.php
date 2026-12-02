@@ -12,7 +12,7 @@
   <h3>Untuk minggu {{ $list['week_start']->translatedFormat('d M') }} – {{ $list['week_end']->translatedFormat('d M') }}</h3>
   <p class="small muted" style="margin-top:0">
     Perkiraan dari pemakaian 4 minggu terakhir{{ $list['factor_known'] ? ' dan pola minggu yang sama tahun lalu' : '' }}, ditambah stok minimum, dikurangi stok sekarang.
-    Paling tepat dilihat setelah opname Minggu.
+    Paling tepat dilihat setelah opname Jumat.
   </p>
   @if ($needed->isEmpty())
     <p class="center muted">Semua barang masih cukup untuk seminggu.</p>

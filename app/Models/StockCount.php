@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 
 /**
- * Stok opname (hitung fisik) satu outlet pada satu tanggal, biasanya hari Minggu.
+ * Stok opname (hitung fisik) satu outlet pada satu tanggal, biasanya Jumat pagi.
  */
 class StockCount extends Model
 {

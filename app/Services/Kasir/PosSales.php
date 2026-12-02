@@ -98,7 +98,7 @@ class PosSales
     /**
      * Untuk tampilan form rekap: sama dengan forShift, disimpan di cache 1 menit.
      *
-     * @return array{transaksi: int, count: int, open: bool}|string string = alasan gagal
+     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>}|string string = alasan gagal
      */
     public function preview(Outlet $outlet, OutletShift $shift, string $date): array|string
     {
@@ -110,14 +110,26 @@ class PosSales
     }
 
     /**
-     * Isi ulang total transaksi rekap dari POS (aksi admin).
+     * Nominal GoFood/GrabFood/ShopeeFood rekap dari total per metode bayar POS.
+     *
+     * @param  array<string, int>  $payments
+     * @return array<string, int> kolom rekap => nominal
+     */
+    public static function onlineAmounts(array $payments): array
+    {
+        return array_map(fn (string $method) => max(0, (int) ($payments[$method] ?? 0)), BookkeepingEntry::ONLINE_FIELDS);
+    }
+
+    /**
+     * Isi ulang total transaksi & online food rekap dari POS (aksi admin).
      *
      * @throws PosUnavailableException
      */
     public function sync(BookkeepingEntry $entry): BookkeepingEntry
     {
         $sales = $this->forShift($entry->outlet, $entry->outletShift, $entry->entry_date->toDateString());
-        $entry->update(['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']]);
+        $entry->update(['transaksi' => $sales['transaksi'], 'pos_synced_at' => now(), 'pos_transaction_count' => $sales['count']]
+            + self::onlineAmounts($sales['payments']));
 
         return $entry;
     }

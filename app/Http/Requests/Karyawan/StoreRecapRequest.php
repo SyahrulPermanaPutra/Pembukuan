@@ -9,6 +9,7 @@ use Illuminate\Validation\Rule;
 /**
  * Rekap pembukuan dari HP karyawan. Pengirim otomatis petugas pertama; rekan satu shift
  * (opsional) mengisi kode + PIN. Posisi HP ikut dikirim untuk dicek terhadap geofence outlet.
+ * Ikut dikirim: pemakaian stok shift (usage) dan hitung fisik harian degan (daily_count, opsional).
  * Shift/tanggal kerja & PIN rekan divalidasi di RecapSubmission.
  */
 class StoreRecapRequest extends FormRequest
@@ -45,6 +46,10 @@ class StoreRecapRequest extends FormRequest
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'accuracy' => ['nullable', 'numeric', 'min:0'],
+            'usage' => ['array', 'max:200'],
+            'usage.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'daily_count' => ['array', 'max:50'],
+            'daily_count.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
         ];
 
         foreach (BookkeepingEntry::MONEY_FIELDS as $f) {
@@ -73,6 +78,22 @@ class StoreRecapRequest extends FormRequest
     }
 
     /**
+     * @return array<int|string, mixed> stock_item_id => jumlah
+     */
+    public function usage(): array
+    {
+        return $this->validated('usage') ?? [];
+    }
+
+    /**
+     * @return array<int|string, mixed> stock_item_id => jumlah fisik
+     */
+    public function dailyCount(): array
+    {
+        return $this->validated('daily_count') ?? [];
+    }
+
+    /**
      * @return array{latitude: ?float, longitude: ?float, accuracy: ?float}
      */
     public function location(): array
@@ -93,6 +114,8 @@ class StoreRecapRequest extends FormRequest
             'staff' => 'rekan petugas',
             'staff.*.code' => 'kode petugas',
             'staff.*.pin' => 'PIN petugas',
+            'usage.*' => 'jumlah pemakaian',
+            'daily_count.*' => 'jumlah hitung fisik',
         ];
     }
 }

@@ -1,6 +1,5 @@
 @extends('layouts.karyawan')
 
-@php($isUsage = $type === \App\Enums\StockMovementType::Usage)
 @section('title', $type->label())
 @section('container-class', 'narrow')
 
@@ -10,13 +9,9 @@
 
 <div class="card">
   <p class="muted small" style="margin-top:0">
-    @if ($isUsage)
-      Isi jumlah barang yang terpakai. Barang yang tidak dipakai biarkan kosong.
-    @else
-      Isi jumlah barang yang datang (dari supplier/gudang). Untuk barang dari outlet lain, gunakan menu Transfer.
-    @endif
+    Isi jumlah barang yang datang (dari supplier/gudang). Untuk barang dari outlet lain, gunakan menu Transfer.
   </p>
-  <form method="post" action="{{ route($isUsage ? 'karyawan.stock.usage.store' : 'karyawan.stock.in.store') }}">
+  <form method="post" action="{{ route('karyawan.stock.in.store') }}">
     @csrf
     <input type="hidden" name="outlet_id" value="{{ $outlet->id }}">
     <label for="date">Tanggal</label>
@@ -57,7 +52,7 @@
     @endif
 
     <label for="note">Catatan (opsional)</label>
-    <input id="note" type="text" name="note" value="{{ old('note') }}" maxlength="255" placeholder="{{ $isUsage ? 'mis. shift pagi' : 'mis. nota supplier #123' }}">
+    <input id="note" type="text" name="note" value="{{ old('note') }}" maxlength="255" placeholder="mis. nota supplier #123">
     <button class="btn btn-block" type="submit">Simpan {{ strtolower($type->label()) }}</button>
   </form>
 </div>

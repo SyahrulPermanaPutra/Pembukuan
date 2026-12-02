@@ -62,8 +62,18 @@ class BookkeepingEntryForm
                     ->columns(3)
                     ->schema([
                         $money('transaksi', 'Total transaksi'),
-                        ...collect(BookkeepingEntry::RECEIPT_FIELDS)->map(fn (string $label, string $name) => $money($name, $label))->values()->all(),
+                        // Online food dari POS: tidak bisa diubah; admin memberi catatan di bagian bawah.
+                        ...collect(BookkeepingEntry::RECEIPT_FIELDS)->map(fn (string $label, string $name) => array_key_exists($name, BookkeepingEntry::ONLINE_FIELDS)
+                            ? $money($name, $label)->disabled(fn (?BookkeepingEntry $record) => $record?->pos_synced_at !== null)
+                                ->helperText(fn (?BookkeepingEntry $record) => $record?->pos_synced_at ? 'Dari POS (ubah lewat "Ambil dari POS")' : null)
+                            : $money($name, $label))->values()->all(),
                     ]),
+                Section::make('Catatan online food')
+                    ->description('Hasil cek di aplikasi GoFood / GrabFood / ShopeeFood (mis. uang cair, pesanan batal). Nominal tetap dari POS.')
+                    ->columns(3)
+                    ->schema(collect(BookkeepingEntry::ONLINE_FIELDS)->map(fn (string $method, string $field) => TextInput::make("{$field}_note")
+                        ->label("Catatan {$method}")->maxLength(255))->values()->all())
+                    ->hiddenOn('create'),
                 Section::make('Krosscek manajer')
                     ->description('Bagian yang sudah dicentang cocok oleh manajer. Centang bagian yang angkanya diedit akan dihapus agar dicek ulang.')
                     ->schema([
@@ -85,6 +95,7 @@ class BookkeepingEntryForm
                     ->schema([
                         Toggle::make('is_flagged')->label('Perlu ditinjau'),
                         TextInput::make('flag_reason')->label('Alasan')->maxLength(255),
+                        TextEntry::make('warning_reason')->label('Peringatan (shift tetap masuk gaji)')->placeholder('—')->columnSpanFull(),
                     ])
                     ->visibleOn('edit'),
             ]);

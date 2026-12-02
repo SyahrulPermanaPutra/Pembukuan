@@ -25,8 +25,9 @@ use Illuminate\Validation\ValidationException;
  * disertai baris buku stok (stock_movements) dalam satu transaksi.
  *
  * Aturan:
- *  - Karyawan hanya boleh mengubah stok outlet yang menjadi tanggung jawabnya (OutletRole::StockKeeper).
- *  - Pemakaian & transfer keluar tidak boleh melebihi stok yang tercatat.
+ *  - Karyawan hanya boleh mengubah stok outlet yang menjadi tanggung jawabnya (OutletRole::StockKeeper),
+ *    kecuali pemakaian & hitung fisik harian dari form rekap shift (recordShiftUsage, recordDailyCount) oleh petugas shift.
+ *  - Transfer keluar tidak boleh melebihi stok yang tercatat; pemakaian dari rekap boleh minus (jadi peringatan rekap).
  *  - Transfer: stok asal berkurang saat dikirim, stok tujuan bertambah saat diterima oleh
  *    penanggung jawab outlet tujuan (bukan pengirimnya sendiri).
  *  - Opname: stok disetel ke hasil hitung fisik; selisihnya dicatat sebagai pergerakan "count".
@@ -72,6 +73,82 @@ class StockLedger
             AuditLog::record("stock_{$type->value}", "outlet:{$outlet->id}", count($quantities).' barang');
 
             return count($quantities);
+        });
+    }
+
+    /**
+     * Pemakaian satu shift dari form rekap pembukuan: diisi petugas shift (bukan hanya PIC).
+     * Saldo boleh minus (mis. barang masuk belum dicatat PIC); barang yang jadi minus dikembalikan
+     * untuk peringatan rekap. Dipanggil di dalam transaksi rekap.
+     *
+     * @param  array<int|string, float|int|string|null>  $quantities  stock_item_id => jumlah (kosong/0 dilewati)
+     * @return list<string> barang yang saldonya jadi minus, mis. "Gula (-2 kg)"
+     */
+    public function recordShiftUsage(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, Employee $actor): array
+    {
+        $quantities = $this->cleanQuantities($quantities);
+        if ($quantities === []) {
+            return [];
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities, $actor) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $this->ensureNotAutomatic($outlet, $levels);
+            $this->ensureUsageNotRecorded($outlet, $date, $outletShiftId);
+
+            $negative = [];
+            foreach ($quantities as $itemId => $qty) {
+                $level = $levels[$itemId];
+                $this->move($level, StockMovementType::Usage, -$qty, $date, $actor, ['note' => 'Rekap shift', 'outlet_shift_id' => $outletShiftId]);
+                if ($level->quantity < 0) {
+                    $negative[] = "{$level->item->name} (".Quantity::format($level->quantity)." {$level->item->unit})";
+                }
+            }
+            AuditLog::record('stock_usage', "outlet:{$outlet->id}", count($quantities).' barang · rekap shift');
+
+            return $negative;
+        });
+    }
+
+    /**
+     * Hitung fisik harian barang daily_count (degan) dari form rekap, opsional dan hanya bila ada arahan
+     * owner/admin/PIC. Stok disetel ke jumlah fisik; selisihnya dicatat sebagai pergerakan "count"
+     * (bukan pemakaian, jadi tidak ikut prediksi belanja). Dipanggil sesudah pemakaian shift dicatat.
+     *
+     * @param  array<int|string, float|int|string|null>  $physical  stock_item_id => jumlah fisik (kosong dilewati)
+     * @return int jumlah barang yang dihitung
+     */
+    public function recordDailyCount(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $physical, Employee $actor): int
+    {
+        $physical = array_filter($physical, fn ($qty) => $qty !== null && $qty !== '');
+        if ($physical === []) {
+            return 0;
+        }
+        foreach ($physical as $qty) {
+            if (! is_numeric($qty) || $qty < 0) {
+                throw ValidationException::withMessages(['daily_count' => 'Jumlah hitung fisik harus angka 0 atau lebih.']);
+            }
+        }
+        $allowed = StockItem::active()->where('daily_count', true)->whereKey(array_keys($physical))->pluck('id')->all();
+        if (count($allowed) !== count($physical)) {
+            throw ValidationException::withMessages(['daily_count' => 'Ada barang yang tidak bisa dihitung fisik harian.']);
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $physical, $actor) {
+            $levels = $this->lockLevels($outlet, array_map('intval', array_keys($physical)));
+            foreach ($physical as $itemId => $qty) {
+                $level = $levels[(int) $itemId];
+                $difference = round((float) $qty - $level->quantity, 2);
+                if ($difference != 0) {
+                    $this->move($level, StockMovementType::Count, $difference, $date, $actor, [
+                        'note' => 'Hitung fisik harian (rekap shift) · sistem '.Quantity::format($level->quantity).' → fisik '.Quantity::format((float) $qty),
+                        'outlet_shift_id' => $outletShiftId,
+                    ]);
+                }
+            }
+            AuditLog::record('stock_daily_count', "outlet:{$outlet->id}", count($physical).' barang');
+
+            return count($physical);
         });
     }
 
@@ -315,6 +392,8 @@ class StockLedger
 
     /**
      * Simpan hasil stok opname. Semua barang aktif wajib dihitung.
+     * Opname dilakukan pagi sebelum buka (Jumat pagi = stok akhir Kamis malam); pemakaian shift hari itu
+     * baru tercatat sesudahnya lewat rekap, jadi otomatis mengurangi dari hasil hitung fisik.
      *
      * @param  array<int|string, float|int|string|null>  $physical  stock_item_id => jumlah fisik
      */
@@ -581,6 +660,9 @@ class StockLedger
 
     private function countedAfter(int $outletId, CarbonInterface $moment): bool
     {
-        return StockCount::where('outlet_id', $outletId)->where('created_at', '>=', $moment)->exists();
+        return StockCount::where('outlet_id', $outletId)->where('created_at', '>=', $moment)->exists()
+            // hitung fisik harian (tanpa stock_count) juga mengunci catatan sebelumnya
+            || StockMovement::where('outlet_id', $outletId)->where('type', StockMovementType::Count)
+                ->whereNull('stock_count_id')->where('created_at', '>=', $moment)->exists();
     }
 }
