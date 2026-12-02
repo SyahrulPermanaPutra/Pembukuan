@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Pemakaian harian otomatis untuk barang di config `stok.auto_usage` (Cup, Cup Teh, Yakult, Madu),
+ * Pemakaian harian otomatis untuk barang di config `stok.auto_usage` (Cup, Cup Teh, Yakult, Madu, Degan Ijo),
  * dihitung dari penjualan POS yang sudah disinkron (pos_item_sales): setiap porsi menu yang namanya
  * cocok dengan pola barang = 1 satuan barang itu. Menu baru di POS otomatis ikut bila namanya cocok.
  *
@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  * - Hanya outlet yang terhubung ke POS; outlet lain tetap input manual.
  * - Dicatat sekali per outlet + tanggal (lihat StockLedger::recordAutomaticUsage); refund yang
  *   menyusul setelah hari itu tercatat tidak mengubahnya lagi.
+ * - Hitung fisik harian (malam, dari rekap) barang otomatis: penjualan hari itu sampai saat hitung dicatat
+ *   dulu (recordBeforeCount), lalu stok disetel ke fisik; sinkron malam tidak mengurangi barang itu lagi.
  */
 class AutoUsage
 {
@@ -31,7 +33,21 @@ class AutoUsage
      */
     public static function covers(StockItem $item, Outlet $outlet): bool
     {
-        return self::enabled() && $outlet->pos_outlet_id !== null && array_key_exists($item->name, config('stok.auto_usage'));
+        return self::enabled() && $outlet->pos_outlet_id !== null
+            && in_array(mb_strtolower($item->name), array_map('mb_strtolower', array_keys(config('stok.auto_usage'))), true);
+    }
+
+    /**
+     * Saat hitung fisik harian: catat penjualan POS hari itu (sudah disinkron) untuk barang otomatis
+     * yang dihitung, supaya selisih hitung fisik hanya berisi barang hilang/salah hitung.
+     *
+     * @param  list<int>  $itemIds  barang otomatis yang dihitung fisik
+     */
+    public function recordBeforeCount(Outlet $outlet, CarbonImmutable $date, array $itemIds): int
+    {
+        $quantities = array_intersect_key($this->quantities($outlet, $date, $date), array_flip($itemIds));
+
+        return $this->ledger->recordAutomaticUsage($outlet, $date, $quantities, beforeDailyCount: true);
     }
 
     /**
@@ -41,8 +57,9 @@ class AutoUsage
      */
     public function quantities(Outlet $outlet, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $patterns = config('stok.auto_usage');
-        $itemIds = StockItem::whereIn('name', array_keys($patterns))->pluck('id', 'name');
+        $patterns = array_change_key_case(config('stok.auto_usage'), CASE_LOWER);
+        $itemIds = StockItem::all(['id', 'name'])->filter(fn (StockItem $i) => isset($patterns[mb_strtolower($i->name)]))
+            ->mapWithKeys(fn (StockItem $i) => [mb_strtolower($i->name) => $i->id]);
 
         $totals = [];
         $sales = DB::table('pos_item_sales')->where('outlet_id', $outlet->id)

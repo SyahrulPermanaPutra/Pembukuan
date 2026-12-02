@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 /**
  * Salin penjualan per menu dari POS untuk semua outlet yang terhubung.
  * Default: 7 hari terakhir sampai kemarin (refund yang menyusul ikut terbarui).
- * Setelah itu pemakaian otomatis (Cup, Cup Teh, Yakult, Madu) dicatat untuk tanggal yang belum tercatat.
+ * Setelah itu pemakaian otomatis (Cup, Cup Teh, Yakult, Madu, Degan Ijo) dicatat untuk tanggal yang belum tercatat.
  * Ambil riwayat 1 tahun sekali di awal: --from=<tanggal setahun lalu>.
  * Di hosting cPanel jalankan langsung dari Cron Jobs, sekali sehari:
  *   php ~/ops/artisan stok:sync-pos-sales

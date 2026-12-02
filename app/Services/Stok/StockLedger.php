@@ -138,13 +138,11 @@ class StockLedger
             $levels = $this->lockLevels($outlet, array_map('intval', array_keys($physical)));
             foreach ($physical as $itemId => $qty) {
                 $level = $levels[(int) $itemId];
-                $difference = round((float) $qty - $level->quantity, 2);
-                if ($difference != 0) {
-                    $this->move($level, StockMovementType::Count, $difference, $date, $actor, [
-                        'note' => 'Hitung fisik harian (rekap shift) · sistem '.Quantity::format($level->quantity).' → fisik '.Quantity::format((float) $qty),
-                        'outlet_shift_id' => $outletShiftId,
-                    ]);
-                }
+                // Selalu dicatat (walau selisih 0): jadi catatan sisa sistem vs fisik dan penanda hitung hari itu.
+                $this->move($level, StockMovementType::Count, round((float) $qty - $level->quantity, 2), $date, $actor, [
+                    'note' => 'Hitung fisik harian (rekap shift) · sistem '.Quantity::format($level->quantity).' → fisik '.Quantity::format((float) $qty),
+                    'outlet_shift_id' => $outletShiftId,
+                ]);
             }
             AuditLog::record('stock_daily_count', "outlet:{$outlet->id}", count($physical).' barang');
 
@@ -153,29 +151,38 @@ class StockLedger
     }
 
     /**
-     * Pemakaian harian dari penjualan POS (tanpa shift & tanpa pelaku). Sekali per outlet + tanggal:
-     * bila sudah ada, tidak dicatat ulang. Tidak dicek cukup/tidaknya stok.
+     * Pemakaian harian dari penjualan POS (tanpa shift & tanpa pelaku). Tidak dicek cukup/tidaknya stok.
+     * - Sinkron malam: sekali per outlet + tanggal (bila sudah ada, tidak dicatat ulang). Barang yang hari itu
+     *   sudah dihitung fisik harian dilewati: hitungan malam sudah mencakup penjualannya.
+     * - $beforeDailyCount: dicatat dari rekap tepat sebelum hitung fisik harian, hanya barang yang dihitung.
      *
      * @param  array<int, float>  $quantities  stock_item_id => jumlah (0 dilewati)
      * @return int jumlah baris yang dicatat
      */
-    public function recordAutomaticUsage(Outlet $outlet, CarbonInterface $date, array $quantities): int
+    public function recordAutomaticUsage(Outlet $outlet, CarbonInterface $date, array $quantities, bool $beforeDailyCount = false): int
     {
         $quantities = array_filter($quantities, fn (float $qty) => $qty > 0);
         if ($quantities === []) {
             return 0;
         }
+        $nightlyNote = 'Dari penjualan POS';
 
-        return DB::transaction(function () use ($outlet, $date, $quantities) {
+        return DB::transaction(function () use ($outlet, $date, $quantities, $beforeDailyCount, $nightlyNote) {
             $levels = $this->lockLevels($outlet, array_keys($quantities));
-            $recorded = StockMovement::where('outlet_id', $outlet->id)->where('is_automatic', true)
-                ->whereDate('movement_date', $date->toDateString())->exists();
-            if ($recorded) {
+            $sameDay = fn () => StockMovement::where('outlet_id', $outlet->id)->whereDate('movement_date', $date->toDateString())
+                ->whereIn('stock_item_id', array_keys($quantities));
+            if (! $beforeDailyCount && $sameDay()->where('is_automatic', true)->where('note', $nightlyNote)->exists()) {
                 return 0;
             }
+            $skip = $sameDay()->where(fn ($q) => $q->where('is_automatic', true)
+                ->orWhere(fn ($q) => $q->where('type', StockMovementType::Count)->whereNull('stock_count_id')))
+                ->pluck('stock_item_id')->all();
+            $quantities = array_diff_key($quantities, array_flip($skip));
 
             foreach ($quantities as $itemId => $qty) {
-                $this->move($levels[$itemId], StockMovementType::Usage, -$qty, $date, null, ['note' => 'Dari penjualan POS', 'is_automatic' => true]);
+                $this->move($levels[$itemId], StockMovementType::Usage, -$qty, $date, null, [
+                    'note' => $beforeDailyCount ? 'Dari penjualan POS (sampai hitung fisik)' : $nightlyNote, 'is_automatic' => true,
+                ]);
             }
             AuditLog::record('stock_auto_usage', "outlet:{$outlet->id}", $date->toDateString().' · '.count($quantities).' barang');
 

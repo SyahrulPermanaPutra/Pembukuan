@@ -9,8 +9,11 @@ use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
+use App\Models\StockItem;
 use App\Services\Absensi\Geofence;
 use App\Services\Auth\EmployeePinVerifier;
+use App\Services\Stok\AutoUsage;
+use App\Services\Stok\PosItemSalesSync;
 use App\Services\Stok\StockLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -26,11 +29,13 @@ use Illuminate\Validation\ValidationException;
  * - total transaksi & GoFood/GrabFood/ShopeeFood diambil dari POS XenPOS bila outlet terhubung
  *   (input karyawan diabaikan; admin hanya memberi catatan per online food). POS gagal → angka dari form
  *   dipakai dan rekap ditandai. Karyawan mengisi cash, QRIS, TF pesanan.
- * - pemakaian stok shift (semua petugas, bukan hanya PIC) dan hitung fisik harian degan (opsional) ikut disimpan
+ * - pemakaian stok shift (semua petugas, bukan hanya PIC) dan hitung fisik harian degan (opsional) ikut disimpan;
+ *   barang otomatis yang dihitung (Degan Ijo): penjualan POS hari itu dicatat dulu (AutoUsage::recordBeforeCount)
  * - ditandai untuk ditinjau admin (shift tidak masuk gaji sampai ditinjau) bila: ada petugas tidak terjadwal,
  *   rekap susulan, posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
  *   atau shift POS belum ditutup kasir
- * - peringatan saja (warning_reason, shift tetap masuk gaji): online food diisi manual, pemakaian membuat stok minus
+ * - peringatan saja (warning_reason, shift tetap masuk gaji): online food diisi manual, pemakaian membuat stok minus,
+ *   penjualan POS gagal diambil saat hitung fisik barang otomatis
  * - 1 rekap per (outlet, tanggal, shift); 1 orang dibayar maks. 1x per (tanggal, shift)
  */
 class RecapSubmission
@@ -41,6 +46,8 @@ class RecapSubmission
         private Geofence $geofence,
         private PosSales $posSales,
         private StockLedger $ledger,
+        private AutoUsage $autoUsage,
+        private PosItemSalesSync $posItemSales,
     ) {}
 
     /**
@@ -114,6 +121,10 @@ class RecapSubmission
         }
 
         [$amounts, $posReason, $warnings] = $this->withPosSales($outlet, $shift, $date, $amounts);
+        [$autoCounted, $autoWarning] = $this->syncAutoCountedSales($outlet, $date, $dailyCount);
+        if ($autoWarning) {
+            $warnings[] = $autoWarning;
+        }
 
         try {
             [$position, $locationReason] = $this->checkLocation($outlet, $location);
@@ -124,10 +135,13 @@ class RecapSubmission
                 $posReason,
             ]);
 
-            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount) {
+            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoCounted) {
                 $day = CarbonImmutable::parse($date);
                 // Pemakaian dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
                 $negative = $this->ledger->recordShiftUsage($outlet, $day, $shift->id, $usage, $actor);
+                if ($autoCounted) {
+                    $this->autoUsage->recordBeforeCount($outlet, $day, $autoCounted);
+                }
                 $this->ledger->recordDailyCount($outlet, $day, $shift->id, $dailyCount, $actor);
                 if ($negative) {
                     $warnings[] = 'Stok jadi minus setelah pemakaian: '.implode(', ', $negative).' (barang masuk belum dicatat PIC?)';
@@ -188,6 +202,30 @@ class RecapSubmission
             $reasons ? implode(' · ', $reasons) : null,
             [],
         ];
+    }
+
+    /**
+     * Barang otomatis (dari POS) yang ikut dihitung fisik: sinkron penjualan POS hari itu dulu (di luar transaksi DB).
+     *
+     * @param  array<int|string, mixed>  $dailyCount
+     * @return array{0: list<int>, 1: ?string} [barang yang penjualannya dicatat sebelum hitung, peringatan]
+     */
+    private function syncAutoCountedSales(Outlet $outlet, string $date, array $dailyCount): array
+    {
+        $counted = array_keys(array_filter($dailyCount, fn ($qty) => $qty !== null && $qty !== ''));
+        $items = StockItem::whereKey($counted)->get()->filter(fn (StockItem $item) => AutoUsage::covers($item, $outlet));
+        if ($items->isEmpty()) {
+            return [[], null];
+        }
+
+        try {
+            $day = CarbonImmutable::parse($date);
+            $this->posItemSales->sync($outlet, $day, $day);
+        } catch (PosUnavailableException $e) {
+            return [[], 'Penjualan POS gagal diambil saat hitung fisik '.$items->pluck('name')->implode(', ').': penjualan hari ini masuk ke selisih hitung ('.$e->getMessage().')'];
+        }
+
+        return [$items->pluck('id')->all(), null];
     }
 
     /**

@@ -27,6 +27,7 @@ return [
         'Cup Teh' => '/\bes teh\b/i',   // "Es Teh Merakyat"
         'Yakult' => '/\byakult\b/i',    // "Es Degan Yakult - Cup", tambahan "Yakult"
         'Madu' => '/\bmadu\b/i',        // tambahan "Madu" (per sachet)
+        'Degan Ijo' => '/\bdegan\s+ijo\b/i', // "Degan Ijo Sedang/Besar", dijual utuh: 1 porsi = 1 butir
     ],
 
 ];
