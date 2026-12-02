@@ -35,7 +35,8 @@
         'home' => ['Beranda', [['Beranda', 'karyawan.home', 'karyawan.home']]],
         'absen' => ['Absen', [['Absensi', 'karyawan.attendance.index', 'karyawan.attendance.*']]],
         'rekap' => ['Rekap', array_values(array_filter([
-            ['Rekap Pembukuan', 'karyawan.recap.create', 'karyawan.recap.*'],
+            ['Rekap Pembukuan', 'karyawan.recap.create', 'karyawan.recap.create'],
+            ['Riwayat Shift', 'karyawan.recap.history', 'karyawan.recap.history'],
             $me->stockOutlets()->exists() ? ['Stok', 'karyawan.stock.index', 'karyawan.stock.*'] : null,
         ]))],
         'jadwal' => ['Jadwal', [

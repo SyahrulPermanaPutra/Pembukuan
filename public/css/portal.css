@@ -141,3 +141,43 @@ input.money { text-align: right; font-variant-numeric: tabular-nums; }
 .recap-selisih output { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .recap-selisih.zero output { color: var(--green); }
 .recap-selisih.off output { color: var(--danger); }
+
+/* Elemen ber-atribut hidden tetap tersembunyi walau kelasnya memberi display. */
+[hidden] { display: none !important; }
+input[readonly] { background: #F3F6F3; color: var(--muted); }
+
+/* Rekap 2 langkah: pembukuan -> stok */
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.recap-group { margin: 16px 0 0; padding-top: 12px; border-top: 1px dashed var(--line); font-weight: 700; font-size: .92rem; }
+.recap-steps { display: flex; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.recap-steps li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1.5px solid var(--line);
+  border-radius: 10px; background: #fff; color: var(--muted); font-weight: 600; font-size: .92rem; }
+.recap-steps li span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #EEF0EE; font-size: .8rem; flex: none; }
+.recap-steps li.active { border-color: var(--green); background: var(--ok-bg); color: var(--green); }
+.recap-steps li.active span, .recap-steps li.done span { background: var(--green); color: #fff; }
+.recap-actions { display: flex; gap: 10px; margin: 4px 0 16px; }
+.recap-actions .btn { flex: 1; padding: 12px 16px; }
+.stock-table label { margin: 0; font-weight: 400; }
+.recap-count summary { cursor: pointer; }
+
+/* Riwayat shift */
+.history-list { padding-top: 6px; padding-bottom: 6px; }
+.history-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.history-row:last-child { border-bottom: 0; }
+.history-row > div { min-width: 0; }
+.history-row strong, .history-row span.small { display: block; }
+.history-row .badge { flex: none; }
+.pager { display: flex; justify-content: space-between; gap: 10px; }
+
+/* HP kecil: kartu lebih rapat, tabel stok muat tanpa geser. */
+@media (max-width: 480px) {
+  .container { padding: 14px 12px 40px; }
+  .card { padding: 14px; border-radius: 12px; }
+  .data-table th, .data-table td { padding: 8px 4px; }
+  .data-table input.qty { width: 76px; padding: 8px; }
+  .section-tabs a { padding: 8px 10px; font-size: .88rem; }
+  .recap-selisih output { font-size: 1.1rem; }
+}
+.recap-other { margin-top: 10px; }
+.recap-other summary { cursor: pointer; padding: 8px 0; font-size: .88rem; font-weight: 600; color: var(--muted); }
+.recap-other .recap-shifts { margin-top: 4px; }

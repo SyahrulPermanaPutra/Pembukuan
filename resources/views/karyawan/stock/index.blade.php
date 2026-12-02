@@ -48,7 +48,8 @@
           <tr>
             <td>{{ $row['item']->name }}</td>
             <td class="num">{{ $q($level?->quantity ?? 0) }} {{ $row['item']->unit }}</td>
-            <td>@if ($level?->isLow())<span class="badge badge-danger">Menipis</span>@endif</td>
+            <td>@if ($level?->isLow())<span class="badge badge-danger">Menipis</span>@endif
+              @if (\App\Services\Stok\AutoUsage::covers($row['item'], $outlet))<span class="badge badge-muted">Otomatis POS</span>@endif</td>
           </tr>
         @endforeach
       </tbody>

@@ -52,11 +52,20 @@ class RecapController extends Controller
             'pos' => $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null,
             'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
-            // Barang pemakaian otomatis (dari POS) tidak diinput.
-            'usageItems' => $selected ? $this->stockRows($outlet)->reject(fn (array $row) => AutoUsage::covers($row['item'], $outlet))->values() : collect(),
-            'dailyCountItems' => $selected ? $this->stockRows($outlet)->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
-            'mine' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
-                ->where('employee_id', $employee->id)->latest('work_date')->limit(10)->get(),
+            // Barang pemakaian otomatis (dari POS) tetap tampil, tetapi tidak diinput.
+            'usageItems' => $selected ? $stock = $this->stockRows($outlet)->map(fn (array $row) => $row + ['auto' => AutoUsage::covers($row['item'], $outlet)]) : collect(),
+            'dailyCountItems' => $selected ? $stock->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
+        ]);
+    }
+
+    /**
+     * Riwayat shift yang tercatat atas nama karyawan (dasar gaji), terbaru dulu.
+     */
+    public function history(Request $request): View
+    {
+        return view('karyawan.recap-history', [
+            'rows' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
+                ->where('employee_id', $request->user('employee')->id)->latest('work_date')->latest('id')->simplePaginate(20),
         ]);
     }
 
