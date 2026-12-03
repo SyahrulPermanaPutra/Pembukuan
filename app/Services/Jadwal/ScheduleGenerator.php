@@ -19,7 +19,7 @@ use Random\Randomizer;
  * Menyusun jadwal satu bulan penuh (port dari generate_schedule_for_month di jadwal-app).
  *
  * Urutan per tanggal:
- *  0. Request libur melebihi kuota harian tim outletnya ditolak (siapa cepat dia dapat, lihat LeaveQuota).
+ *  0. Request libur melebihi kuota harian total semua outlet ditolak (siapa cepat dia dapat, lihat LeaveQuota).
  *  A. Karyawan fulltime mengisi shift "request" di outlet tetapnya (kecuali libur / minta shift tertentu).
  *  B. Slot sisa diisi karyawan parttime yang me-request shift itu, prioritas:
  *     tidak bentrok KRS > tim sendiri > secondary > tim lain > paling sedikit shift.
@@ -106,14 +106,14 @@ class ScheduleGenerator
             $assigned = [];
 
             // --- Phase 0: kuota libur harian ---
-            [$accepted, $rejected] = $leaveQuota->split($leaveQueue[$date] ?? [], $employees);
+            [$accepted, $rejected] = $leaveQuota->split($leaveQueue[$date] ?? []);
             $onLeave = array_fill_keys(array_map(fn (ShiftRequest $r) => $r->employee_id, $accepted), true);
             $leaveRejected = array_fill_keys(array_map(fn (array $x) => $x['request']->employee_id, $rejected), true);
 
             foreach ($rejected as ['request' => $r, 'quota' => $quota]) {
                 $team = LeaveQuota::teamOf($employees[$r->employee_id]);
                 $this->note($date, ScheduleNoteType::LeaveRejected, sprintf(
-                    'Libur TIDAK diakomodasi (kuota tim %d/hari sudah penuh). %s diajukan %s.',
+                    'Libur TIDAK diakomodasi (kuota libur semua outlet %d orang/hari sudah penuh). %s diajukan %s.',
                     $quota, $employees[$r->employee_id]->code, $r->created_at?->format('d M H:i') ?? '-',
                 ), $team, $r->employee_id);
             }

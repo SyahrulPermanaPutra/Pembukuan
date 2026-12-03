@@ -29,7 +29,7 @@ class ShiftRequestController extends Controller
             ->mapWithKeys(fn ($r) => [$r->date->toDateString() => $r->shift]);
         $generated = $service->generatedDates($year, $month);
         $editable = $service->editableDates($year, $month);
-        $leave = $service->leaveUsage($employee, $year, $month);
+        $leave = $service->leaveUsage($year, $month);
 
         $days = [];
         for ($day = $start; $day->month === $month; $day = $day->addDay()) {

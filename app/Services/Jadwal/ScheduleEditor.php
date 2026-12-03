@@ -4,10 +4,16 @@ namespace App\Services\Jadwal;
 
 use App\Enums\ScheduleNoteType;
 use App\Enums\ScheduleSlotStatus;
+use App\Enums\VisibilityMode;
+use App\Models\Attendance;
+use App\Models\AuditLog;
+use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ScheduleNote;
 use App\Models\ScheduleSlot;
+use App\Models\ScheduleVisibility;
+use App\Support\IndonesianCalendar;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -42,6 +48,39 @@ class ScheduleEditor
         }
 
         return $created;
+    }
+
+    /**
+     * Hapus seluruh jadwal + catatan generate satu bulan (mis. tergenerate sebelum request dibuka),
+     * lalu sembunyikan dari karyawan. Ditolak bila sudah ada absen / rekap yang terhubung ke slotnya.
+     *
+     * @return int jumlah slot yang dihapus
+     *
+     * @throws ValidationException
+     */
+    public function clearMonth(int $year, int $month): int
+    {
+        $start = IndonesianCalendar::monthStart($year, $month);
+        $range = [$start->toDateString(), $start->endOfMonth()->toDateString()];
+
+        return DB::transaction(function () use ($year, $month, $range) {
+            $slots = ScheduleSlot::query()->whereBetween('date', $range);
+            $slotIds = (clone $slots)->select('id');
+            if (Attendance::query()->whereIn('schedule_slot_id', $slotIds)->exists()
+                || BookkeepingEntryEmployee::query()->whereIn('schedule_slot_id', $slotIds)->exists()) {
+                throw ValidationException::withMessages(['month' => 'Jadwal bulan ini sudah dipakai untuk absen / rekap, jadi tidak bisa dihapus. Ubah per tanggal lewat Edit Jadwal.']);
+            }
+
+            $deleted = $slots->delete();
+            ScheduleNote::query()->whereBetween('date', $range)->delete();
+            ScheduleVisibility::updateOrCreate(
+                ['year' => $year, 'month' => $month],
+                ['mode' => VisibilityMode::Hidden, 'date_from' => null, 'date_to' => null],
+            );
+            AuditLog::record('schedule_cleared', sprintf('%04d-%02d', $year, $month), "{$deleted} slot dihapus");
+
+            return $deleted;
+        });
     }
 
     /**

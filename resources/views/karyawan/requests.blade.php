@@ -49,7 +49,7 @@
             @foreach ($shifts as $shift)
               <th>{{ $shift->label }}<br><span class="muted small">{{ $shift->startsAt() }}–{{ $shift->endsAt() }}</span></th>
             @endforeach
-            <th>Libur @if ($leaveQuota)<br><span class="muted small">terisi/kuota tim</span>@endif</th><th></th>
+            <th>Libur @if ($leaveQuota)<br><span class="muted small">terisi/kuota semua outlet</span>@endif</th><th></th>
           </tr>
         </thead>
         <tbody>

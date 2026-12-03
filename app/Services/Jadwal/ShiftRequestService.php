@@ -8,6 +8,7 @@ use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\RequestPeriod;
 use App\Models\ScheduleSlot;
+use App\Models\Setting;
 use App\Models\ShiftRequest;
 use App\Support\IndonesianCalendar;
 use Carbon\CarbonInterface;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  * Kalender request bulanan karyawan. Request hanya bisa diubah langsung bila:
  * jendela request bulan itu sedang dibuka, tanggalnya belum lewat, dan jadwalnya belum digenerate.
  * Selain itu karyawan harus mengajukan perubahan (ShiftChangeService) yang disetujui admin.
- * Libur baru ditolak bila kuota libur tim pada tanggal itu sudah penuh (LeaveQuota).
+ * Libur baru ditolak bila kuota libur (total semua outlet) pada tanggal itu sudah penuh (LeaveQuota).
  */
 class ShiftRequestService
 {
@@ -134,8 +135,8 @@ class ShiftRequestService
     }
 
     /**
-     * Tolak libur baru pada tanggal yang kuota libur timnya sudah penuh.
-     * Baris outlet tim dikunci agar dua karyawan yang menyimpan bersamaan tidak sama-sama lolos.
+     * Tolak libur baru pada tanggal yang kuota libur (total semua outlet) sudah penuh.
+     * Baris setting kuota dikunci agar dua karyawan yang menyimpan bersamaan tidak sama-sama lolos.
      *
      * @param  list<string>  $dates
      *
@@ -144,40 +145,37 @@ class ShiftRequestService
     private function ensureLeaveQuota(Employee $employee, array $dates): void
     {
         $quotas = new LeaveQuota;
-        $team = LeaveQuota::teamOf($employee);
-        $quota = $quotas->quotaFor($team);
+        $quota = $quotas->quota();
         if ($dates === [] || $quota === null) {
             return;
         }
 
-        $outlet = $team ? Outlet::query()->whereKey($team)->lockForUpdate()->first() : null;
-        $taken = $quotas->taken($team, $dates, $employee->id);
+        Setting::query()->whereKey(Setting::LEAVE_QUOTA_PER_DAY)->lockForUpdate()->first();
+        $taken = $quotas->taken($dates, $employee->id);
         $full = array_values(array_filter($dates, fn (string $d) => ($taken[$d] ?? 0) >= $quota));
         if ($full === []) {
             return;
         }
 
         $days = IndonesianCalendar::compressDays(array_map(fn (string $d) => (int) substr($d, 8, 2), $full));
-        throw ValidationException::withMessages(['shifts' => 'Kuota libur '.($outlet ? "tim {$outlet->name}" : 'tim')
-            ." sudah penuh pada tanggal {$days} (maks. {$quota} orang/hari). Pilih tanggal lain, atau ajukan perubahan ke admin bila mendesak."]);
+        throw ValidationException::withMessages(['shifts' => "Kuota libur sudah penuh pada tanggal {$days} (maks. {$quota} orang/hari untuk semua outlet). Pilih tanggal lain, atau ajukan perubahan ke admin dengan alasan yang jelas bila mendesak."]);
     }
 
     /**
-     * Sisa kuota libur tim karyawan per tanggal di bulan tsb (untuk kalender request).
+     * Pemakaian kuota libur (total semua outlet) per tanggal di bulan tsb (untuk kalender request).
      *
      * @return array{quota: ?int, taken: array<string, int>}
      */
-    public function leaveUsage(Employee $employee, int $year, int $month): array
+    public function leaveUsage(int $year, int $month): array
     {
         $quotas = new LeaveQuota;
-        $team = LeaveQuota::teamOf($employee);
         $start = IndonesianCalendar::monthStart($year, $month);
         $dates = [];
         for ($day = $start; $day->month === $month; $day = $day->addDay()) {
             $dates[] = $day->toDateString();
         }
 
-        return ['quota' => $quotas->quotaFor($team), 'taken' => $quotas->taken($team, $dates)];
+        return ['quota' => $quotas->quota(), 'taken' => $quotas->taken($dates)];
     }
 
     /**

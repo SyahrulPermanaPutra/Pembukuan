@@ -9,6 +9,7 @@ use App\Models\Outlet;
 use App\Models\ScheduleNote;
 use App\Models\ScheduleVisibility;
 use App\Services\Jadwal\ScheduleCsvExporter;
+use App\Services\Jadwal\ScheduleEditor;
 use App\Services\Jadwal\ScheduleMatrix;
 use App\Support\IndonesianCalendar;
 use App\Support\PanelAccess;
@@ -21,6 +22,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
@@ -144,6 +146,25 @@ class ScheduleOverview extends Page
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')
                 ->url(GenerateSchedule::getUrl()),
+            Action::make('clearMonth')
+                ->authorize(fn (): bool => PanelAccess::canWrite())
+                ->label('Hapus jadwal bulan ini')
+                ->icon(Heroicon::OutlinedTrash)
+                ->color('danger')
+                ->requiresConfirmation()
+                ->modalHeading(fn () => 'Hapus jadwal '.IndonesianCalendar::monthName($this->month).' '.$this->year.'?')
+                ->modalDescription('Semua slot & catatan generate bulan ini (termasuk edit manual) dihapus dan jadwal disembunyikan dari karyawan. Request karyawan tetap tersimpan. Setelah itu karyawan bisa mengisi request lagi bila periode request dibuka, dan jadwal digenerate otomatis saat periode ditutup.')
+                ->modalSubmitActionLabel('Ya, hapus')
+                ->action(function (ScheduleEditor $editor) {
+                    try {
+                        $deleted = $editor->clearMonth($this->year, $this->month);
+                    } catch (ValidationException $e) {
+                        Notification::make()->title('Tidak bisa dihapus')->body($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+                    Notification::make()->title("Jadwal dihapus ({$deleted} slot)")->success()->send();
+                }),
         ];
     }
 

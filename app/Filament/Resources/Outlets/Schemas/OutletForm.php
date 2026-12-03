@@ -36,12 +36,6 @@ class OutletForm
                             ->integer()
                             ->minValue(1)
                             ->unique(ignoreRecord: true),
-                        TextInput::make('leave_quota_per_day')
-                            ->label('Kuota libur per hari (tim outlet ini)')
-                            ->helperText('Maksimal karyawan tim ini yang boleh libur di tanggal yang sama. Kosongkan untuk memakai kuota default di Generate Jadwal.')
-                            ->integer()
-                            ->minValue(1)
-                            ->maxValue(50),
                         TextInput::make('pic_allowance')
                             ->label('Tunjangan PIC per periode gaji')
                             ->helperText('Nominal tetap per periode gaji untuk PIC outlet ini, tidak tergantung jumlah masuk. 0 = tidak ada.')
