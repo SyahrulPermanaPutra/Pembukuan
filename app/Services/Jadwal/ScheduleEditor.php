@@ -45,6 +45,37 @@ class ScheduleEditor
     }
 
     /**
+     * Karyawan dinonaktifkan (berhenti kerja): kosongkan slotnya mulai hari ini yang belum ia absen masuk,
+     * agar tidak ikut jadwal yang sudah digenerate. Slot masa lalu / yang sudah diabsen tetap (dasar gaji).
+     *
+     * @return int jumlah slot yang dikosongkan
+     */
+    public function releaseFutureSlots(Employee $employee): int
+    {
+        return DB::transaction(function () use ($employee) {
+            $slots = ScheduleSlot::query()->with(['outlet', 'outletShift'])
+                ->where('employee_id', $employee->id)
+                ->where('date', '>=', today()->toDateString())
+                ->whereDoesntHave('attendances')
+                ->lockForUpdate()->get();
+
+            foreach ($slots as $slot) {
+                $slot->update([
+                    'employee_id' => null,
+                    'status' => ScheduleSlotStatus::Empty,
+                    'note' => 'Dikosongkan: karyawan dinonaktifkan',
+                    'adjusted_by' => 'admin',
+                ]);
+                ScheduleNote::log($slot->date->toDateString(), ScheduleNoteType::Shortage,
+                    "{$employee->code} dinonaktifkan; {$slot->outletShift->label} di {$slot->outlet->name} kosong, perlu pengganti.",
+                    $slot->outlet_id, $employee->id);
+            }
+
+            return $slots->count();
+        });
+    }
+
+    /**
      * @param  array<int, int|null>  $assignments  slot_id => employee_id (null = kosongkan)
      * @return int jumlah slot yang berubah
      *

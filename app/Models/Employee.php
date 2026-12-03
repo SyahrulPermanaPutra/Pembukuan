@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OutletRole;
+use App\Services\Jadwal\ScheduleEditor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,6 +60,13 @@ class Employee extends Authenticatable
         static::saving(function (Employee $employee) {
             if ($employee->isDirty('pin') && ! $employee->isDirty('pin_is_default')) {
                 $employee->pin_is_default = false;
+            }
+        });
+
+        // Dinonaktifkan (berhenti kerja) → lepas dari jadwal yang sudah digenerate mulai hari ini.
+        static::updated(function (Employee $employee) {
+            if ($employee->wasChanged('is_active') && ! $employee->is_active) {
+                app(ScheduleEditor::class)->releaseFutureSlots($employee);
             }
         });
     }
