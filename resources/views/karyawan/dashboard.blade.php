@@ -75,7 +75,8 @@
           <tr>
             <td>{{ $slot->date->translatedFormat('D, d M') }}</td>
             <td>{{ $slot->outletShift->label }} · {{ $slot->outletShift->outlet->name }}</td>
-            <td class="small muted">{{ $slot->outletShift->startsAt() }}–{{ $slot->outletShift->endsAt() }}</td>
+            @php([$from, $until] = $slot->window())
+            <td class="small muted">{{ $from->format('H:i') }}–{{ $until->format('H:i') }}@if ($slot->hasOvertime()) ({{ $slot->displayCode() }})@endif</td>
           </tr>
         @endforeach
       </tbody>

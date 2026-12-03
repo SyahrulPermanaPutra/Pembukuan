@@ -30,4 +30,25 @@ return [
         'Degan Ijo' => '/\bdegan\s+ijo\b/i', // "Degan Ijo Sedang/Besar", dijual utuh: 1 porsi = 1 butir
     ],
 
+    // Rekap sisa degan harian lewat WhatsApp (stok:rekap-degan, jam 00.00) untuk hitung belanja besok.
+    'rekap_degan' => [
+        // Nomor penerima (pisahkan koma), mis. 0812xxxx,0813xxxx.
+        'to' => array_values(array_filter(array_map('trim', explode(',', (string) env('WHATSAPP_REKAP_DEGAN_TO', ''))))),
+        // Nama template di Meta. Urutan outlet & barang di bawah HARUS sama dengan isi template.
+        'template' => env('WHATSAPP_REKAP_DEGAN_TEMPLATE', 'rekap_stok_degan'),
+        // Kode outlet => label singkat di pesan.
+        'outlets' => [
+            'keputih' => 'KPTH',
+            'merr' => 'MERR',
+            'upn' => 'UPN',
+            'ketintang' => 'KTT',
+            'ngagel' => 'NGL',
+        ],
+        // Huruf di pesan => [nama di daftar refill, pola nama barang stok].
+        'items' => [
+            'P' => ['Putih', '/putih/i'],
+            'I' => ['Ijo', '/\bijo\b/i'],
+        ],
+    ],
+
 ];

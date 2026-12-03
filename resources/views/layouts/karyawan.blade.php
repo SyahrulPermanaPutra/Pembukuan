@@ -34,9 +34,12 @@
     $sections = [
         'home' => ['Beranda', [['Beranda', 'karyawan.home', 'karyawan.home']]],
         'absen' => ['Absen', [['Absensi', 'karyawan.attendance.index', 'karyawan.attendance.*']]],
+        // Lini tanpa shift wajib rekap (mis. cafe tahap awal): menu Rekap disembunyikan.
         'rekap' => ['Rekap', array_values(array_filter([
-            ['Rekap Pembukuan', 'karyawan.recap.create', 'karyawan.recap.create'],
-            ['Riwayat Shift', 'karyawan.recap.history', 'karyawan.recap.history'],
+            ...(\App\Models\OutletShift::query()->where('requires_recap', true)
+                ->whereHas('outlet', fn ($q) => $q->where('business_line_id', $me->business_line_id))->exists()
+                ? [['Rekap Pembukuan', 'karyawan.recap.create', 'karyawan.recap.create'], ['Riwayat Shift', 'karyawan.recap.history', 'karyawan.recap.history']]
+                : []),
             $me->stockOutlets()->exists() ? ['Stok', 'karyawan.stock.index', 'karyawan.stock.*'] : null,
         ]))],
         'jadwal' => ['Jadwal', [
@@ -50,6 +53,7 @@
             ['Info Outlet', 'karyawan.outlets', 'karyawan.outlets'],
         ]],
     ];
+    $sections = array_filter($sections, fn ($s) => $s[1] !== []);
     $current = collect($sections)->search(fn ($s) => collect($s[1])->contains(fn ($i) => request()->routeIs($i[2])));
   @endphp
   {{-- HP: 5 tab di bawah layar (+ sub-tab di atas konten). Desktop: sidebar berisi semua halaman. --}}

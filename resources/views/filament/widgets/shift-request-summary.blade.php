@@ -3,6 +3,17 @@
         :description="'Angka = tanggal. ' . ($withoutRequest ? $withoutRequest . ' karyawan parttime belum mengisi request.' : 'Semua parttime sudah mengisi.')">
         <x-slot name="afterHeader">
             <div style="display:flex; gap:.5rem">
+                @if (count($lines) > 1)
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select wire:model.live="lineId" aria-label="Lini bisnis">
+                            <option value="">{{ \App\Models\BusinessLine::default()->name }}</option>
+                            @foreach ($lines as $id => $name)
+                                @continue($id === \App\Models\BusinessLine::defaultId())
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                @endif
                 <x-filament::input.wrapper>
                     <x-filament::input.select wire:model.live="month" aria-label="Bulan">
                         @foreach (\App\Support\IndonesianCalendar::MONTHS as $m => $label)

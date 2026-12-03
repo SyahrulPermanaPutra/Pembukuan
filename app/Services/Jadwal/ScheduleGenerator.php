@@ -5,6 +5,7 @@ namespace App\Services\Jadwal;
 use App\Enums\ScheduleNoteType;
 use App\Enums\ScheduleSlotStatus;
 use App\Enums\ShiftFillMode;
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ScheduleNote;
@@ -27,6 +28,9 @@ use Random\Randomizer;
  *  C. Slot yang tetap kosong dicatat sebagai kekurangan staf.
  *  D. Shift "auto_flex" (mis. middle) diisi dari karyawan yang masih free.
  *  E. Karyawan parttime yang belum dipetakan ke tim dicatat (tidak dijadwalkan).
+ *
+ * Berjalan per lini bisnis: hanya outlet & karyawan lini itu, dan hanya jadwal lini itu yang ditimpa.
+ * Lini berstasiun (cafe) disusun oleh StationScheduleGenerator.
  */
 class ScheduleGenerator
 {
@@ -54,25 +58,30 @@ class ScheduleGenerator
      *
      * @return array{slots: int, notes: int}
      */
-    public function generateMonth(int $year, int $month): array
+    public function generateMonth(int $year, int $month, BusinessLine|int|null $line = null): array
     {
+        $line = BusinessLine::resolve($line);
+        if ($line->usesStations()) {
+            return app(StationScheduleGenerator::class)->generateMonth($year, $month, $line);
+        }
+
         $this->shiftCount = $this->slotRows = $this->noteRows = [];
 
         $start = IndonesianCalendar::monthStart($year, $month);
         $end = $start->endOfMonth()->startOfDay();
 
-        $outlets = Outlet::active()->ordered()->with('shifts')->get();
+        $outlets = Outlet::active()->forLine($line)->ordered()->with('shifts')->get();
         $outletById = $outlets->keyBy('id');
         $shiftTimes = $this->shiftTimes($outlets);
         $this->shiftIds = $outlets->mapWithKeys(fn (Outlet $o) => [$o->id => $o->shifts->pluck('id', 'name')->all()])->all();
 
-        $employees = Employee::active()->get()->keyBy('id');
+        $employees = Employee::active()->forLine($line)->get()->keyBy('id');
         $parttimeIds = $employees->where('is_fulltime', false)->keys()->all();
         $isParttime = array_fill_keys($parttimeIds, true);
         $fulltimeByOutlet = $employees->where('is_fulltime', true)->whereNotNull('outlet_id')->groupBy('outlet_id');
 
         $krs = KrsConflictChecker::load($employees->keys()->all());
-        $leaveQuota = new LeaveQuota;
+        $leaveQuota = new LeaveQuota($line);
 
         $requests = ShiftRequest::query()
             ->whereIn('employee_id', $employees->keys())
@@ -312,20 +321,33 @@ class ScheduleGenerator
             ), null, $id);
         }
 
-        DB::transaction(function () use ($start, $end) {
-            $range = [$start->toDateString(), $end->toDateString()];
-            ScheduleSlot::query()->whereBetween('date', $range)->delete();
-            ScheduleNote::query()->whereBetween('date', $range)->delete();
+        return self::replaceMonth($line, $start->toDateString(), $end->toDateString(), $this->slotRows, $this->noteRows);
+    }
 
-            foreach (array_chunk($this->slotRows, 500) as $chunk) {
+    /**
+     * Hapus jadwal + catatan lini itu di rentang tanggal, lalu simpan hasil generate baru (satu transaksi).
+     *
+     * @param  list<array<string, mixed>>  $slotRows
+     * @param  list<array<string, mixed>>  $noteRows
+     * @return array{slots: int, notes: int}
+     */
+    public static function replaceMonth(BusinessLine $line, string $from, string $to, array $slotRows, array $noteRows): array
+    {
+        DB::transaction(function () use ($line, $from, $to, $slotRows, $noteRows) {
+            $range = [$from, $to];
+            ScheduleSlot::query()->whereBetween('date', $range)
+                ->whereIn('outlet_id', Outlet::query()->select('id')->where('business_line_id', $line->id))->delete();
+            ScheduleNote::query()->whereBetween('date', $range)->forLine($line)->delete();
+
+            foreach (array_chunk($slotRows, 500) as $chunk) {
                 ScheduleSlot::query()->insert($chunk);
             }
-            foreach (array_chunk($this->noteRows, 500) as $chunk) {
+            foreach (array_chunk($noteRows, 500) as $chunk) {
                 ScheduleNote::query()->insert($chunk);
             }
         });
 
-        return ['slots' => count($this->slotRows), 'notes' => count($this->noteRows)];
+        return ['slots' => count($slotRows), 'notes' => count($noteRows)];
     }
 
     /**

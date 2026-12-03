@@ -39,11 +39,19 @@ class Setting extends Model
         static::updateOrCreate(['key' => $key], ['value' => $value]);
     }
 
-    public static function leaveQuotaPerDay(): ?int
+    /**
+     * Kuota libur per hari satu lini bisnis (lini bawaan memakai key lama, lini lain key + ".kode").
+     */
+    public static function leaveQuotaPerDay(?BusinessLine $line = null): ?int
     {
-        $value = (int) static::get(self::LEAVE_QUOTA_PER_DAY);
+        $value = (int) static::get(self::leaveQuotaKey($line));
 
         return $value > 0 ? $value : null;
+    }
+
+    public static function leaveQuotaKey(?BusinessLine $line = null): string
+    {
+        return $line === null || $line->isDefault() ? self::LEAVE_QUOTA_PER_DAY : self::LEAVE_QUOTA_PER_DAY.'.'.$line->code;
     }
 
     public static function mealAllowancePerShift(): int

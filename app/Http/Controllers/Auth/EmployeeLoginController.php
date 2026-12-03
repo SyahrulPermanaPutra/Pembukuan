@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\LoginLog;
 use App\Services\Auth\EmployeePinVerifier;
+use App\Support\PortalDomains;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +32,16 @@ class EmployeeLoginController extends Controller
 
         if (! $employee) {
             return back()->withErrors(['code' => $error])->onlyInput('code');
+        }
+
+        // PIN benar tetapi akun milik lini bisnis lain → arahkan ke portal lininya (aman: penebak tidak sampai sini).
+        if (! PortalDomains::allowsEmployee($employee, $request)) {
+            LoginLog::record('login_wrong_portal', $employee->id, $employee->code, 'employee');
+            $domain = $employee->businessLine?->portal_domain
+                ?? ($employee->businessLine?->isDefault() ? PortalDomains::domain(PortalDomains::KARYAWAN) : null);
+
+            return back()->withErrors(['code' => "Akun {$employee->code} bukan untuk portal ini."
+                .($domain ? " Silakan login di {$domain}." : ' Hubungi admin.')])->onlyInput('code');
         }
 
         Auth::guard('employee')->login($employee);

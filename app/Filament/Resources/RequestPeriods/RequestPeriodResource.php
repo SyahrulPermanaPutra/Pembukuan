@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\RequestPeriods;
 
 use App\Filament\Resources\RequestPeriods\Pages\ManageRequestPeriods;
+use App\Models\BusinessLine;
 use App\Models\RequestPeriod;
 use App\Support\IndonesianCalendar;
 use App\Support\PanelAccess;
@@ -18,12 +19,13 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
 /**
- * Jendela waktu karyawan mengisi request untuk satu bulan jadwal.
+ * Jendela waktu karyawan mengisi request untuk satu bulan jadwal, per lini bisnis.
  */
 class RequestPeriodResource extends Resource
 {
@@ -46,12 +48,14 @@ class RequestPeriodResource extends Resource
         return $schema
             ->columns(2)
             ->components([
+                Select::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options())
+                    ->default(fn () => BusinessLine::defaultId())->required()->live()->columnSpanFull(),
                 Select::make('month')->label('Bulan jadwal')->options(IndonesianCalendar::MONTHS)->required()->default(now()->addMonthNoOverflow()->month),
                 Select::make('year')->label('Tahun')
                     ->options(collect(range(now()->year - 1, now()->year + 1))->mapWithKeys(fn ($y) => [$y => (string) $y]))
                     ->required()
                     ->default(now()->addMonthNoOverflow()->year)
-                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, Get $get) => $rule->where('month', $get('month')))
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, Get $get) => $rule->where('month', $get('month'))->where('business_line_id', $get('business_line_id')))
                     ->validationMessages(['unique' => 'Periode bulan ini sudah ada.']),
                 DateTimePicker::make('opens_at')->label('Dibuka')->seconds(false)->required()->default(now()->startOfDay()),
                 DateTimePicker::make('closes_at')->label('Ditutup')->seconds(false)->required()->after('opens_at')->default(now()->addDays(7)->endOfDay()),
@@ -64,6 +68,7 @@ class RequestPeriodResource extends Resource
         return $table
             ->defaultSort(fn ($query) => $query->orderByDesc('year')->orderByDesc('month'))
             ->columns([
+                TextColumn::make('businessLine.name')->label('Lini bisnis')->badge()->color('gray'),
                 TextColumn::make('month')->label('Bulan')->formatStateUsing(fn (RequestPeriod $r) => IndonesianCalendar::monthName($r->month).' '.$r->year),
                 TextColumn::make('opens_at')->label('Dibuka')->dateTime('d M Y H:i'),
                 TextColumn::make('closes_at')->label('Ditutup')->dateTime('d M Y H:i'),
@@ -71,6 +76,9 @@ class RequestPeriodResource extends Resource
                     ->color(fn (string $state) => match ($state) {
                         'Dibuka' => 'success', 'Belum dibuka' => 'gray', default => 'warning'
                     }),
+            ])
+            ->filters([
+                SelectFilter::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options()),
             ])
             ->recordActions([
                 Action::make('closeNow')

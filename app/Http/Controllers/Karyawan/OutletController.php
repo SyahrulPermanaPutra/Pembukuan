@@ -17,7 +17,7 @@ class OutletController extends Controller
     {
         $employee = $request->user('employee');
 
-        $outlets = Outlet::active()->ordered()->get()->map(function (Outlet $outlet) use ($employee) {
+        $outlets = Outlet::active()->forLine($employee->business_line_id)->ordered()->get()->map(function (Outlet $outlet) use ($employee) {
             $distance = match (true) {
                 $outlet->hasCoordinates() && Geo::isValidCoordinate($employee->latitude, $employee->longitude) => number_format(Geo::distanceMeters($employee->latitude, $employee->longitude, $outlet->latitude, $outlet->longitude) / 1000, 2, ',', '.').' km',
                 $this->domicileMatches($employee->domicile, $outlet->address) => 'sekitar domisili',

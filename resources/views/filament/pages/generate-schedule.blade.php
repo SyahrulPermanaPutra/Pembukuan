@@ -18,6 +18,7 @@
             <li>Shift Middle (otomatis) diisi dari karyawan yang masih free.</li>
             <li>Sisa slot kosong, request tak terpenuhi, dan karyawan belum dipetakan dicatat di Catatan Generate.</li>
         </ol>
+        <p style="margin-top:.75rem"><strong>Lini berstasiun (cafe):</strong> kebutuhan tiap stasiun per shift (Outlet → Shift) diisi dari karyawan stasiun itu yang me-request shift tsb (slot paling sedikit kandidat lebih dulu; hindari bentrok KRS → yang paling sedikit dapat shift), lalu dari karyawan stasiun itu tanpa request. Karyawan tanpa stasiun tidak dijadwalkan.</p>
     </x-filament::section>
 
     <div>

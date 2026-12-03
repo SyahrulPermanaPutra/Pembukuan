@@ -15,7 +15,8 @@ use Throwable;
 /**
  * Generate jadwal otomatis begitu jendela request sebuah bulan ditutup.
  *
- * - Hanya bulan yang jendelanya sudah tutup, belum lewat, dan belum punya jadwal sama sekali
+ * - Per lini bisnis (periode request milik satu lini).
+ * - Hanya bulan yang jendelanya sudah tutup, belum lewat, dan lini itu belum punya jadwal sama sekali
  *   (jadwal yang sudah digenerate/diedit admin tidak pernah ditimpa).
  * - Hasilnya disembunyikan dari karyawan (visibilitas "Sembunyikan") sampai admin meninjau
  *   Catatan Generate dan mempublikasikannya di Lihat Jadwal.
@@ -30,19 +31,21 @@ class AutoGenerateSchedule extends Command
 
     public function handle(ScheduleGenerator $generator): int
     {
-        $periods = RequestPeriod::query()->where('closes_at', '<=', now())->orderBy('year')->orderBy('month')->get();
+        $periods = RequestPeriod::query()->with('businessLine')->where('closes_at', '<=', now())->orderBy('year')->orderBy('month')->get();
         $done = 0;
 
         foreach ($periods as $period) {
             $start = IndonesianCalendar::monthStart($period->year, $period->month);
-            $label = sprintf('%04d-%02d', $period->year, $period->month);
-            if ($start->endOfMonth()->lt(today())
-                || ScheduleSlot::query()->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->exists()) {
+            $line = $period->businessLine;
+            $label = sprintf('%04d-%02d', $period->year, $period->month).($line->isDefault() ? '' : " {$line->code}");
+            if (! $line->is_active || $start->endOfMonth()->lt(today())
+                || ScheduleSlot::query()->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])
+                    ->whereHas('outlet', fn ($q) => $q->where('business_line_id', $line->id))->exists()) {
                 continue;
             }
 
             try {
-                $result = $generator->generateMonth($period->year, $period->month);
+                $result = $generator->generateMonth($period->year, $period->month, $line);
             } catch (Throwable $e) {
                 report($e);
                 $this->error("{$label}: gagal generate ({$e->getMessage()}).");
@@ -50,10 +53,7 @@ class AutoGenerateSchedule extends Command
                 continue;
             }
 
-            ScheduleVisibility::updateOrCreate(
-                ['year' => $period->year, 'month' => $period->month],
-                ['mode' => VisibilityMode::Hidden, 'date_from' => null, 'date_to' => null],
-            );
+            ScheduleVisibility::put($period->year, $period->month, $line, ['mode' => VisibilityMode::Hidden, 'date_from' => null, 'date_to' => null]);
             AuditLog::record('schedule_auto_generated', $label, "{$result['slots']} slot, {$result['notes']} catatan; disembunyikan sampai dipublikasikan");
             $this->info("{$label}: {$result['slots']} slot, {$result['notes']} catatan. Disembunyikan sampai admin mempublikasikan.");
             $done++;

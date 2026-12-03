@@ -19,7 +19,7 @@ class ShiftChangeController extends Controller
     {
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
-            'requested_shift' => ['required', Rule::in(ShiftRequestService::choices())],
+            'requested_shift' => ['required', Rule::in(ShiftRequestService::choices($request->user('employee')->business_line_id))],
             'reason' => ['required', 'string', 'min:5', 'max:255'],
         ], [], ['date' => 'tanggal', 'requested_shift' => 'pilihan', 'reason' => 'alasan']);
 

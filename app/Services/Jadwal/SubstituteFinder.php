@@ -14,6 +14,8 @@ use Illuminate\Support\Collection;
  * hanya parttime yang free hari itu, tidak minta libur, tidak bentrok KRS, sudah dipetakan,
  * diutamakan yang me-request shift tsb → tim sendiri → secondary → tim lain →
  * paling sedikit dapat shift bulan ini.
+ * Hanya karyawan lini bisnis outlet itu; slot berstasiun hanya diisi karyawan stasiun yang sama
+ * (di lini berstasiun pemetaan tim tidak wajib).
  */
 class SubstituteFinder
 {
@@ -21,13 +23,16 @@ class SubstituteFinder
      * @param  list<int>  $excludeIds
      * @return Collection<int, Employee> kandidat terurut (terbaik di depan)
      */
-    public function candidates(OutletShift $shift, string $date, array $excludeIds = []): Collection
+    public function candidates(OutletShift $shift, string $date, array $excludeIds = [], ?int $stationId = null): Collection
     {
         $day = Carbon::parse($date);
         $monthRange = [$day->copy()->startOfMonth()->toDateString(), $day->copy()->endOfMonth()->toDateString()];
+        $stationMode = $stationId !== null;
 
         $employees = Employee::query()
             ->active()
+            ->forLine($shift->outlet->business_line_id)
+            ->when($stationMode, fn ($q) => $q->where('station_id', $stationId))
             ->where('is_fulltime', false)
             ->whereKeyNot($excludeIds)
             ->whereDoesntHave('scheduleSlots', fn ($q) => $q->where('date', $date))
@@ -35,23 +40,25 @@ class SubstituteFinder
             ->withCount(['scheduleSlots as month_shifts' => fn ($q) => $q->whereBetween('date', $monthRange)])
             ->get();
 
-        $requested = ShiftRequest::query()->where('date', $date)->where('shift', $shift->name)->pluck('employee_id')->flip();
+        $requested = ShiftRequest::query()->where('date', $date)->whereIn('employee_id', $employees->modelKeys())->get()
+            ->filter(fn (ShiftRequest $r) => $r->includes($shift->name))->pluck('employee_id')->flip();
         $krs = KrsConflictChecker::load($employees->modelKeys());
+        $priority = fn (Employee $e) => TeamPriority::for($e, $shift->outlet_id) ?? ($stationMode ? TeamPriority::OTHER_TEAM : null);
 
         return $employees
-            ->filter(fn (Employee $e) => TeamPriority::for($e, $shift->outlet_id) !== null
+            ->filter(fn (Employee $e) => $priority($e) !== null
                 && ! $krs->conflict($e->id, $day->dayOfWeekIso, $shift->startsAt(), $shift->endsAt()))
             ->sortBy(fn (Employee $e) => sprintf('%d|%d|%05d|%s',
                 $requested->has($e->id) ? 0 : 1,
-                TeamPriority::for($e, $shift->outlet_id),
+                $priority($e),
                 $e->month_shifts,
                 $e->code))
             ->values();
     }
 
-    public function best(OutletShift $shift, string $date, array $excludeIds = []): ?Employee
+    public function best(OutletShift $shift, string $date, array $excludeIds = [], ?int $stationId = null): ?Employee
     {
-        return $this->candidates($shift, $date, $excludeIds)->first();
+        return $this->candidates($shift, $date, $excludeIds, $stationId)->first();
     }
 
     /**

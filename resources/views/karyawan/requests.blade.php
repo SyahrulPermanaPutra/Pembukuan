@@ -41,6 +41,29 @@
     @error('shifts') <p class="err" role="alert">{{ $message }}</p> @enderror
     @error('shifts.*') <p class="err" role="alert">{{ $message }}</p> @enderror
 
+    @if ($multiple && $hasEditable)
+      <p class="muted small">Centang <strong>semua shift yang kamu bisa</strong> di tiap tanggal (admin memilih salah satunya), atau Libur saja.</p>
+      <details class="pattern-box">
+        <summary><strong>Isi dari pola mingguan</strong> <span class="muted small">(lalu ubah tanggal tertentu bila perlu)</span></summary>
+        <div class="scroll-x">
+          <table class="req-table" id="pattern">
+            <thead><tr><th>Hari</th>@foreach ($choices as $value)<th>{{ $value === \App\Models\ShiftRequest::LEAVE ? 'Libur' : $value }}</th>@endforeach</tr></thead>
+            <tbody>
+              @foreach (range(1, 7) as $dow)
+                <tr data-pattern-dow="{{ $dow }}">
+                  <td>{{ \App\Support\IndonesianCalendar::dayName($dow) }}</td>
+                  @foreach ($choices as $value)
+                    <td><input type="checkbox" value="{{ $value }}" @if ($value === \App\Models\ShiftRequest::LEAVE) data-leave @endif aria-label="{{ \App\Support\IndonesianCalendar::dayName($dow) }} {{ $value }}"></td>
+                  @endforeach
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+        <p><button type="button" class="btn btn-outline btn-sm" data-apply-pattern>Terapkan ke semua tanggal yang bisa diubah</button></p>
+      </details>
+    @endif
+
     <div class="scroll-x req-scroll">
       <table class="req-table">
         <thead>
@@ -54,7 +77,7 @@
         </thead>
         <tbody>
           @foreach ($days as $d)
-            <tr @class(['weekend' => $d['weekend']])>
+            <tr @class(['weekend' => $d['weekend']]) data-dow="{{ $d['dow'] }}" data-date="{{ $d['date'] }}" @if ($d['editable']) data-editable @endif>
               <td>{{ $d['day'] }}
                 @if ($d['generated'])<br><span class="badge badge-warn">sdh digenerate</span>
                 @elseif (! $d['editable'])<br><span class="badge">terkunci</span>@endif
@@ -62,14 +85,15 @@
               <td>{{ $d['dayName'] }}</td>
               @foreach ($choices as $value)
                 @php($isLeave = $value === \App\Models\ShiftRequest::LEAVE)
-                @php($leaveFull = $isLeave && $leaveQuota && $d['selected'] !== $value && $d['leaveTaken'] >= $leaveQuota)
+                @php($isSelected = in_array($value, $d['selected'], true))
+                @php($leaveFull = $isLeave && $leaveQuota && ! $isSelected && $d['leaveTaken'] >= $leaveQuota)
                 <td>
                   @if ($d['editable'])
-                    <input type="radio" name="shifts[{{ $d['date'] }}]" value="{{ $value }}" @checked($d['selected'] === $value) @disabled($leaveFull) aria-label="{{ $d['day'] }} {{ $value }}{{ $leaveFull ? ' (kuota penuh)' : '' }}">
+                    <input type="{{ $multiple ? 'checkbox' : 'radio' }}" name="shifts[{{ $d['date'] }}]{{ $multiple ? '[]' : '' }}" value="{{ $value }}" @checked($isSelected) @disabled($leaveFull) @if ($isLeave) data-leave @endif aria-label="{{ $d['day'] }} {{ $value }}{{ $leaveFull ? ' (kuota penuh)' : '' }}">
                     @if ($isLeave && $leaveQuota)<br><span @class(['small', 'muted' => ! $leaveFull, 'err' => $leaveFull])>{{ $d['leaveTaken'] }}/{{ $leaveQuota }}</span>@endif
                   @else
-                    {{ $d['selected'] === $value ? '●' : '' }}
-                    @if ($d['selected'] === $value)<input type="hidden" name="shifts[{{ $d['date'] }}]" value="{{ $value }}">@endif
+                    {{ $isSelected ? '●' : '' }}
+                    @if ($isSelected)<input type="hidden" name="shifts[{{ $d['date'] }}]{{ $multiple ? '[]' : '' }}" value="{{ $value }}">@endif
                   @endif
                 </td>
               @endforeach
@@ -138,9 +162,25 @@
 
 <script>
   const form = document.getElementById('req-form');
-  const clear = (date) => form.querySelectorAll(`input[type=radio][name="shifts[${date}]"]`).forEach(r => r.checked = false);
+  const inputs = (row) => row.querySelectorAll('input[type=radio], input[type=checkbox]');
+  const clear = (date) => inputs(form.querySelector(`tr[data-date="${date}"]`)).forEach(r => r.checked = false);
   form.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => clear(b.dataset.clear)));
-  form.querySelector('[data-clear-all]')?.addEventListener('click', () => form.querySelectorAll('input[type=radio]').forEach(r => r.checked = false));
+  form.querySelector('[data-clear-all]')?.addEventListener('click', () => form.querySelectorAll('tr[data-editable]').forEach(row => inputs(row).forEach(r => r.checked = false)));
+  // Beberapa shift: libur tidak bisa digabung dengan shift.
+  form.querySelectorAll('tr[data-editable] input[type=checkbox], tr[data-pattern-dow] input[type=checkbox]').forEach(c => c.addEventListener('change', function () {
+    if (!this.checked) return;
+    this.closest('tr').querySelectorAll('input[type=checkbox]').forEach(o => {
+      if (o !== this && (this.hasAttribute('data-leave') || o.hasAttribute('data-leave'))) o.checked = false;
+    });
+  }));
+  // Pola mingguan → semua tanggal yang bisa diubah (pilihan yang terkunci, mis. kuota libur penuh, dilewati).
+  form.querySelector('[data-apply-pattern]')?.addEventListener('click', () => {
+    form.querySelectorAll('tr[data-editable]').forEach(row => {
+      const pattern = form.querySelector(`tr[data-pattern-dow="${row.dataset.dow}"]`);
+      const wanted = [...pattern.querySelectorAll('input:checked')].map(c => c.value);
+      inputs(row).forEach(c => { if (!c.disabled) c.checked = wanted.includes(c.value); });
+    });
+  });
   // Klik ulang radio yang sudah terpilih = batal pilih
   form.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('mousedown', function (e) {
     if (this.checked) { e.preventDefault(); this.checked = false; }

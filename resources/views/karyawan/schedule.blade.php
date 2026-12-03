@@ -16,7 +16,7 @@
   </form>
 </div>
 
-@if ($grid === null)
+@if ($grid === null && $roster === null)
   <div class="card center muted">Jadwal {{ $months[$month] }} {{ $year }} belum dipublikasikan admin. Silakan cek lagi nanti.</div>
 @else
   @if ($visibility->mode === \App\Enums\VisibilityMode::Range)
@@ -25,8 +25,11 @@
     </div>
   @endif
 
-  @if (! $grid['hasData'])
+  @if (! ($roster ?? $grid)['hasData'])
     <div class="card center muted">Belum ada jadwal untuk periode ini.</div>
+  @elseif ($roster)
+    <p class="small muted">Kode kamu: <strong>{{ $employee->code }}</strong> — baris kuning adalah jadwalmu.</p>
+    <x-schedule-roster :roster="$roster" :mine="$employee->id" />
   @else
     <p class="small muted">Kode kamu: <strong>{{ $employee->code }}</strong> — sel kuning adalah jadwalmu.</p>
     <x-schedule-grid :grid="$grid" :mine="$employee->id" :notes="false" />

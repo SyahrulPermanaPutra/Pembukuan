@@ -21,6 +21,7 @@ class OutletsTable
             ->columns([
                 TextColumn::make('name')->label('Outlet')->searchable()->sortable(),
                 TextColumn::make('code')->label('Kode')->badge()->color('gray'),
+                TextColumn::make('businessLine.name')->label('Lini bisnis')->badge(),
                 TextColumn::make('shifts')
                     ->label('Shift (kapasitas)')
                     ->state(fn (Outlet $record) => $record->shifts->map(fn ($s) => str_replace('Shift ', '', $s->label)." ({$s->capacity})")->implode(', ') ?: '—'),

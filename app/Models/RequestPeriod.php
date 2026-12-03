@@ -4,14 +4,15 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Jendela waktu karyawan boleh mengisi/mengubah request untuk satu bulan jadwal.
+ * Jendela waktu karyawan boleh mengisi/mengubah request untuk satu bulan jadwal (per lini bisnis).
  * Di luar jendela, perubahan harus diajukan (ShiftChangeRequest) dan disetujui admin.
  */
 class RequestPeriod extends Model
 {
-    protected $fillable = ['year', 'month', 'opens_at', 'closes_at', 'note', 'updated_by'];
+    protected $fillable = ['business_line_id', 'year', 'month', 'opens_at', 'closes_at', 'note', 'updated_by'];
 
     protected function casts(): array
     {
@@ -21,9 +22,26 @@ class RequestPeriod extends Model
         ];
     }
 
-    public static function forMonth(int $year, int $month): ?self
+    protected static function booted(): void
     {
-        return static::firstWhere(['year' => $year, 'month' => $month]);
+        static::creating(function (RequestPeriod $period) {
+            $period->business_line_id ??= BusinessLine::defaultId();
+        });
+    }
+
+    public static function forMonth(int $year, int $month, BusinessLine|int|null $line = null): ?self
+    {
+        return static::firstWhere(['business_line_id' => self::lineId($line), 'year' => $year, 'month' => $month]);
+    }
+
+    public static function lineId(BusinessLine|int|null $line): int
+    {
+        return $line instanceof BusinessLine ? $line->id : ($line ?? BusinessLine::defaultId());
+    }
+
+    public function businessLine(): BelongsTo
+    {
+        return $this->belongsTo(BusinessLine::class);
     }
 
     public function isOpenAt(CarbonInterface $time): bool

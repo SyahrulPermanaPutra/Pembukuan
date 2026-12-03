@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ShiftRequest;
@@ -25,6 +26,9 @@ class LeaveQueue extends Widget
 
     public int $month;
 
+    /** Lini bisnis yang ditampilkan (kosong = lini bawaan). */
+    public ?string $lineId = null;
+
     public function mount(): void
     {
         $next = now()->addMonthNoOverflow();
@@ -35,9 +39,10 @@ class LeaveQueue extends Widget
     protected function getViewData(): array
     {
         $start = IndonesianCalendar::monthStart($this->year, $this->month);
-        $employees = Employee::active()->get(['id', 'code', 'name', 'team_outlet_id', 'outlet_id'])->keyBy('id');
+        $line = BusinessLine::resolve((int) $this->lineId ?: null);
+        $employees = Employee::active()->forLine($line)->get(['id', 'code', 'name', 'team_outlet_id', 'outlet_id'])->keyBy('id');
         $teams = Outlet::query()->pluck('name', 'id');
-        $quota = new LeaveQuota;
+        $quota = new LeaveQuota($line);
 
         $days = ShiftRequest::query()
             ->where('shift', ShiftRequest::LEAVE)
@@ -59,6 +64,6 @@ class LeaveQueue extends Widget
                 ]);
             });
 
-        return ['days' => $days];
+        return ['days' => $days, 'lines' => BusinessLine::options()];
     }
 }

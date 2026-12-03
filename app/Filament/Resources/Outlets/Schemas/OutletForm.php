@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Outlets\Schemas;
 
+use App\Models\BusinessLine;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -18,6 +19,13 @@ class OutletForm
                 Section::make('Outlet')
                     ->columns(2)
                     ->schema([
+                        Select::make('business_line_id')
+                            ->label('Lini bisnis')
+                            ->options(fn () => BusinessLine::options())
+                            ->default(fn () => BusinessLine::defaultId())
+                            ->required()
+                            ->helperText('Jadwal, absensi, & karyawan outlet ini mengikuti lini bisnisnya.')
+                            ->columnSpanFull(),
                         TextInput::make('name')
                             ->label('Nama outlet')
                             ->required()
@@ -61,7 +69,7 @@ class OutletForm
                             ->inline(false),
                         Toggle::make('with_middle')
                             ->label('Tambahkan shift Middle (11.30–19.00, diisi otomatis)')
-                            ->helperText('Shift Pagi & Sore dibuat otomatis. Atur detailnya di tab Shift setelah disimpan.')
+                            ->helperText('Shift Pagi & Sore dibuat otomatis (kecuali lini berstasiun/cafe: shift dibuat sendiri). Atur detailnya di tab Shift setelah disimpan.')
                             ->dehydrated(false)
                             ->visibleOn('create')
                             ->columnSpanFull(),

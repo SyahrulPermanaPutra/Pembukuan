@@ -8,16 +8,19 @@ use App\Models\BonusTier;
 use App\Models\BookkeepingComment;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\LatePenaltyRule;
 use App\Models\LoginLog;
 use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\OutletShiftStation;
 use App\Models\PayrollAdjustment;
 use App\Models\PinChangeRequest;
 use App\Models\RequestPeriod;
 use App\Models\ScheduleNote;
 use App\Models\ShiftChangeRequest;
+use App\Models\Station;
 use App\Models\StockCount;
 use App\Models\StockItem;
 use App\Models\StockLevel;
@@ -59,10 +62,10 @@ class AppServiceProvider extends ServiceProvider
     private function configurePanelPolicies(): void
     {
         foreach ([
-            Attendance::class, AuditLog::class, BonusTier::class, BookkeepingEntry::class, BookkeepingEntryEmployee::class,
-            Employee::class, LatePenaltyRule::class, LoginLog::class, Outlet::class, OutletShift::class, PayrollAdjustment::class, PinChangeRequest::class,
+            Attendance::class, AuditLog::class, BonusTier::class, BookkeepingEntry::class, BookkeepingEntryEmployee::class, BusinessLine::class,
+            Employee::class, LatePenaltyRule::class, LoginLog::class, Outlet::class, OutletShift::class, OutletShiftStation::class, PayrollAdjustment::class, PinChangeRequest::class,
             RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
-            StockLevel::class, StockMovement::class, StockTransfer::class, User::class,
+            StockLevel::class, StockMovement::class, StockTransfer::class, Station::class, User::class,
         ] as $model) {
             Gate::policy($model, PanelRecordPolicy::class);
         }

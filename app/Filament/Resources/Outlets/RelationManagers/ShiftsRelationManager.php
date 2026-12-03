@@ -7,6 +7,7 @@ use App\Models\OutletShift;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
@@ -43,7 +44,8 @@ class ShiftsRelationManager extends RelationManager
                 TextInput::make('label')->required()->maxLength(50)->placeholder('Shift Pagi'),
                 TimePicker::make('start_time')->label('Jam masuk')->seconds(false)->required(),
                 TimePicker::make('end_time')->label('Jam pulang')->seconds(false)->required(),
-                TextInput::make('capacity')->label('Kapasitas (orang)')->numeric()->minValue(0)->maxValue(20)->default(2)->required(),
+                TextInput::make('capacity')->label('Kapasitas (orang)')->numeric()->minValue(0)->maxValue(20)->default(2)->required()
+                    ->helperText(fn () => $this->usesStations() ? 'Tidak dipakai di lini berstasiun: isi Kebutuhan per stasiun di bawah.' : null),
                 Select::make('fill_mode')->label('Cara pengisian')->options(ShiftFillMode::class)->default(ShiftFillMode::Request)->required(),
                 Toggle::make('requires_recap')->label('Wajib rekap pembukuan sendiri')
                     ->helperText('Matikan untuk shift yang ikut rekap shift lain (mis. middle). Shift boleh melewati tengah malam, mis. 16:00–00:30.')
@@ -55,12 +57,36 @@ class ShiftsRelationManager extends RelationManager
                     ->placeholder(fn () => 'Default ('.(OutletShift::recapOpeningOptions()[(int) config('kasir.recap_opens_before_end_minutes')] ?? config('kasir.recap_opens_before_end_minutes').' menit sebelum selesai').')')
                     ->helperText('Sebelum jam ini shift tampil "Belum dibuka" di HP karyawan. Batas akhir rekap tetap '.((int) config('kasir.recap_grace_minutes') / 60).' jam setelah shift selesai, lalu susulan sampai '.(config('kasir.late_recap_until') ?: '-').' besoknya.')
                     ->visible(fn (Get $get) => (bool) $get('requires_recap')),
+                Repeater::make('stationCapacities')
+                    ->label('Kebutuhan orang per stasiun')
+                    ->relationship()
+                    ->visible(fn () => $this->usesStations())
+                    ->columns(3)
+                    ->schema([
+                        Select::make('station_id')->label('Stasiun')
+                            ->options(fn () => $this->getOwnerRecord()->businessLine->stations()->pluck('name', 'id'))
+                            ->required()
+                            ->distinct()
+                            ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                        TextInput::make('weekday_capacity')->label('Senin–Jumat')->numeric()->minValue(0)->maxValue(20)->default(1)->required(),
+                        TextInput::make('weekend_capacity')->label('Sabtu–Minggu')->numeric()->minValue(0)->maxValue(20)->default(1)->required(),
+                    ])
+                    ->defaultItems(0)
+                    ->addActionLabel('Tambah stasiun')
+                    ->helperText('Berapa orang tiap stasiun di shift ini. Stasiun yang tidak dicantumkan = 0 orang. Dipakai Generate Jadwal.')
+                    ->columnSpanFull(),
             ]);
+    }
+
+    private function usesStations(): bool
+    {
+        return $this->getOwnerRecord()->businessLine?->usesStations() ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('stationCapacities.station'))
             ->recordTitleAttribute('label')
             ->defaultSort('sort_order')
             ->reorderable('sort_order')
@@ -69,7 +95,11 @@ class ShiftsRelationManager extends RelationManager
                 TextColumn::make('name')->label('Kode')->badge()->color('gray'),
                 TextColumn::make('start_time')->label('Masuk')->time('H:i'),
                 TextColumn::make('end_time')->label('Pulang')->time('H:i'),
-                TextColumn::make('capacity')->label('Kapasitas')->alignCenter(),
+                TextColumn::make('capacity')->label('Kapasitas')->alignCenter()
+                    ->state(fn (OutletShift $record) => $this->usesStations()
+                        ? $record->stationCapacities->map(fn ($c) => "{$c->station->name} {$c->weekday_capacity}/{$c->weekend_capacity}")->implode(', ') ?: '—'
+                        : $record->capacity)
+                    ->tooltip(fn () => $this->usesStations() ? 'Per stasiun: Senin–Jumat / Sabtu–Minggu' : null),
                 TextColumn::make('fill_mode')->label('Pengisian')->badge(),
                 IconColumn::make('requires_recap')->label('Rekap')->boolean(),
                 TextColumn::make('recap_opens_before_end_minutes')->label('Rekap dibuka')

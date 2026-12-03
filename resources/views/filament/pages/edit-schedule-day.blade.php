@@ -1,9 +1,18 @@
 <x-filament-panels::page>
     <div style="display:flex; gap:.75rem; align-items:center; flex-wrap:wrap">
+        @if (count($lines) > 1)
+            <x-filament::input.wrapper>
+                <x-filament::input.select wire:model.live="lineId" aria-label="Lini bisnis">
+                    @foreach ($lines as $id => $name)
+                        <option value="{{ $id }}">{{ $name }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+        @endif
         <x-filament::input.wrapper>
             <x-filament::input type="date" wire:model.live="date" aria-label="Tanggal" />
         </x-filament::input.wrapper>
-        <x-filament::link :href="\App\Filament\Pages\ScheduleOverview::getUrl(['year' => (int) substr($date, 0, 4), 'month' => (int) substr($date, 5, 2)])" icon="heroicon-o-table-cells">
+        <x-filament::link :href="\App\Filament\Pages\ScheduleOverview::getUrl(['year' => (int) substr($date, 0, 4), 'month' => (int) substr($date, 5, 2), 'line' => $lineId])" icon="heroicon-o-table-cells">
             Kembali ke grid bulan ini
         </x-filament::link>
     </div>
@@ -21,7 +30,7 @@
                             <td><strong>{{ $r->employee->code }}</strong></td>
                             <td>{{ $r->employee->name }}</td>
                             <td><x-filament::badge :color="$r->employee->is_fulltime ? 'primary' : 'info'">{{ $r->employee->is_fulltime ? 'Fulltime' : 'Parttime' }}</x-filament::badge></td>
-                            <td><x-filament::badge :color="$r->isLeave() ? 'danger' : 'gray'">{{ ucfirst($r->shift) }}</x-filament::badge></td>
+                            <td><x-filament::badge :color="$r->isLeave() ? 'danger' : 'gray'">{{ ucfirst($r->label()) }}</x-filament::badge></td>
                             <td>{{ $scheduledIds->has($r->employee_id) ? '✅ Sudah terjadwal' : '⚪ Belum terjadwal' }}</td>
                         </tr>
                     @endforeach
@@ -41,28 +50,40 @@
             <x-filament::section>
                 <table class="fi-ta-table" style="width:100%">
                     <thead>
-                        <tr><th style="text-align:left">Outlet</th><th style="text-align:left">Shift</th><th style="text-align:left">Jam</th><th style="text-align:left">Karyawan</th></tr>
+                        <tr><th style="text-align:left">Outlet</th>@if ($scheduleSlots->whereNotNull('station_id')->isNotEmpty())<th style="text-align:left">Stasiun</th>@endif<th style="text-align:left">Shift</th><th style="text-align:left">Jam</th><th style="text-align:left">Karyawan</th><th style="text-align:left">Lembur sebelum</th><th style="text-align:left">Lembur sesudah</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($scheduleSlots as $slot)
                             @php($shift = $slot->outletShift)
                             <tr wire:key="slot-{{ $slot->id }}">
                                 <td>{{ $slot->outlet->name }}</td>
+                                @if ($scheduleSlots->whereNotNull('station_id')->isNotEmpty())<td>{{ $slot->station?->name ?? '—' }}</td>@endif
                                 <td>{{ $shift->label }}</td>
                                 <td>{{ $shift->startsAt() }}–{{ $shift->endsAt() }}</td>
                                 <td style="min-width:16rem">
                                     <x-filament::input.wrapper>
                                         <x-filament::input.select wire:model="assignments.{{ $slot->id }}">
                                             <option value="">— Kosong —</option>
-                                            @foreach ($candidatesFor($shift->name) as $e)
-                                                @php($req = $requests->get($e->id)?->shift)
+                                            @foreach ($candidatesFor($slot) as $e)
+                                                @php($req = $requests->get($e->id))
                                                 <option value="{{ $e->id }}">
-                                                    {{ $e->code }}{{ $e->is_fulltime ? ' (FT)' : '' }}{{ $req === 'libur' ? ' [LIBUR]' : ($req ? " [REQ: {$req}]" : '') }}
+                                                    {{ $e->code }}{{ $e->is_fulltime ? ' (FT)' : '' }}{{ $slot->station_id && $e->station_id !== $slot->station_id ? ' · '.($e->station?->name ?? 'tanpa stasiun') : '' }}{{ $req?->isLeave() ? ' [LIBUR]' : ($req ? ' [REQ: '.$req->label().']' : '') }}
                                                 </option>
                                             @endforeach
                                         </x-filament::input.select>
                                     </x-filament::input.wrapper>
                                 </td>
+                                @foreach (['before', 'after'] as $when)
+                                    <td>
+                                        <x-filament::input.wrapper>
+                                            <x-filament::input.select wire:model="overtime.{{ $slot->id }}.{{ $when }}" aria-label="Lembur {{ $when === 'before' ? 'sebelum' : 'sesudah' }} shift">
+                                                @foreach (\App\Filament\Pages\EditScheduleDay::OVERTIME_OPTIONS as $minutes => $label)
+                                                    <option value="{{ $minutes }}">{{ $label }}</option>
+                                                @endforeach
+                                            </x-filament::input.select>
+                                        </x-filament::input.wrapper>
+                                    </td>
+                                @endforeach
                             </tr>
                         @endforeach
                     </tbody>

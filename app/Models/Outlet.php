@@ -20,7 +20,7 @@ class Outlet extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
+        'business_line_id', 'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
         'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'pic_allowance', 'pic_employee_id', 'sort_order',
         'website_visible', 'website_area', 'website_photo_path', 'maps_url',
     ];
@@ -38,11 +38,17 @@ class Outlet extends Model
             'leave_quota_per_day' => 'integer',
             'pic_allowance' => 'integer',
             'pic_employee_id' => 'integer',
+            'business_line_id' => 'integer',
         ];
     }
 
     protected static function booted(): void
     {
+        // Outlet tanpa lini bisnis = lini bawaan (Degan).
+        static::creating(function (Outlet $outlet) {
+            $outlet->business_line_id ??= BusinessLine::defaultId();
+        });
+
         // Outlet baru langsung punya baris saldo untuk semua barang stok.
         static::created(function (Outlet $outlet) {
             foreach (StockItem::get(['id', 'default_min_quantity']) as $item) {
@@ -81,6 +87,16 @@ class Outlet extends Model
     public function scopeOnWebsite(Builder $query): Builder
     {
         return $query->active()->where('website_visible', true);
+    }
+
+    public function scopeForLine(Builder $query, BusinessLine|int $line): Builder
+    {
+        return $query->where('business_line_id', $line instanceof BusinessLine ? $line->id : $line);
+    }
+
+    public function businessLine(): BelongsTo
+    {
+        return $this->belongsTo(BusinessLine::class);
     }
 
     public function shifts(): HasMany

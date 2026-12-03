@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\DateOnly;
 use App\Enums\ScheduleNoteType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -19,6 +20,19 @@ class ScheduleNote extends Model
             'date' => DateOnly::class,
             'type' => ScheduleNoteType::class,
         ];
+    }
+
+    /**
+     * Catatan milik satu lini bisnis: outletnya, atau (bila tanpa outlet) karyawannya di lini itu.
+     */
+    public function scopeForLine(Builder $query, BusinessLine|int $line): Builder
+    {
+        $lineId = $line instanceof BusinessLine ? $line->id : $line;
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereIn('outlet_id', Outlet::query()->select('id')->where('business_line_id', $lineId))
+            ->orWhere(fn (Builder $q) => $q->whereNull('outlet_id')
+                ->whereIn('employee_id', Employee::query()->select('id')->where('business_line_id', $lineId))));
     }
 
     public function outlet(): BelongsTo

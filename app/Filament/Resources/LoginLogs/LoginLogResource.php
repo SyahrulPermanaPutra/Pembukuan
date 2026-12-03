@@ -70,6 +70,7 @@ class LoginLogResource extends Resource
             'login_failed' => 'Login gagal: kode/PIN atau sandi salah',
             'login_no_pin' => 'Login gagal: PIN belum diatur',
             'login_inactive' => 'Login gagal: akun nonaktif',
+            'login_wrong_portal' => 'Login gagal: portal lini bisnis lain',
             'login_locked' => 'Login gagal: akun terkunci',
             'login_throttled' => 'Login gagal: terlalu banyak percobaan',
             'recap_failed' => 'Rekap: kode/PIN rekan salah',

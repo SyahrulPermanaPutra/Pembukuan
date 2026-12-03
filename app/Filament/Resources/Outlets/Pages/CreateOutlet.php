@@ -13,9 +13,14 @@ class CreateOutlet extends CreateRecord
 
     /**
      * Outlet baru langsung punya shift Pagi & Sore standar (+ Middle bila dicentang).
+     * Outlet lini berstasiun (cafe) dibuat tanpa shift: kodenya berbeda (OP, M1, CL, ...).
      */
     protected function afterCreate(): void
     {
+        if ($this->record->businessLine->usesStations()) {
+            return;
+        }
+
         $shifts = [StandardShift::Pagi, StandardShift::Sore];
         if ($this->data['with_middle'] ?? false) {
             $shifts[] = StandardShift::Middle;

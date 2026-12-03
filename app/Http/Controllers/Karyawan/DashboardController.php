@@ -40,9 +40,9 @@ class DashboardController extends Controller
             ->where('employee_id', $employee->id)
             ->whereBetween('date', [today()->addDay()->toDateString(), today()->addDays(7)->toDateString()])
             ->orderBy('date')->get()
-            ->filter(function (ScheduleSlot $slot) use (&$visibility) {
+            ->filter(function (ScheduleSlot $slot) use (&$visibility, $employee) {
                 $key = $slot->date->format('Y-m');
-                $visibility[$key] ??= ScheduleVisibility::forMonth($slot->date->year, $slot->date->month);
+                $visibility[$key] ??= ScheduleVisibility::forMonth($slot->date->year, $slot->date->month, $employee->business_line_id);
 
                 return $visibility[$key]->allows($slot->date->toDateString());
             })
@@ -56,7 +56,7 @@ class DashboardController extends Controller
             'recapStatus' => $recapStatus,
             'upcoming' => $upcoming,
             'nextMonth' => $next,
-            'nextPeriod' => RequestPeriod::forMonth($next->year, $next->month),
+            'nextPeriod' => RequestPeriod::forMonth($next->year, $next->month, $employee->business_line_id),
             'pendingChanges' => $employee->shiftChangeRequests()->where('status', ShiftChangeStatus::Pending)->count(),
             'pendingPin' => $employee->pinChangeRequests()->where('status', PinRequestStatus::Pending)->exists(),
             'countDue' => $employee->stockOutlets()->get()

@@ -30,6 +30,8 @@ class EmployeesTable
             ->columns([
                 TextColumn::make('code')->label('Kode')->searchable()->sortable()->weight('bold'),
                 TextColumn::make('name')->label('Nama')->searchable()->sortable(),
+                TextColumn::make('businessLine.name')->label('Lini bisnis')->badge()->toggleable(),
+                TextColumn::make('station.name')->label('Stasiun')->placeholder('—')->toggleable(),
                 TextColumn::make('is_fulltime')
                     ->label('Tipe')
                     ->badge()
@@ -49,6 +51,7 @@ class EmployeesTable
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
+                SelectFilter::make('business_line_id')->label('Lini bisnis')->relationship('businessLine', 'name'),
                 TernaryFilter::make('is_active')->label('Status')->trueLabel('Aktif')->falseLabel('Nonaktif')->default(true),
                 TernaryFilter::make('is_fulltime')->label('Tipe')->trueLabel('Fulltime')->falseLabel('Parttime'),
                 SelectFilter::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),

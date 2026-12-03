@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Employees\Schemas;
 
+use App\Models\BusinessLine;
+use App\Models\Station;
 use App\Rules\SecurePin;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -9,6 +11,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 
 class EmployeeForm
@@ -31,6 +34,20 @@ class EmployeeForm
                             ->dehydrateStateUsing(fn (?string $state) => strtoupper((string) $state))
                             ->unique(ignoreRecord: true),
                         TextInput::make('name')->label('Nama')->required()->maxLength(100),
+                        Select::make('business_line_id')
+                            ->label('Lini bisnis')
+                            ->options(fn () => BusinessLine::options())
+                            ->default(fn () => BusinessLine::defaultId())
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('station_id', null))
+                            ->helperText('Menentukan portal login, outlet, dan jadwal karyawan ini.'),
+                        Select::make('station_id')
+                            ->label('Stasiun')
+                            ->options(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->orderBy('sort_order')->pluck('name', 'id'))
+                            ->visible(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->exists())
+                            ->required(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->exists())
+                            ->helperText('Karyawan hanya dijadwalkan di slot stasiunnya.'),
                         TextInput::make('employee_number')->label('NIP')->maxLength(30)->unique(ignoreRecord: true)->placeholder('DD07RMA'),
                         TextInput::make('position')->label('Jabatan')->maxLength(100)->placeholder('PIC Outlet 2'),
                         Toggle::make('is_fulltime')
@@ -39,7 +56,7 @@ class EmployeeForm
                             ->live(),
                         Select::make('outlet_id')
                             ->label('Outlet tetap')
-                            ->relationship('outlet', 'name')
+                            ->relationship('outlet', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id')))
                             ->visible(fn (Get $get) => $get('is_fulltime'))
                             ->required(fn (Get $get) => $get('is_fulltime')),
                         Toggle::make('is_active')->label('Aktif')->default(true),
@@ -56,8 +73,10 @@ class EmployeeForm
                     ->description('Prioritas penempatan: tim utama → tim sekunder → tim lain. Parttime tanpa tim tidak dijadwalkan.')
                     ->columns(2)
                     ->schema([
-                        Select::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
-                        Select::make('secondary_outlet_id')->label('Tim sekunder')->relationship('secondaryOutlet', 'name'),
+                        Select::make('team_outlet_id')->label('Tim utama')
+                            ->relationship('teamOutlet', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id'))),
+                        Select::make('secondary_outlet_id')->label('Tim sekunder')
+                            ->relationship('secondaryOutlet', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id'))),
                     ]),
                 Section::make('PIC / penanggung jawab stok')
                     ->description('Karyawan yang ditunjuk menjadi PIC outlet: hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal. Bisa juga diatur di Stok → Penanggung Jawab Stok.')

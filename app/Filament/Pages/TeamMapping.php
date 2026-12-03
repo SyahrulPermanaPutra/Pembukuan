@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\AuditLog;
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Support\PanelAccess;
@@ -13,6 +14,7 @@ use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -51,6 +53,7 @@ class TeamMapping extends Page implements HasTable
             ->columns([
                 TextColumn::make('code')->label('Kode')->weight('bold')->searchable(),
                 TextColumn::make('name')->label('Nama')->searchable(),
+                TextColumn::make('station.name')->label('Stasiun')->placeholder('—')->toggleable(),
                 TextColumn::make('is_fulltime')->label('Tipe')->badge()
                     ->formatStateUsing(fn (bool $state) => $state ? 'Fulltime' : 'Parttime')
                     ->color(fn (bool $state) => $state ? 'primary' : 'info'),
@@ -60,6 +63,8 @@ class TeamMapping extends Page implements HasTable
                     ->afterStateUpdated($log('secondary_outlet_id')),
             ])
             ->filters([
+                SelectFilter::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options())
+                    ->default(fn () => (string) BusinessLine::defaultId()),
                 TernaryFilter::make('mapped')
                     ->label('Pemetaan')
                     ->trueLabel('Sudah dipetakan')

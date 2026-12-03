@@ -83,7 +83,7 @@ class ShiftChangeRequestResource extends Resource
                         Select::make('substitute_employee_id')
                             ->label('Pengganti untuk slot yang ditinggal')
                             ->helperText('Terisi otomatis dengan kandidat terbaik (free, tidak bentrok KRS, satu tim). Kosongkan bila slot dibiarkan kosong / pengganti dipilih otomatis.')
-                            ->options(fn (ShiftChangeRequest $r) => Employee::active()->whereKeyNot($r->employee_id)->orderBy('code')->pluck('code', 'id'))
+                            ->options(fn (ShiftChangeRequest $r) => Employee::active()->forLine($r->employee->business_line_id)->whereKeyNot($r->employee_id)->orderBy('code')->pluck('code', 'id'))
                             ->searchable(),
                         TextInput::make('note')->label('Catatan')->maxLength(255),
                     ])

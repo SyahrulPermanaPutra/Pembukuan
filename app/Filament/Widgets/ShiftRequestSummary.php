@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\ShiftRequest;
 use App\Services\Jadwal\ShiftRequestService;
@@ -23,6 +24,9 @@ class ShiftRequestSummary extends Widget
 
     public int $month;
 
+    /** Lini bisnis yang ditampilkan (kosong = lini bawaan). */
+    public ?string $lineId = null;
+
     public function mount(): void
     {
         $next = now()->addMonthNoOverflow();
@@ -33,14 +37,15 @@ class ShiftRequestSummary extends Widget
     protected function getViewData(): array
     {
         $start = IndonesianCalendar::monthStart($this->year, $this->month);
+        $line = BusinessLine::resolve((int) $this->lineId ?: null);
         $byEmployee = ShiftRequest::query()
             ->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])
             ->get(['employee_id', 'date', 'shift'])
             ->groupBy('employee_id');
 
-        $columns = ShiftRequestService::choices();
+        $columns = ShiftRequestService::choices($line);
 
-        $rows = Employee::active()->orderByDesc('is_fulltime')->orderBy('code')->get(['id', 'code', 'name', 'is_fulltime'])
+        $rows = Employee::active()->forLine($line)->orderByDesc('is_fulltime')->orderBy('code')->get(['id', 'code', 'name', 'is_fulltime'])
             ->map(function (Employee $e) use ($byEmployee, $columns) {
                 $requests = $byEmployee->get($e->id, collect());
 
@@ -48,7 +53,7 @@ class ShiftRequestSummary extends Widget
                     'employee' => $e,
                     'total' => $requests->count(),
                     'days' => collect($columns)->mapWithKeys(fn (string $shift) => [
-                        $shift => IndonesianCalendar::compressDays($requests->where('shift', $shift)->map(fn ($r) => $r->date->day)),
+                        $shift => IndonesianCalendar::compressDays($requests->filter(fn (ShiftRequest $r) => $r->includes($shift))->map(fn ($r) => $r->date->day)),
                     ]),
                 ];
             });
@@ -56,6 +61,7 @@ class ShiftRequestSummary extends Widget
         return [
             'rows' => $rows,
             'columns' => $columns,
+            'lines' => BusinessLine::options(),
             'withoutRequest' => $rows->where('total', 0)->where('employee.is_fulltime', false)->count(),
         ];
     }

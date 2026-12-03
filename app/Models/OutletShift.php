@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Konfigurasi satu shift di satu outlet: jam, kapasitas, dan cara pengisian.
@@ -34,6 +35,14 @@ class OutletShift extends Model
     public function outlet(): BelongsTo
     {
         return $this->belongsTo(Outlet::class);
+    }
+
+    /**
+     * Kebutuhan orang per stasiun (lini berstasiun saja).
+     */
+    public function stationCapacities(): HasMany
+    {
+        return $this->hasMany(OutletShiftStation::class);
     }
 
     /**

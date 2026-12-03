@@ -35,7 +35,7 @@ class ShiftChangeService
         if ($date < today()->toDateString()) {
             throw ValidationException::withMessages(['date' => 'Tanggal yang sudah lewat tidak bisa diubah.']);
         }
-        if (! in_array($shift, ShiftRequestService::choices(), true)) {
+        if (! in_array($shift, ShiftRequestService::choices($employee->business_line_id), true)) {
             throw ValidationException::withMessages(['requested_shift' => 'Pilihan shift tidak valid.']);
         }
         if ($employee->shiftChangeRequests()->where('date', $date)->where('status', ShiftChangeStatus::Pending)->exists()) {
@@ -74,7 +74,7 @@ class ShiftChangeService
     {
         $slot = $this->currentSlots($request)->first(fn (ScheduleSlot $s) => $request->isLeave() || $s->outletShift->name !== $request->requested_shift);
 
-        return $slot ? $this->finder->best($slot->outletShift, $request->date->toDateString(), [$request->employee_id]) : null;
+        return $slot ? $this->finder->best($slot->outletShift, $request->date->toDateString(), [$request->employee_id], $slot->station_id) : null;
     }
 
     public function approve(ShiftChangeRequest $request, User $decider, ?int $substituteId = null, ?string $note = null): void
@@ -107,8 +107,8 @@ class ShiftChangeService
                 $exclude = [$employee->id];
                 foreach ($leaving->values() as $i => $slot) {
                     $substitute = ($i === 0 && $substituteId)
-                        ? $this->validatedSubstitute($substituteId, $date)
-                        : $this->finder->best($slot->outletShift, $date, $exclude);
+                        ? $this->validatedSubstitute($substituteId, $date, $employee)
+                        : $this->finder->best($slot->outletShift, $date, $exclude, $slot->station_id);
                     $usedSubstitute ??= $substitute;
                     if ($substitute) {
                         $exclude[] = $substitute->id;
@@ -179,13 +179,16 @@ class ShiftChangeService
     }
 
     /**
-     * Tempatkan karyawan di slot kosong shift yang diminta, utamakan outlet timnya.
+     * Tempatkan karyawan di slot kosong shift yang diminta (outlet lininya, stasiunnya bila berstasiun),
+     * utamakan outlet timnya.
      */
     private function takeEmptySlot(ShiftChangeRequest $request, Employee $employee): void
     {
         $slot = ScheduleSlot::query()->with('outletShift')
             ->where('date', $request->date->toDateString())
             ->whereNull('employee_id')
+            ->whereHas('outlet', fn ($q) => $q->where('business_line_id', $employee->business_line_id))
+            ->when($employee->station_id, fn ($q) => $q->where(fn ($q) => $q->whereNull('station_id')->orWhere('station_id', $employee->station_id)))
             ->forShiftName($request->requested_shift)
             ->get()
             ->sortBy(fn (ScheduleSlot $s) => TeamPriority::for($employee, $s->outlet_id) ?? 9)
@@ -198,9 +201,9 @@ class ShiftChangeService
         $slot->update(['employee_id' => $employee->id, 'status' => ScheduleSlotStatus::Filled, 'note' => 'Pindah shift (pengajuan disetujui)', 'adjusted_by' => self::ADJUSTED_BY]);
     }
 
-    private function validatedSubstitute(int $employeeId, string $date): Employee
+    private function validatedSubstitute(int $employeeId, string $date, Employee $leaving): Employee
     {
-        $substitute = Employee::active()->findOrFail($employeeId);
+        $substitute = Employee::active()->forLine($leaving->business_line_id)->findOrFail($employeeId);
         if (! $this->finder->isFree($substitute, $date)) {
             throw ValidationException::withMessages(['substitute_employee_id' => "{$substitute->code} sudah terjadwal di tanggal itu."]);
         }

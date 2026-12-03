@@ -7,11 +7,11 @@ use App\Enums\VisibilityMode;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Pengaturan publikasi jadwal satu bulan ke karyawan. Bulan tanpa baris = terlihat penuh.
+ * Pengaturan publikasi jadwal satu bulan ke karyawan, per lini bisnis. Bulan tanpa baris = terlihat penuh.
  */
 class ScheduleVisibility extends Model
 {
-    protected $fillable = ['year', 'month', 'mode', 'date_from', 'date_to', 'updated_by'];
+    protected $fillable = ['business_line_id', 'year', 'month', 'mode', 'date_from', 'date_to', 'updated_by'];
 
     protected function casts(): array
     {
@@ -22,10 +22,29 @@ class ScheduleVisibility extends Model
         ];
     }
 
-    public static function forMonth(int $year, int $month): self
+    protected static function booted(): void
     {
-        return static::firstWhere(['year' => $year, 'month' => $month])
-            ?? new static(['year' => $year, 'month' => $month, 'mode' => VisibilityMode::Full]);
+        static::creating(function (ScheduleVisibility $visibility) {
+            $visibility->business_line_id ??= BusinessLine::defaultId();
+        });
+    }
+
+    public static function forMonth(int $year, int $month, BusinessLine|int|null $line = null): self
+    {
+        $lineId = RequestPeriod::lineId($line);
+
+        return static::firstWhere(['business_line_id' => $lineId, 'year' => $year, 'month' => $month])
+            ?? new static(['business_line_id' => $lineId, 'year' => $year, 'month' => $month, 'mode' => VisibilityMode::Full]);
+    }
+
+    /**
+     * Simpan pengaturan bulan tsb untuk satu lini.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public static function put(int $year, int $month, BusinessLine|int|null $line, array $values): self
+    {
+        return static::updateOrCreate(['business_line_id' => RequestPeriod::lineId($line), 'year' => $year, 'month' => $month], $values);
     }
 
     /**

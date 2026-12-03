@@ -22,7 +22,7 @@ class AttendanceController extends Controller
     public function index(Request $request, AttendanceRecorder $recorder): View
     {
         $employee = $request->user('employee');
-        $outlets = Outlet::active()->ordered()->get(['id', 'name']);
+        $outlets = Outlet::active()->forLine($employee->business_line_id)->ordered()->get(['id', 'name']);
         $outletId = $request->integer('outlet') ?: $employee->currentOutletId();
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
         $active = $recorder->activeCheckIn($employee);

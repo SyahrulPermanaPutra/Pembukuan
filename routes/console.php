@@ -12,3 +12,4 @@ Artisan::command('inspire', function () {
 Schedule::command('absensi:prune-photos')->dailyAt('03:15');
 Schedule::command('jadwal:auto-generate')->hourly();
 Schedule::command('stok:sync-pos-sales')->dailyAt('02:30');
+Schedule::command('stok:rekap-degan')->dailyAt('00:00');

@@ -28,7 +28,7 @@ class Employee extends Authenticatable
     protected $authPasswordName = 'pin';
 
     protected $fillable = [
-        'code', 'employee_number', 'name', 'position', 'pin', 'outlet_id', 'is_fulltime', 'is_active',
+        'business_line_id', 'station_id', 'code', 'employee_number', 'name', 'position', 'pin', 'outlet_id', 'is_fulltime', 'is_active',
         'team_outlet_id', 'secondary_outlet_id',
         'meal_allowance_per_shift', 'monthly_salary', 'monthly_days_off', 'fixed_allowance', 'fixed_allowance_label',
         'birth_place', 'birth_date', 'domicile', 'phone', 'email', 'latitude', 'longitude',
@@ -51,11 +51,18 @@ class Employee extends Authenticatable
             'longitude' => 'float',
             'locked_until' => 'datetime',
             'pin_is_default' => 'boolean',
+            'business_line_id' => 'integer',
+            'station_id' => 'integer',
         ];
     }
 
     protected static function booted(): void
     {
+        // Karyawan tanpa lini bisnis = lini bawaan (Degan).
+        static::creating(function (Employee $employee) {
+            $employee->business_line_id ??= BusinessLine::defaultId();
+        });
+
         // PIN diganti (Atur PIN admin / pengajuan ganti PIN disetujui) → bukan lagi PIN bawaan seeder.
         static::saving(function (Employee $employee) {
             if ($employee->isDirty('pin') && ! $employee->isDirty('pin_is_default')) {
@@ -74,6 +81,24 @@ class Employee extends Authenticatable
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeForLine(Builder $query, BusinessLine|int $line): Builder
+    {
+        return $query->where('business_line_id', $line instanceof BusinessLine ? $line->id : $line);
+    }
+
+    public function businessLine(): BelongsTo
+    {
+        return $this->belongsTo(BusinessLine::class);
+    }
+
+    /**
+     * Stasiun kerja (hanya lini berstasiun, mis. Bar / Kitchen di cafe).
+     */
+    public function station(): BelongsTo
+    {
+        return $this->belongsTo(Station::class);
     }
 
     /**

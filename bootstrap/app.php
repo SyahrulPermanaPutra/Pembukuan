@@ -1,8 +1,8 @@
 <?php
 
 use App\Http\Middleware\EnsureEmployeeIsActive;
+use App\Http\Middleware\KaryawanPortalOnly;
 use App\Http\Middleware\SecurityHeaders;
-use App\Support\PortalDomains;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,12 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function () {
             // Portal karyawan (rekap, jadwal, stok, absensi, slip). Admin semua modul ada di panel Filament.
-            // Bila KARYAWAN_DOMAIN diisi, route portal hanya ada di domain tersebut.
-            $group = Route::middleware('web');
-            if ($domain = PortalDomains::domain(PortalDomains::KARYAWAN)) {
-                $group->domain($domain);
-            }
-            $group->group(base_path('routes/karyawan.php'));
+            // Bila domain portal diatur (KARYAWAN_DOMAIN / domain lini bisnis), route portal hanya ada di sana.
+            Route::middleware(['web', KaryawanPortalOnly::class])->group(base_path('routes/karyawan.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

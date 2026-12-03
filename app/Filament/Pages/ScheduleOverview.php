@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\VisibilityMode;
 use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
 use App\Models\AuditLog;
+use App\Models\BusinessLine;
 use App\Models\Outlet;
 use App\Models\ScheduleNote;
 use App\Models\ScheduleVisibility;
@@ -28,7 +29,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 /**
- * Grid jadwal bulanan semua outlet + pengaturan publikasi ke karyawan.
+ * Grid jadwal bulanan semua outlet satu lini bisnis + pengaturan publikasi ke karyawan.
+ * Lini berstasiun (cafe) tampil per karyawan × tanggal (ScheduleMatrix::roster).
  */
 class ScheduleOverview extends Page
 {
@@ -50,6 +52,9 @@ class ScheduleOverview extends Page
     #[Url]
     public int $month;
 
+    #[Url(as: 'line')]
+    public ?string $lineId = null;
+
     #[Url(as: 'outlet')]
     public ?string $outletId = null;
 
@@ -63,11 +68,19 @@ class ScheduleOverview extends Page
     {
         $this->year = request()->integer('year') ?: now()->year;
         $this->month = request()->integer('month') ?: now()->month;
+        $this->lineId = (string) BusinessLine::resolve(request()->integer('line') ?: null)->id;
     }
 
     public function getTitle(): string|Htmlable
     {
-        return 'Jadwal '.IndonesianCalendar::monthName($this->month).' '.$this->year;
+        $line = $this->line();
+
+        return 'Jadwal '.($line->isDefault() ? '' : $line->name.' ').IndonesianCalendar::monthName($this->month).' '.$this->year;
+    }
+
+    public function line(): BusinessLine
+    {
+        return BusinessLine::query()->find((int) $this->lineId) ?? BusinessLine::default();
     }
 
     public function updated(string $property): void
@@ -75,6 +88,9 @@ class ScheduleOverview extends Page
         // Rentang tanggal hanya berlaku di dalam bulan yang dipilih.
         if (in_array($property, ['year', 'month'], true)) {
             $this->dateFrom = $this->dateTo = null;
+        }
+        if ($property === 'lineId') {
+            $this->outletId = null;
         }
     }
 
@@ -86,14 +102,19 @@ class ScheduleOverview extends Page
 
     protected function getViewData(): array
     {
-        $grid = app(ScheduleMatrix::class)->build($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo);
+        $line = $this->line();
+        $matrix = app(ScheduleMatrix::class);
+        $roster = $line->usesStations() ? $matrix->roster($line, $this->year, $this->month, $this->dateFrom, $this->dateTo) : null;
+        $grid = $roster ?? $matrix->build($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo, $line);
 
         return [
             'grid' => $grid,
-            'outlets' => Outlet::active()->ordered()->pluck('name', 'id'),
+            'roster' => $roster,
+            'lines' => BusinessLine::options(),
+            'outlets' => Outlet::active()->forLine($line)->ordered()->pluck('name', 'id'),
             'presets' => IndonesianCalendar::weekPresets($this->year, $this->month),
-            'visibility' => ScheduleVisibility::forMonth($this->year, $this->month),
-            'noteCount' => ScheduleNote::query()->whereBetween('date', [$grid['from'], $grid['to']])->count(),
+            'visibility' => ScheduleVisibility::forMonth($this->year, $this->month, $line),
+            'noteCount' => ScheduleNote::query()->whereBetween('date', [$grid['from'], $grid['to']])->forLine($line)->count(),
             'notesUrl' => ScheduleNoteResource::getUrl('index'),
         ];
     }
@@ -107,7 +128,7 @@ class ScheduleOverview extends Page
                 ->icon(Heroicon::OutlinedEye)
                 ->color('gray')
                 ->fillForm(function () {
-                    $v = ScheduleVisibility::forMonth($this->year, $this->month);
+                    $v = ScheduleVisibility::forMonth($this->year, $this->month, $this->line());
 
                     return ['mode' => $v->mode, 'date_from' => $v->date_from, 'date_to' => $v->date_to];
                 })
@@ -124,40 +145,38 @@ class ScheduleOverview extends Page
                 ])
                 ->action(function (array $data) {
                     $range = $this->isRange($data['mode']);
-                    ScheduleVisibility::updateOrCreate(
-                        ['year' => $this->year, 'month' => $this->month],
-                        [
-                            'mode' => $data['mode'],
-                            'date_from' => $range ? $data['date_from'] : null,
-                            'date_to' => $range ? $data['date_to'] : null,
-                            'updated_by' => auth()->id(),
-                        ],
-                    );
-                    AuditLog::record('visibility_set', sprintf('%04d-%02d', $this->year, $this->month), json_encode($data));
+                    $line = $this->line();
+                    ScheduleVisibility::put($this->year, $this->month, $line, [
+                        'mode' => $data['mode'],
+                        'date_from' => $range ? $data['date_from'] : null,
+                        'date_to' => $range ? $data['date_to'] : null,
+                        'updated_by' => auth()->id(),
+                    ]);
+                    AuditLog::record('visibility_set', sprintf('%04d-%02d', $this->year, $this->month).($line->isDefault() ? '' : " {$line->code}"), json_encode($data));
                     Notification::make()->title('Visibilitas jadwal disimpan')->success()->send();
                 }),
             Action::make('export')
                 ->label('Export CSV')
                 ->icon(Heroicon::OutlinedArrowDownTray)
-                ->action(fn (ScheduleCsvExporter $exporter): StreamedResponse => $exporter->download($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo)),
+                ->action(fn (ScheduleCsvExporter $exporter): StreamedResponse => $exporter->download($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo, $this->line())),
             Action::make('generate')
                 ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Generate')
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')
-                ->url(GenerateSchedule::getUrl()),
+                ->url(fn () => GenerateSchedule::getUrl(['line' => $this->lineId])),
             Action::make('clearMonth')
                 ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Hapus jadwal bulan ini')
                 ->icon(Heroicon::OutlinedTrash)
                 ->color('danger')
                 ->requiresConfirmation()
-                ->modalHeading(fn () => 'Hapus jadwal '.IndonesianCalendar::monthName($this->month).' '.$this->year.'?')
+                ->modalHeading(fn () => 'Hapus jadwal '.$this->line()->name.' '.IndonesianCalendar::monthName($this->month).' '.$this->year.'?')
                 ->modalDescription('Semua slot & catatan generate bulan ini (termasuk edit manual) dihapus dan jadwal disembunyikan dari karyawan. Request karyawan tetap tersimpan. Setelah itu karyawan bisa mengisi request lagi bila periode request dibuka, dan jadwal digenerate otomatis saat periode ditutup.')
                 ->modalSubmitActionLabel('Ya, hapus')
                 ->action(function (ScheduleEditor $editor) {
                     try {
-                        $deleted = $editor->clearMonth($this->year, $this->month);
+                        $deleted = $editor->clearMonth($this->year, $this->month, $this->line());
                     } catch (ValidationException $e) {
                         Notification::make()->title('Tidak bisa dihapus')->body($e->getMessage())->danger()->send();
 

@@ -25,6 +25,7 @@ use Illuminate\Validation\ValidationException;
  *   pulang dibuka sejak shift mulai (setelah absen masuk) sampai `check_out_grace_minutes` sesudahnya.
  * - Tanggal kerja = tanggal shift dimulai (shift lewat tengah malam tetap di tanggal mulainya).
  * - Masuk lewat dari jam mulai + toleransi → late_minutes; pulang sebelum jam selesai − toleransi → early_minutes.
+ *   Jadwal dengan lembur (ScheduleSlot::window): jam mulai dimajukan / jam selesai dimundurkan sebesar lembur.
  * - Lokasi HP wajib: absen tanpa koordinat valid ditolak (foto tidak disimpan), agar jarak ke outlet selalu tercatat.
  * - Ditandai untuk ditinjau admin bila: tidak terjadwal di shift itu, outlet belum punya koordinat,
  *   di luar radius outlet, akurasi GPS rendah, atau durasi kerja di bawah `min_work_minutes`. Absen tetap tersimpan.
@@ -159,6 +160,9 @@ class AttendanceRecorder
         if (! $outlet?->is_active) {
             $fail('Outlet ini tidak aktif.');
         }
+        if ($outlet->business_line_id !== $employee->business_line_id) {
+            $fail('Outlet ini bukan outlet lini bisnismu.');
+        }
         if (! in_array($date, [$now->subDay()->toDateString(), $now->toDateString()], true)) {
             $fail('Absen hanya untuk shift hari ini (atau shift semalam yang belum selesai).');
         }
@@ -166,7 +170,10 @@ class AttendanceRecorder
             $fail('Lokasi HP belum terbaca. Nyalakan GPS & izinkan akses lokasi di browser, lalu coba lagi.');
         }
 
-        [$start, $end] = $shift->windowOn(CarbonImmutable::parse($date));
+        $slot = ScheduleSlot::query()->with('outletShift')->where('employee_id', $employee->id)
+            ->where('date', $date)->where('outlet_shift_id', $shift->id)->first();
+        // Jadwal dengan lembur: jam masuk/pulang yang diharapkan ikut maju/mundur (telat & pulang awal dihitung dari sini).
+        [$start, $end] = $slot ? $slot->window() : $shift->windowOn(CarbonImmutable::parse($date));
         $records = Attendance::query()->where('employee_id', $employee->id)->where('work_date', $date)->where('outlet_shift_id', $shift->id)->get();
         $cancelled = $records->whereNotNull('cancelled_at');
         $existing = $records->whereNull('cancelled_at')->keyBy(fn (Attendance $a) => $a->type->value);
@@ -201,9 +208,6 @@ class AttendanceRecorder
             }
         }
         $timing = $this->timing($type, $start, $end, $now);
-
-        $slot = ScheduleSlot::query()->where('employee_id', $employee->id)
-            ->where('date', $date)->where('outlet_shift_id', $shift->id)->first();
         [$position, $locationReason] = $this->checkLocation($outlet, $location);
         $reasons = array_filter([
             $slot ? null : "Tidak terjadwal di {$shift->label} {$outlet->name}",
@@ -266,7 +270,7 @@ class AttendanceRecorder
     {
         $now = CarbonImmutable::instance($now ?? now());
         $grace = (int) config('absensi.check_out_grace_minutes');
-        $records = Attendance::query()->notCancelled()->with('outletShift.outlet')->where('employee_id', $employee->id)
+        $records = Attendance::query()->notCancelled()->with(['outletShift.outlet', 'scheduleSlot.outletShift'])->where('employee_id', $employee->id)
             ->whereIn('work_date', [$now->subDay()->toDateString(), $now->toDateString()])->get();
         $checkedOut = $records->where('type', AttendanceType::CheckOut)
             ->map(fn (Attendance $a) => $a->outlet_shift_id.'|'.$a->work_date->toDateString());
@@ -274,7 +278,7 @@ class AttendanceRecorder
         return $records
             ->where('type', AttendanceType::CheckIn)
             ->reject(fn (Attendance $a) => $a->isRejected() || $checkedOut->contains($a->outlet_shift_id.'|'.$a->work_date->toDateString()))
-            ->filter(fn (Attendance $a) => $now->lte($a->outletShift->windowOn($a->work_date)[1]->addMinutes($grace)))
+            ->filter(fn (Attendance $a) => $now->lte(($a->scheduleSlot?->window() ?? $a->outletShift->windowOn($a->work_date))[1]->addMinutes($grace)))
             ->sortByDesc('recorded_at')
             ->first();
     }
@@ -359,7 +363,7 @@ class AttendanceRecorder
      */
     private function describe(OutletShift $shift, string $date, ?ScheduleSlot $slot, Collection $records, CarbonImmutable $now): array
     {
-        [$start, $end] = $shift->windowOn(CarbonImmutable::parse($date));
+        [$start, $end] = $slot ? $slot->window() : $shift->windowOn(CarbonImmutable::parse($date));
         $mine = $records->where('outlet_shift_id', $shift->id)->filter(fn (Attendance $a) => $a->work_date->toDateString() === $date);
         $in = $mine->firstWhere('type', AttendanceType::CheckIn);
         $out = $mine->firstWhere('type', AttendanceType::CheckOut);

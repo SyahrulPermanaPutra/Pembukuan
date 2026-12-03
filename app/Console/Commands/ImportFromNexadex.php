@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\AuditLog;
+use App\Models\BusinessLine;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -72,18 +73,19 @@ class ImportFromNexadex extends Command
             ->mapWithKeys(fn ($s) => [$s->outlet_id.'|'.$s->name => $s->id])->all();
         $now = now();
         $count = [];
+        $line = BusinessLine::defaultId(); // data server lama = lini Degan
 
         foreach ($data['request_periods'] as $r) {
-            $exists = DB::table('request_periods')->where('year', $r['year'])->where('month', $r['month'])->exists();
+            $exists = DB::table('request_periods')->where('business_line_id', $line)->where('year', $r['year'])->where('month', $r['month'])->exists();
             if (! $exists) {
-                DB::table('request_periods')->insert($r + ['created_at' => $now, 'updated_at' => $now]);
+                DB::table('request_periods')->insert($r + ['business_line_id' => $line, 'created_at' => $now, 'updated_at' => $now]);
             }
             $count['Periode request'] = ($count['Periode request'] ?? 0) + ($exists ? 0 : 1);
         }
 
         foreach ($data['schedule_visibilities'] as $v) {
             DB::table('schedule_visibilities')->updateOrInsert(
-                ['year' => $v['year'], 'month' => $v['month']],
+                ['business_line_id' => $line, 'year' => $v['year'], 'month' => $v['month']],
                 ['mode' => $v['mode'], 'date_from' => $v['date_from'], 'date_to' => $v['date_to'], 'created_at' => $now, 'updated_at' => $now],
             );
             $count['Visibilitas jadwal'] = ($count['Visibilitas jadwal'] ?? 0) + 1;
