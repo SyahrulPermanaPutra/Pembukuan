@@ -13,6 +13,7 @@ use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Services\Stok\CountSchedule;
+use App\Services\Stok\DeganDailyRecap;
 use App\Services\Stok\ShoppingList;
 use App\Services\Stok\StockLedger;
 use Illuminate\Http\RedirectResponse;
@@ -68,6 +69,19 @@ class StockController extends Controller
 
         return redirect()->route('karyawan.stock.index', ['outlet' => $outlet->id])
             ->with('status', "{$type->label()} {$count} barang tersimpan.");
+    }
+
+    /**
+     * Rekap sisa degan Putih/Ijo semua outlet + daftar refill, siap disalin/dikirim ke WhatsApp (PIC semua outlet saja).
+     */
+    public function deganRecap(Request $request, DeganDailyRecap $recap): View
+    {
+        abort_unless($recap->allowedFor($request->user('employee')), 403, 'Rekap degan hanya untuk PIC semua outlet.');
+
+        return view('karyawan.stock.degan-recap', [
+            'outlet' => $this->stockOutlet($request),
+            'text' => $recap->text($recap->rows(), now()),
+        ]);
     }
 
     /**

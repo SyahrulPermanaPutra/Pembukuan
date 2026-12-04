@@ -15,6 +15,9 @@
   <a href="{{ route('karyawan.stock.transfers') }}" @class(['active' => request()->routeIs('karyawan.stock.transfers')])>Transfer</a>
   <a href="{{ route('karyawan.stock.shopping') }}" @class(['active' => request()->routeIs('karyawan.stock.shopping')])>Belanja Senin</a>
   <a href="{{ route('karyawan.stock.count') }}" @class(['active' => request()->routeIs('karyawan.stock.count')])>Opname</a>
+  @if (app(\App\Services\Stok\DeganDailyRecap::class)->allowedFor(auth('employee')->user()))
+    <a href="{{ route('karyawan.stock.degan-recap') }}" @class(['active' => request()->routeIs('karyawan.stock.degan-recap')])>Rekap Degan</a>
+  @endif
 </nav>
 @foreach (['items', 'stock', 'to_outlet_id', 'date', 'outlet_id'] as $key)
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror

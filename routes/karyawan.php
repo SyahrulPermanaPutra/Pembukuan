@@ -71,6 +71,7 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
             Route::post('/transfer/{stockTransfer}/batal', [StockTransferController::class, 'cancel'])->name('transfers.cancel');
 
             Route::get('/belanja', [StockController::class, 'shopping'])->name('shopping');
+            Route::get('/rekap-degan', [StockController::class, 'deganRecap'])->name('degan-recap');
             Route::get('/opname', [StockCountController::class, 'create'])->name('count');
             Route::post('/opname', [StockCountController::class, 'store'])->middleware('throttle:stock-count')->name('count.store');
         });

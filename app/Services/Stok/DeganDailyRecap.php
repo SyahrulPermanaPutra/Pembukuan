@@ -2,6 +2,7 @@
 
 namespace App\Services\Stok;
 
+use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\StockItem;
 use App\Models\StockLevel;
@@ -15,6 +16,17 @@ use Carbon\CarbonInterface;
  */
 class DeganDailyRecap
 {
+    /**
+     * Tombol rekap di portal hanya untuk PIC semua outlet: penanggung jawab stok di setiap outlet rekap yang aktif.
+     */
+    public function allowedFor(Employee $employee): bool
+    {
+        $codes = Outlet::whereIn('code', array_keys(config('stok.rekap_degan.outlets')))->where('is_active', true)->pluck('code');
+
+        return $codes->isNotEmpty()
+            && $employee->stockOutlets()->whereIn('outlets.code', $codes)->count() === $codes->count();
+    }
+
     /**
      * @return list<array{label: string, stock: array<string, float|null>, refill: list<string>}>
      */
@@ -48,7 +60,7 @@ class DeganDailyRecap
     }
 
     /**
-     * Pesan lengkap (format owner), untuk pratinjau di terminal.
+     * Pesan lengkap (format owner), untuk pratinjau di terminal dan tombol Rekap Degan di portal PIC.
      *
      * @param  list<array{label: string, stock: array<string, float|null>, refill: list<string>}>  $rows
      */
