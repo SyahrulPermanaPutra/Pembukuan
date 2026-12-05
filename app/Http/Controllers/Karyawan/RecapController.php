@@ -53,7 +53,11 @@ class RecapController extends Controller
             'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
             // Barang pemakaian otomatis (dari POS) tetap tampil, tetapi tidak diinput.
-            'usageItems' => $selected ? $stock = $this->stockRows($outlet)->map(fn (array $row) => $row + ['auto' => AutoUsage::covers($row['item'], $outlet)]) : collect(),
+            // physical = kolom Fisik info saja (Cup, Cup Teh), tidak mengubah stok.
+            'usageItems' => $selected ? $stock = $this->stockRows($outlet)->map(fn (array $row) => $row + [
+                'auto' => AutoUsage::covers($row['item'], $outlet),
+                'physical' => in_array($row['item']->name, config('stok.recap_physical_info'), true),
+            ]) : collect(),
             'dailyCountItems' => $selected ? $stock->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
         ]);
     }
@@ -85,6 +89,7 @@ class RecapController extends Controller
             $request->location(),
             $request->usage(),
             $request->dailyCount(),
+            $request->physicalInfo(),
         );
 
         return redirect()->route('karyawan.recap.create', ['outlet' => $outlet->id])

@@ -56,10 +56,11 @@ class RecapSubmission
      * @param  array{latitude: ?float, longitude: ?float, accuracy: ?float}|null  $location  posisi HP
      * @param  array<int|string, mixed>  $usage  pemakaian stok shift: stock_item_id => jumlah
      * @param  array<int|string, mixed>  $dailyCount  hitung fisik harian (opsional): stock_item_id => jumlah fisik
+     * @param  array<int|string, mixed>  $physicalInfo  fisik Cup & Cup Teh (info saja, stok tidak berubah): stock_item_id => jumlah
      *
      * @throws ValidationException
      */
-    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = []): BookkeepingEntry
+    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = [], array $physicalInfo = []): BookkeepingEntry
     {
         $open = $this->resolver->find($outlet, $outletShiftId, $date)
             ?? throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini tidak sedang dibuka untuk rekap atau sudah direkap.']);
@@ -135,7 +136,7 @@ class RecapSubmission
                 $posReason,
             ]);
 
-            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoCounted) {
+            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoCounted, $physicalInfo) {
                 $day = CarbonImmutable::parse($date);
                 // Pemakaian dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
                 $negative = $this->ledger->recordShiftUsage($outlet, $day, $shift->id, $usage, $actor);
@@ -156,6 +157,7 @@ class RecapSubmission
                     'is_flagged' => $reasons !== [],
                     'flag_reason' => $reasons ? implode(' · ', $reasons) : null,
                     'warning_reason' => $warnings ? implode(' · ', $warnings) : null,
+                    'physical_info' => $this->physicalInfo($physicalInfo),
                 ]);
                 $entry->participants()->createMany($participants);
 
@@ -164,6 +166,23 @@ class RecapSubmission
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini sudah direkap. Hubungi admin bila perlu koreksi.']);
         }
+    }
+
+    /**
+     * Fisik barang `stok.recap_physical_info` (Cup, Cup Teh) sebagai nama barang => jumlah; yang kosong/lain dibuang.
+     *
+     * @param  array<int|string, mixed>  $physical
+     * @return array<string, float>|null
+     */
+    private function physicalInfo(array $physical): ?array
+    {
+        $physical = array_filter($physical, fn ($qty) => $qty !== null && $qty !== '');
+        if ($physical === []) {
+            return null;
+        }
+        $names = StockItem::whereIn('name', config('stok.recap_physical_info'))->whereKey(array_keys($physical))->pluck('name', 'id');
+
+        return $names->mapWithKeys(fn (string $name, int $id) => [$name => (float) $physical[$id]])->all() ?: null;
     }
 
     /**

@@ -50,6 +50,8 @@ class StoreRecapRequest extends FormRequest
             'usage.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'daily_count' => ['array', 'max:50'],
             'daily_count.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'physical' => ['array', 'max:20'],
+            'physical.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
         ];
 
         foreach (BookkeepingEntry::MONEY_FIELDS as $f) {
@@ -91,6 +93,14 @@ class StoreRecapRequest extends FormRequest
     public function dailyCount(): array
     {
         return $this->validated('daily_count') ?? [];
+    }
+
+    /**
+     * @return array<int|string, mixed> stock_item_id => jumlah fisik (info saja, Cup & Cup Teh)
+     */
+    public function physicalInfo(): array
+    {
+        return $this->validated('physical') ?? [];
     }
 
     /**

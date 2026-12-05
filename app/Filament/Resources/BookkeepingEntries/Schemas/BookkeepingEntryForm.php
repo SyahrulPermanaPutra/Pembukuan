@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BookkeepingEntries\Schemas;
 use App\Models\BookkeepingEntry;
 use App\Models\Employee;
 use App\Models\OutletShift;
+use App\Services\Stok\Quantity;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -96,6 +97,9 @@ class BookkeepingEntryForm
                         Toggle::make('is_flagged')->label('Perlu ditinjau'),
                         TextInput::make('flag_reason')->label('Alasan')->maxLength(255),
                         TextEntry::make('warning_reason')->label('Peringatan (shift tetap masuk gaji)')->placeholder('—')->columnSpanFull(),
+                        TextEntry::make('physical_info')->label('Fisik dari petugas (info, stok tidak berubah)')->placeholder('—')
+                            ->state(fn ($record) => collect($record?->physical_info)->map(fn ($qty, $name) => $name.': '.Quantity::format((float) $qty))->implode(' · ') ?: null)
+                            ->columnSpanFull(),
                     ])
                     ->visibleOn('edit'),
             ]);

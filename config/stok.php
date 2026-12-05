@@ -30,6 +30,10 @@ return [
         'Degan Ijo' => '/\bdegan\s+ijo\b/i', // "Degan Ijo Sedang/Besar", dijual utuh: 1 porsi = 1 butir
     ],
 
+    // Barang yang punya kolom "Fisik" di form rekap shift (sebelah Terpakai). Hanya informasi,
+    // disimpan di rekap (bookkeeping_entries.physical_info); stok tidak berubah.
+    'recap_physical_info' => ['Cup', 'Cup Teh'],
+
     // Rekap sisa degan harian lewat WhatsApp (stok:rekap-degan, jam 00.00) untuk hitung belanja besok.
     'rekap_degan' => [
         // Nomor penerima (pisahkan koma), mis. 0812xxxx,0813xxxx.

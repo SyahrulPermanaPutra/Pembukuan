@@ -191,10 +191,11 @@
       <div class="recap-step" data-step="2">
         <div class="card">
           <h3>Pemakaian stok shift ini</h3>
-          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan, tidak perlu diisi.</p>
+          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan, tidak perlu diisi. Kolom <strong>Fisik</strong> (Cup & Cup Teh): jumlah yang ada sekarang, sekadar info, tidak mengubah stok.</p>
           @error('usage.*') <p class="err">{{ $message }}</p> @enderror
+          @error('physical.*') <p class="err">{{ $message }}</p> @enderror
           <table class="data-table stock-table">
-            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th></tr></thead>
+            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Fisik</th></tr></thead>
             <tbody>
               @foreach ($usageItems as $row)
                 @php($item = $row['item'])
@@ -207,6 +208,12 @@
                     @else
                       <input class="qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
                         min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})">
+                    @endif
+                  </td>
+                  <td class="num">
+                    @if ($row['physical'])
+                      <input class="qty" id="physical-{{ $item->id }}" type="number" name="physical[{{ $item->id }}]" value="{{ old("physical.{$item->id}") }}"
+                        min="0" step="1" inputmode="numeric" aria-label="Fisik {{ $item->name }} ({{ $item->unit }}), info saja">
                     @endif
                   </td>
                 </tr>
