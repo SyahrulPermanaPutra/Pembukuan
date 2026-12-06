@@ -179,6 +179,7 @@
                 <label for="staff-{{ $i }}-pin">PIN rekan</label>
                 <input id="staff-{{ $i }}-pin" type="password" name="staff[{{ $i }}][pin]" inputmode="numeric" autocomplete="off">
                 @error("staff.$i.pin") <p class="err">{{ $message }}</p> @enderror
+                <button type="button" class="btn btn-outline btn-sm remove-staff" style="margin-top:6px">Hapus rekan</button>
               </div>
             </div>
           @endfor
@@ -352,13 +353,21 @@
       addStaff.hidden = selects.length >= Number(addStaff.dataset.max);
     };
     staffBox.addEventListener('change', e => { if (e.target.classList.contains('staff-select')) syncStaff(); });
+    // Baris rekan yang salah tambah / tidak jadi bertugas bisa dihapus.
+    staffBox.addEventListener('click', e => {
+      if (!e.target.classList.contains('remove-staff')) return;
+      e.target.closest('.staff-row').remove();
+      syncStaff();
+    });
+    let nextStaff = staffBox.children.length;
     addStaff.addEventListener('click', () => {
-      const i = staffBox.children.length;
-      if (i >= Number(addStaff.dataset.max)) return;
+      if (staffBox.children.length >= Number(addStaff.dataset.max)) return;
+      const i = nextStaff++;
       staffBox.insertAdjacentHTML('beforeend',
         `<div class="grid-2 staff-row"><div><label for="staff-${i}-code">Rekan</label>` +
         `<select id="staff-${i}-code" name="staff[${i}][code]" class="staff-select">${document.getElementById('staff-options').innerHTML}</select></div>` +
-        `<div><label for="staff-${i}-pin">PIN rekan</label><input id="staff-${i}-pin" type="password" name="staff[${i}][pin]" inputmode="numeric" autocomplete="off"></div></div>`);
+        `<div><label for="staff-${i}-pin">PIN rekan</label><input id="staff-${i}-pin" type="password" name="staff[${i}][pin]" inputmode="numeric" autocomplete="off">` +
+        `<button type="button" class="btn btn-outline btn-sm remove-staff" style="margin-top:6px">Hapus rekan</button></div></div>`);
       syncStaff();
       document.getElementById(`staff-${i}-code`).focus();
     });
