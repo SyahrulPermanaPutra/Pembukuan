@@ -43,6 +43,7 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
         // Rekap pembukuan per shift dari HP karyawan
         Route::get('/rekap', [RecapController::class, 'create'])->name('recap.create');
         Route::get('/rekap/riwayat', [RecapController::class, 'history'])->name('recap.history');
+        Route::get('/rekap/riwayat/{entry}', [RecapController::class, 'show'])->name('recap.show');
         Route::post('/rekap', [RecapController::class, 'store'])->middleware('throttle:recap')->name('recap.store');
 
         // Absen masuk & pulang dari HP (posisi dicek terhadap radius outlet)

@@ -181,3 +181,7 @@ input[readonly] { background: #F3F6F3; color: var(--muted); }
 .recap-other { margin-top: 10px; }
 .recap-other summary { cursor: pointer; padding: 8px 0; font-size: .88rem; font-weight: 600; color: var(--muted); }
 .recap-other .recap-shifts { margin-top: 4px; }
+
+a.history-row { color: inherit; text-decoration: none; }
+a.history-row:hover strong { text-decoration: underline; }
+.history-go { flex: none; color: var(--muted, #888); font-size: 1.3rem; line-height: 1; }

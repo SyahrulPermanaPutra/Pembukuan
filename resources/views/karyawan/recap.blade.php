@@ -153,7 +153,7 @@
       <div class="card">
         <h3>Petugas shift</h3>
         <p class="small muted" style="margin-top:0">
-          Kamu (<strong>{{ $employee->code }}</strong>) otomatis tercatat sebagai petugas. Rekan yang bertugas bersamamu mengisi kode &amp; PIN masing-masing di sini.
+          Kamu (<strong>{{ $employee->code }}</strong>) otomatis tercatat sebagai petugas. Rekan yang bertugas bersamamu dipilih dari daftar, lalu mengisi PIN masing-masing di sini.
           @if ($scheduled->isNotEmpty())
             Terjadwal: <strong>{{ $scheduled->pluck('code')->implode(', ') }}</strong>.
           @else
@@ -165,8 +165,14 @@
           @for ($i = 0; $i < $rows; $i++)
             <div class="grid-2 staff-row">
               <div>
-                <label for="staff-{{ $i }}-code">Kode rekan</label>
-                <input type="text" id="staff-{{ $i }}-code" name="staff[{{ $i }}][code]" value="{{ old("staff.$i.code", $coworkers[$i]->code ?? '') }}" autocapitalize="characters" style="text-transform:uppercase">
+                <label for="staff-{{ $i }}-code">Rekan</label>
+                @php($picked = old("staff.$i.code", $coworkers[$i]->code ?? ''))
+                <select id="staff-{{ $i }}-code" name="staff[{{ $i }}][code]" class="staff-select">
+                  <option value="">Pilih rekan</option>
+                  @foreach ($staffOptions as $option)
+                    <option value="{{ $option->code }}" @selected($picked === $option->code)>{{ $option->code }} · {{ $option->name }}</option>
+                  @endforeach
+                </select>
                 @error("staff.$i.code") <p class="err">{{ $message }}</p> @enderror
               </div>
               <div>
@@ -177,7 +183,13 @@
             </div>
           @endfor
         </div>
-        <button type="button" class="btn btn-outline btn-sm" id="add-staff" style="margin-top:8px">+ Tambah rekan</button>
+        <template id="staff-options">
+          <option value="">Pilih rekan</option>
+          @foreach ($staffOptions as $option)
+            <option value="{{ $option->code }}">{{ $option->code }} · {{ $option->name }}</option>
+          @endforeach
+        </template>
+        <button type="button" class="btn btn-outline btn-sm" id="add-staff" style="margin-top:8px" data-max="{{ min(5, $staffOptions->count()) }}" @if ($staffOptions->isEmpty()) hidden @endif>+ Tambah rekan</button>
       </div>
 
       @if ($hasStock)
@@ -323,17 +335,33 @@
       if (!twoSteps && !confirmEmpty()) e.preventDefault();
     });
 
-    // Rekan tambahan (maks. 5)
-    document.getElementById('add-staff').addEventListener('click', () => {
-      const box = document.getElementById('staff');
-      const i = box.children.length;
-      if (i >= 5) return;
-      box.insertAdjacentHTML('beforeend',
-        `<div class="grid-2 staff-row"><div><label for="staff-${i}-code">Kode rekan</label>` +
-        `<input type="text" id="staff-${i}-code" name="staff[${i}][code]" autocapitalize="characters" style="text-transform:uppercase"></div>` +
+    // Rekan dipilih dari dropdown; nama yang sudah dipilih di baris lain hilang dari pilihan.
+    const staffBox = document.getElementById('staff');
+    const addStaff = document.getElementById('add-staff');
+    const syncStaff = () => {
+      const selects = [...staffBox.querySelectorAll('.staff-select')];
+      selects.forEach(sel => {
+        const taken = new Set(selects.filter(o => o !== sel).map(o => o.value).filter(Boolean));
+        [...sel.options].forEach(opt => {
+          const hide = opt.value !== '' && taken.has(opt.value);
+          opt.hidden = hide;
+          opt.disabled = hide;
+        });
+      });
+      addStaff.hidden = selects.length >= Number(addStaff.dataset.max);
+    };
+    staffBox.addEventListener('change', e => { if (e.target.classList.contains('staff-select')) syncStaff(); });
+    addStaff.addEventListener('click', () => {
+      const i = staffBox.children.length;
+      if (i >= Number(addStaff.dataset.max)) return;
+      staffBox.insertAdjacentHTML('beforeend',
+        `<div class="grid-2 staff-row"><div><label for="staff-${i}-code">Rekan</label>` +
+        `<select id="staff-${i}-code" name="staff[${i}][code]" class="staff-select">${document.getElementById('staff-options').innerHTML}</select></div>` +
         `<div><label for="staff-${i}-pin">PIN rekan</label><input id="staff-${i}-pin" type="password" name="staff[${i}][pin]" inputmode="numeric" autocomplete="off"></div></div>`);
+      syncStaff();
       document.getElementById(`staff-${i}-code`).focus();
     });
+    syncStaff();
 
     // Lokasi HP: dikirim bersama rekap; bila tidak diizinkan, rekap tetap bisa dikirim tetapi ditinjau admin.
     const status = document.getElementById('loc-status');

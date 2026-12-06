@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Karyawan;
 
+use App\Enums\StockMovementType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Karyawan\StoreRecapRequest;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
+use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\StockItem;
 use App\Models\StockLevel;
+use App\Models\StockMovement;
 use App\Services\Kasir\PosSales;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Kasir\RecapSubmission;
@@ -30,7 +33,7 @@ class RecapController extends Controller
     public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps, PosSales $posSales): View
     {
         $employee = $request->user('employee');
-        $outlets = Outlet::active()->ordered()->get(['id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
+        $outlets = Outlet::active()->ordered()->get(['id', 'business_line_id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
         $outletId = (int) old('outlet_id', $request->integer('outlet') ?: $employee->currentOutletId());
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
         abort_if($outlet === null, 404);
@@ -40,6 +43,11 @@ class RecapController extends Controller
         $selectedKey = old('shift_key', $request->query('shift'));
         $selected = collect($open)->first(fn (array $o) => $o['shift']->id.'|'.$o['date'] === $selectedKey) ?? ($open[0] ?? null);
         $scheduled = $selected ? $recaps->scheduledFor($selected['shift']->id, $selected['date']) : collect();
+        // Rekan dipilih dari dropdown: karyawan aktif lini bisnis outlet + yang terjadwal, tanpa diri sendiri.
+        $staffOptions = Employee::active()->forLine($outlet->business_line_id)->orderBy('code')->get(['id', 'code', 'name'])
+            ->merge($scheduled)->unique('id')
+            ->reject(fn (Employee $e) => $e->id === $employee->id)
+            ->sortBy('code')->values();
 
         return view('karyawan.recap', [
             'employee' => $employee,
@@ -50,7 +58,8 @@ class RecapController extends Controller
             'scheduled' => $scheduled,
             // array = total dari POS, string = alasan gagal, null = outlet tidak terhubung POS.
             'pos' => $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null,
-            'coworkers' => $scheduled->reject(fn ($e) => $e->id === $employee->id)->values(),
+            'coworkers' => $scheduled->filter(fn ($e) => $staffOptions->contains('id', $e->id))->values(),
+            'staffOptions' => $staffOptions,
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
             // Barang pemakaian otomatis (dari POS) tetap tampil, tetapi tidak diinput.
             // physical = kolom Fisik info saja (Cup, Cup Teh), tidak mengubah stok.
@@ -70,6 +79,28 @@ class RecapController extends Controller
         return view('karyawan.recap-history', [
             'rows' => BookkeepingEntryEmployee::query()->with(['entry.outlet:id,name', 'entry.outletShift:id,label', 'entry.submitter:id,code'])
                 ->where('employee_id', $request->user('employee')->id)->latest('work_date')->latest('id')->simplePaginate(20),
+        ]);
+    }
+
+    /**
+     * Rincian satu rekap (untuk disalin ulang ke buku). Hanya untuk petugas rekap itu.
+     */
+    public function show(Request $request, BookkeepingEntry $entry): View
+    {
+        abort_unless($entry->participants()->where('employee_id', $request->user('employee')->id)->exists(), 404);
+        $entry->load(['outlet:id,name', 'outletShift:id,label', 'submitter:id,code', 'participants.employee:id,code,name']);
+
+        // Pemakaian & hitung fisik yang diinput lewat rekap shift ini (pemakaian otomatis POS tidak terikat shift).
+        $movements = StockMovement::query()->with('item:id,name,unit')
+            ->where('outlet_id', $entry->outlet_id)->where('outlet_shift_id', $entry->outlet_shift_id)
+            ->whereDate('movement_date', $entry->entry_date)->where('is_automatic', false)->whereNull('stock_count_id')
+            ->whereIn('type', [StockMovementType::Usage, StockMovementType::Count])->orderBy('id')->get();
+
+        return view('karyawan.recap-show', [
+            'entry' => $entry,
+            'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
+            'usage' => $movements->where('type', StockMovementType::Usage)->values(),
+            'counts' => $movements->where('type', StockMovementType::Count)->values(),
         ]);
     }
 
