@@ -100,6 +100,11 @@ class BookkeepingEntryForm
                         TextEntry::make('physical_info')->label('Fisik dari petugas (info, stok tidak berubah)')->placeholder('—')
                             ->state(fn ($record) => collect($record?->physical_info)->map(fn ($qty, $name) => $name.': '.Quantity::format((float) $qty))->implode(' · ') ?: null)
                             ->columnSpanFull(),
+                        TextEntry::make('stock_summary')->label('Stok shift (terpakai · sisa sistem · fisik)')->placeholder('—')
+                            ->state(fn ($record) => collect($record?->stock_summary)->map(fn (array $r, string $name) => "{$name}: pakai ".Quantity::format($r['terpakai'])
+                                .' · sisa '.Quantity::format($r['sisa']).' · fisik '.($r['fisik'] === null ? '–' : Quantity::format($r['fisik'])))->values()->all() ?: null)
+                            ->listWithLineBreaks()
+                            ->columnSpanFull(),
                     ])
                     ->visibleOn('edit'),
             ]);

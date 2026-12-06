@@ -203,7 +203,7 @@
       <div class="recap-step" data-step="2">
         <div class="card">
           <h3>Pemakaian stok shift ini</h3>
-          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan, tidak perlu diisi. Kolom <strong>Fisik</strong> (Cup & Cup Teh): jumlah yang ada sekarang, sekadar info, tidak mengubah stok.</p>
+          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.</p>
           @error('usage.*') <p class="err">{{ $message }}</p> @enderror
           @error('physical.*') <p class="err">{{ $message }}</p> @enderror
           <table class="data-table stock-table">
@@ -213,9 +213,10 @@
                 @php($item = $row['item'])
                 <tr>
                   <td><label for="usage-{{ $item->id }}">{{ $item->name }}</label></td>
-                  <td class="num small muted">{{ $q($row['quantity']) }} {{ $item->unit }}</td>
+                  <td class="num small muted">{{ $q($wholeStock ? round($row['quantity']) : $row['quantity']) }} {{ $item->unit }}</td>
                   <td class="num">
                     @if ($row['auto'])
+                      @if ($row['auto_used'] !== null)<strong>{{ $q($row['auto_used']) }}</strong><br>@endif
                       <span class="badge badge-muted">Otomatis POS</span>
                     @else
                       <input class="qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
@@ -246,7 +247,7 @@
                   @php($item = $row['item'])
                   <tr>
                     <td><label for="count-{{ $item->id }}">{{ $item->name }}</label></td>
-                    <td class="num small muted">{{ $q($row['quantity']) }} {{ $item->unit }}</td>
+                    <td class="num small muted">{{ $q($wholeStock ? round($row['quantity']) : $row['quantity']) }} {{ $item->unit }}</td>
                     <td class="num"><input class="qty" id="count-{{ $item->id }}" type="number" name="daily_count[{{ $item->id }}]" value="{{ old("daily_count.{$item->id}") }}"
                       min="0" step="0.01" inputmode="decimal" aria-label="Jumlah fisik {{ $item->name }} ({{ $item->unit }})"></td>
                   </tr>

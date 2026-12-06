@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Karyawan\StoreRecapRequest;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\StockItem;
@@ -16,6 +17,7 @@ use App\Services\Kasir\PosSales;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Kasir\RecapSubmission;
 use App\Services\Stok\AutoUsage;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -30,7 +32,7 @@ use Illuminate\View\View;
  */
 class RecapController extends Controller
 {
-    public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps, PosSales $posSales): View
+    public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps, PosSales $posSales, AutoUsage $autoUsage): View
     {
         $employee = $request->user('employee');
         $outlets = Outlet::active()->ordered()->get(['id', 'business_line_id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
@@ -44,6 +46,10 @@ class RecapController extends Controller
         $selected = collect($open)->first(fn (array $o) => $o['shift']->id.'|'.$o['date'] === $selectedKey) ?? ($open[0] ?? null);
         $scheduled = $selected ? $recaps->scheduledFor($selected['shift']->id, $selected['date']) : collect();
         // Rekan dipilih dari dropdown: karyawan aktif lini bisnis outlet + yang terjadwal, tanpa diri sendiri.
+        // array = total dari POS, string = alasan gagal, null = outlet tidak terhubung POS.
+        $pos = $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null;
+        // Terpakai barang otomatis sejauh ini menurut shift POS (dicatat ulang dari POS saat rekap dikirim).
+        $autoUsed = $selected && is_array($pos) ? $autoUsage->forShift($outlet, CarbonImmutable::parse($selected['date']), $pos['items']) : [];
         $staffOptions = Employee::active()->forLine($outlet->business_line_id)->orderBy('code')->get(['id', 'code', 'name'])
             ->merge($scheduled)->unique('id')
             ->reject(fn (Employee $e) => $e->id === $employee->id)
@@ -56,17 +62,19 @@ class RecapController extends Controller
             'statuses' => $statuses,
             'selected' => $selected,
             'scheduled' => $scheduled,
-            // array = total dari POS, string = alasan gagal, null = outlet tidak terhubung POS.
-            'pos' => $selected && PosSales::isEnabledFor($outlet) ? $posSales->preview($outlet, $selected['shift'], $selected['date']) : null,
+            'pos' => $pos,
             'coworkers' => $scheduled->filter(fn ($e) => $staffOptions->contains('id', $e->id))->values(),
             'staffOptions' => $staffOptions,
             'receiptFields' => BookkeepingEntry::RECEIPT_FIELDS,
             // Barang pemakaian otomatis (dari POS) tetap tampil, tetapi tidak diinput.
-            // physical = kolom Fisik info saja (Cup, Cup Teh), tidak mengubah stok.
+            // physical = kolom Fisik info saja (Cup, Cup Teh, Yakult, Madu), tidak mengubah stok.
             'usageItems' => $selected ? $stock = $this->stockRows($outlet)->map(fn (array $row) => $row + [
                 'auto' => AutoUsage::covers($row['item'], $outlet),
+                'auto_used' => $autoUsed[$row['item']->id] ?? null,
                 'physical' => in_array($row['item']->name, config('stok.recap_physical_info'), true),
             ]) : collect(),
+            // Lini Degan: stok di form rekap tampil bulat (tanpa desimal).
+            'wholeStock' => $outlet->business_line_id === BusinessLine::defaultId(),
             'dailyCountItems' => $selected ? $stock->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
         ]);
     }

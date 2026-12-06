@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Cache;
  *   `services.xenpos.shift_match_minutes`. Bila kasir membuka lebih dari satu shift POS untuk
  *   satu shift kita, semuanya dijumlahkan.
  * - Total = Σ (totalPrice − totalRefund) per transaksi = "Net Sales" di backoffice.
+ * - items = porsi terjual per menu ("Nama item varian" => qty bersih refund), dasar pemakaian otomatis per shift.
  * - Gagal (POS mati, outlet belum dipetakan, shift POS tidak ada) → PosUnavailableException.
  */
 class PosSales
@@ -29,7 +30,7 @@ class PosSales
     }
 
     /**
-     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>} open = ada shift POS yang belum ditutup kasir
+     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>, items: array<string, float>} open = ada shift POS yang belum ditutup kasir
      *
      * @throws PosUnavailableException
      */
@@ -41,15 +42,16 @@ class PosSales
             throw new PosUnavailableException("Shift POS untuk {$shift->label} {$day} tidak ditemukan. Pastikan kasir sudah membuka shift di POS.");
         }
 
-        return ['transaksi' => $result['transaksi'], 'count' => $result['count'], 'open' => $result['open'], 'payments' => $result['payments']];
+        return ['transaksi' => $result['transaksi'], 'count' => $result['count'], 'open' => $result['open'], 'payments' => $result['payments'], 'items' => $result['items']];
     }
 
     /**
      * Semua shift outlet (wajib rekap) pada satu tanggal yang punya shift POS, dengan satu panggilan POS.
      * start = jam kasir membuka shift POS paling awal, end = jam menutup paling akhir (null bila masih terbuka).
      * payments = net per metode bayar POS ("Cash", "QRIS", "GoFood", "GrabFood", "ShopeeFood", ...).
+     * items = porsi terjual per menu ("item varian" => qty − refund).
      *
-     * @return array<int, array{transaksi: int, count: int, open: bool, start: CarbonImmutable, end: ?CarbonImmutable, payments: array<string, int>}> per outlet_shift_id
+     * @return array<int, array{transaksi: int, count: int, open: bool, start: CarbonImmutable, end: ?CarbonImmutable, payments: array<string, int>, items: array<string, float>}> per outlet_shift_id
      *
      * @throws PosUnavailableException
      */
@@ -78,7 +80,7 @@ class PosSales
             }
 
             $posEnd = $this->parseTime($rows->first()['shift']['end_date'] ?? null);
-            $r = $results[$nearest['id']] ?? ['transaksi' => 0, 'count' => 0, 'open' => false, 'start' => $posStart, 'end' => $posEnd, 'payments' => []];
+            $r = $results[$nearest['id']] ?? ['transaksi' => 0, 'count' => 0, 'open' => false, 'start' => $posStart, 'end' => $posEnd, 'payments' => [], 'items' => []];
             $r['open'] = $r['open'] || $posEnd === null;
             $r['start'] = $posStart->lt($r['start']) ? $posStart : $r['start'];
             $r['end'] = $r['open'] ? null : ($r['end'] === null || $posEnd->gt($r['end']) ? $posEnd : $r['end']);
@@ -88,6 +90,13 @@ class PosSales
                 $r['count']++;
                 $method = is_string($t['payment'] ?? null) ? $t['payment'] : '';
                 $r['payments'][$method] = ($r['payments'][$method] ?? 0) + $net;
+                foreach ($t['items'] ?? [] as $line) {
+                    $menu = trim(($line['item_name'] ?? '').' '.($line['variant_name'] ?? ''));
+                    $qty = (float) ($line['quantity'] ?? 0) - array_sum(array_map(fn (array $r) => (float) ($r['quantity'] ?? 0), $line['refunds'] ?? []));
+                    if ($menu !== '' && $qty > 0) {
+                        $r['items'][$menu] = ($r['items'][$menu] ?? 0) + $qty;
+                    }
+                }
             }
             $results[$nearest['id']] = $r;
         }
@@ -98,12 +107,12 @@ class PosSales
     /**
      * Untuk tampilan form rekap: sama dengan forShift, disimpan di cache 1 menit.
      *
-     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>}|string string = alasan gagal
+     * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>, items: array<string, float>}|string string = alasan gagal
      */
     public function preview(Outlet $outlet, OutletShift $shift, string $date): array|string
     {
         try {
-            return Cache::remember("xenpos.preview.{$outlet->id}.{$shift->id}.{$date}", 60, fn () => $this->forShift($outlet, $shift, $date));
+            return Cache::remember("xenpos.preview.v2.{$outlet->id}.{$shift->id}.{$date}", 60, fn () => $this->forShift($outlet, $shift, $date));
         } catch (PosUnavailableException $e) {
             return $e->getMessage();
         }

@@ -31,8 +31,9 @@ return [
     ],
 
     // Barang yang punya kolom "Fisik" di form rekap shift (sebelah Terpakai). Hanya informasi,
-    // disimpan di rekap (bookkeeping_entries.physical_info); stok tidak berubah.
-    'recap_physical_info' => ['Cup', 'Cup Teh'],
+    // disimpan di rekap (bookkeeping_entries.physical_info); stok tidak berubah. Beda dengan sisa sistem = peringatan rekap.
+    // Degan Ijo tidak di sini: fisiknya lewat "Hitung fisik degan" (mengubah stok).
+    'recap_physical_info' => ['Cup', 'Cup Teh', 'Yakult', 'Madu'],
 
     // Rekap sisa degan harian lewat WhatsApp (stok:rekap-degan, jam 00.00) untuk hitung belanja besok.
     'rekap_degan' => [

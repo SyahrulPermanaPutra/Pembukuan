@@ -56,7 +56,7 @@ class BookkeepingEntry extends Model
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',
         'created_by', 'submitted_by_employee_id', 'latitude', 'longitude', 'distance_m',
         'is_flagged', 'flag_reason', 'warning_reason', 'pos_synced_at', 'pos_transaction_count',
-        'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info',
+        'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info', 'stock_summary',
     ];
 
     // 'selisih' sengaja TIDAK fillable: selalu dihitung server.
@@ -71,6 +71,7 @@ class BookkeepingEntry extends Model
             'pos_synced_at' => 'datetime',
             'pos_transaction_count' => 'integer',
             'physical_info' => 'array',
+            'stock_summary' => 'array',
         ];
     }
 

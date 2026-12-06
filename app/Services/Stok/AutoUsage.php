@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
  *
  * - Aktif mulai `stok.auto_usage_from`; kosong = mati (barang tetap diinput manual oleh PIC).
  * - Hanya outlet yang terhubung ke POS; outlet lain tetap input manual.
- * - Dicatat sekali per outlet + tanggal (lihat StockLedger::recordAutomaticUsage); refund yang
- *   menyusul setelah hari itu tercatat tidak mengubahnya lagi.
+ * - Per shift saat rekap dikirim (penjualan shift POS itu, forShift + StockLedger::recordShiftAutomaticUsage),
+ *   lalu sinkron malam mencatat sisanya (penjualan hari itu − yang sudah tercatat), sekali per outlet + tanggal;
+ *   refund yang menyusul setelah hari itu tercatat tidak mengubahnya lagi.
  * - Hitung fisik harian (malam, dari rekap) barang otomatis: penjualan hari itu sampai saat hitung dicatat
  *   dulu (recordBeforeCount), lalu stok disetel ke fisik; sinkron malam tidak mengurangi barang itu lagi.
  */
@@ -38,8 +39,8 @@ class AutoUsage
     }
 
     /**
-     * Saat hitung fisik harian: catat penjualan POS hari itu (sudah disinkron) untuk barang otomatis
-     * yang dihitung, supaya selisih hitung fisik hanya berisi barang hilang/salah hitung.
+     * Saat hitung fisik harian: catat penjualan POS hari itu (sudah disinkron) yang belum tercatat untuk barang
+     * otomatis yang dihitung, supaya selisih hitung fisik hanya berisi barang hilang/salah hitung.
      *
      * @param  list<int>  $itemIds  barang otomatis yang dihitung fisik
      */
@@ -57,20 +58,49 @@ class AutoUsage
      */
     public function quantities(Outlet $outlet, CarbonImmutable $from, CarbonImmutable $to): array
     {
+        $sales = DB::table('pos_item_sales')->where('outlet_id', $outlet->id)
+            ->whereBetween('sales_date', [$from->toDateString(), $to->toDateString()])
+            ->groupBy('item_name', 'variant_name')
+            ->selectRaw('item_name, variant_name, SUM(quantity) as quantity')->get();
+
+        return $this->fromMenus($sales->mapWithKeys(fn ($sale) => [trim($sale->item_name.' '.$sale->variant_name) => (float) $sale->quantity])->all());
+    }
+
+    /**
+     * Pemakaian satu shift dari porsi terjual per menu (PosSales::forShift()['items']).
+     * Kosong bila fitur mati, outlet tanpa POS, atau tanggal sebelum tanggal aktif.
+     *
+     * @param  array<string, float>  $menus  "item varian" => porsi
+     * @return array<int, float> stock_item_id => jumlah
+     */
+    public function forShift(Outlet $outlet, CarbonImmutable $date, array $menus): array
+    {
+        return self::activeOn($outlet, $date) ? $this->fromMenus($menus) : [];
+    }
+
+    /**
+     * Pemakaian otomatis berlaku di outlet ini pada tanggal ini?
+     */
+    public static function activeOn(Outlet $outlet, CarbonImmutable $date): bool
+    {
+        return self::enabled() && $outlet->pos_outlet_id !== null && $date->gte(CarbonImmutable::parse(config('stok.auto_usage_from')));
+    }
+
+    /**
+     * @param  array<string, float>  $menus  "item varian" => porsi
+     * @return array<int, float> stock_item_id => jumlah
+     */
+    private function fromMenus(array $menus): array
+    {
         $patterns = array_change_key_case(config('stok.auto_usage'), CASE_LOWER);
         $itemIds = StockItem::all(['id', 'name'])->filter(fn (StockItem $i) => isset($patterns[mb_strtolower($i->name)]))
             ->mapWithKeys(fn (StockItem $i) => [mb_strtolower($i->name) => $i->id]);
 
         $totals = [];
-        $sales = DB::table('pos_item_sales')->where('outlet_id', $outlet->id)
-            ->whereBetween('sales_date', [$from->toDateString(), $to->toDateString()])
-            ->groupBy('item_name', 'variant_name')
-            ->selectRaw('item_name, variant_name, SUM(quantity) as quantity')->get();
-        foreach ($sales as $sale) {
-            $menu = trim($sale->item_name.' '.$sale->variant_name);
+        foreach ($menus as $menu => $quantity) {
             foreach ($patterns as $itemName => $pattern) {
-                if (isset($itemIds[$itemName]) && preg_match($pattern, $menu)) {
-                    $totals[$itemIds[$itemName]] = ($totals[$itemIds[$itemName]] ?? 0) + (float) $sale->quantity;
+                if (isset($itemIds[$itemName]) && preg_match($pattern, (string) $menu)) {
+                    $totals[$itemIds[$itemName]] = ($totals[$itemIds[$itemName]] ?? 0) + (float) $quantity;
                 }
             }
         }
