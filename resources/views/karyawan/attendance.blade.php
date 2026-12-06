@@ -41,7 +41,7 @@
 
     <table class="data-table">
       <tbody>
-        @foreach (['check_in' => 'Masuk', 'check_out' => 'Pulang'] as $field => $label)
+        @foreach ($needsCheckOut ? ['check_in' => 'Masuk', 'check_out' => 'Pulang'] : ['check_in' => 'Masuk'] as $field => $label)
           @php($rec = $s[$field])
           <tr>
             <td>{{ $label }}</td>

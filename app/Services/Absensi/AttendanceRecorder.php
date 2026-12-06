@@ -5,6 +5,7 @@ namespace App\Services\Absensi;
 use App\Enums\AttendanceType;
 use App\Models\Attendance;
 use App\Models\AuditLog;
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
@@ -36,6 +37,8 @@ use Illuminate\Validation\ValidationException;
  *   yang sudah diabsen (mis. Sore Keputih lalu Sore Ketintang). Pindah outlet di tengah shift lewat admin.
  * - Absen masuk bisa dibatalkan karyawan dalam `cancel_window_minutes` (salah pilih outlet); absen yang
  *   dibatalkan tetap tersimpan tetapi diabaikan, dan shift itu boleh diabsen lagi.
+ * - Lini Degan (lini bawaan) hanya absen masuk: slip gaji hanya memakai absen masuk, jadi tidak ada
+ *   absen pulang dan absen masuk tidak menahan absen shift lain (bentrok jam tetap dicek). Lini lain tetap absen pulang.
  */
 class AttendanceRecorder
 {
@@ -76,9 +79,10 @@ class AttendanceRecorder
 
         $grace = (int) config('absensi.check_out_grace_minutes');
         $active = $this->activeCheckIn($employee, $now);
+        $needsCheckOut = $this->requiresCheckOut($employee);
 
         return $candidates
-            ->map(fn (array $c) => $this->describe($c[0], $c[1], $c[2], $records, $now))
+            ->map(fn (array $c) => $this->describe($c[0], $c[1], $c[2], $records, $now, $needsCheckOut))
             ->map(function (array $o) use ($active, $employee) {
                 if (! $o['can_check_in']) {
                     return $o;
@@ -193,6 +197,9 @@ class AttendanceRecorder
                 $fail($this->conflictMessage($conflict));
             }
         } else {
+            if (! $this->requiresCheckOut($employee)) {
+                $fail('Lini bisnismu tidak memakai absen pulang; cukup absen masuk.');
+            }
             if (! $existing->has(AttendanceType::CheckIn->value)) {
                 $fail('Absen masuk dulu sebelum absen pulang.');
             }
@@ -264,10 +271,22 @@ class AttendanceRecorder
     }
 
     /**
+     * Lini Degan (lini bawaan) tidak memakai absen pulang; slip gajinya hanya dari absen masuk.
+     */
+    public function requiresCheckOut(Employee $employee): bool
+    {
+        return $employee->business_line_id !== BusinessLine::defaultId();
+    }
+
+    /**
      * Absen masuk karyawan yang belum absen pulang dan jendela pulangnya masih buka (absen yang ditolak admin diabaikan).
+     * Selalu null untuk lini tanpa absen pulang.
      */
     public function activeCheckIn(Employee $employee, ?CarbonInterface $now = null): ?Attendance
     {
+        if (! $this->requiresCheckOut($employee)) {
+            return null;
+        }
         $now = CarbonImmutable::instance($now ?? now());
         $grace = (int) config('absensi.check_out_grace_minutes');
         $records = Attendance::query()->notCancelled()->with(['outletShift.outlet', 'scheduleSlot.outletShift'])->where('employee_id', $employee->id)
@@ -361,7 +380,7 @@ class AttendanceRecorder
      * @param  Collection<int, Attendance>  $records
      * @return array{shift: OutletShift, outlet: Outlet, date: string, slot: ?ScheduleSlot, starts_at: CarbonImmutable, ends_at: CarbonImmutable, check_in: ?Attendance, check_out: ?Attendance, can_check_in: bool, can_check_out: bool, can_cancel: bool, blocked_reason: ?string, status: string, note: string}
      */
-    private function describe(OutletShift $shift, string $date, ?ScheduleSlot $slot, Collection $records, CarbonImmutable $now): array
+    private function describe(OutletShift $shift, string $date, ?ScheduleSlot $slot, Collection $records, CarbonImmutable $now, bool $needsCheckOut = true): array
     {
         [$start, $end] = $slot ? $slot->window() : $shift->windowOn(CarbonImmutable::parse($date));
         $mine = $records->where('outlet_shift_id', $shift->id)->filter(fn (Attendance $a) => $a->work_date->toDateString() === $date);
@@ -369,13 +388,14 @@ class AttendanceRecorder
         $out = $mine->firstWhere('type', AttendanceType::CheckOut);
 
         $canIn = ! $in && $this->checkInOpen($start, $end, $now);
-        $canOut = $in && ! $out && $this->checkOutOpen($start, $end, $now);
+        $canOut = $needsCheckOut && $in && ! $out && $this->checkOutOpen($start, $end, $now);
         $inOpensAt = $start->subMinutes((int) config('absensi.check_in_opens_before_minutes'));
         $outClosesAt = $end->addMinutes((int) config('absensi.check_out_grace_minutes'));
         $at = fn (CarbonImmutable $t) => $t->isSameDay($now) ? $t->format('H:i') : $t->translatedFormat('D d M H:i');
 
         [$status, $note] = match (true) {
             $in && $out => [self::DONE, 'Absen masuk & pulang sudah tercatat.'],
+            $in && ! $needsCheckOut => [self::DONE, 'Absen masuk sudah tercatat. Tidak perlu absen pulang.'],
             $canIn => [self::CHECK_IN, 'Absen masuk dibuka sampai '.$at($end).'.'],
             $canOut => [self::CHECK_OUT, 'Absen pulang bisa sampai '.$at($outClosesAt).'.'],
             ! $in && $now->lt($inOpensAt) => [self::UPCOMING, 'Absen masuk dibuka pukul '.$at($inOpensAt).'.'],

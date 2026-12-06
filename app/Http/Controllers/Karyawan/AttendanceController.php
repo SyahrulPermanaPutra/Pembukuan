@@ -30,6 +30,7 @@ class AttendanceController extends Controller
         return view('karyawan.attendance', [
             'employee' => $employee,
             'photoRequired' => (bool) config('absensi.photo_required'),
+            'needsCheckOut' => $recorder->requiresCheckOut($employee),
             'shifts' => $recorder->openShifts($employee),
             'outlets' => $outlets,
             'outlet' => $outlet,

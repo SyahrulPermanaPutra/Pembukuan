@@ -6,6 +6,7 @@ use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
 use App\Filament\Resources\Attendances\Pages\ListAttendances;
 use App\Models\Attendance;
+use App\Models\BusinessLine;
 use App\Models\OutletShift;
 use App\Services\Absensi\AttendanceReview;
 use App\Support\PanelAccess;
@@ -71,7 +72,7 @@ class AttendanceResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(['employee:id,code,name', 'outlet:id,name', 'outletShift', 'reviewer:id,username', 'corrector:id,username'])
+                ->with(['employee:id,code,name', 'outlet:id,name,business_line_id', 'outletShift', 'reviewer:id,username', 'corrector:id,username'])
                 ->addSelect(['has_check_out' => Attendance::query()->from('attendances as co')->selectRaw('1')
                     ->whereColumn('co.employee_id', 'attendances.employee_id')
                     ->whereColumn('co.work_date', 'attendances.work_date')
@@ -180,7 +181,9 @@ class AttendanceResource extends Resource
                         ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Isi absen pulang')
                         ->icon(Heroicon::OutlinedArrowRightOnRectangle)
-                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled())
+                        // Lini Degan tidak memakai absen pulang.
+                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled()
+                            && $r->outlet->business_line_id !== BusinessLine::defaultId())
                         ->fillForm(fn (Attendance $r) => ['recorded_at' => $r->outletShift->windowOn($r->work_date)[1]])
                         ->schema([
                             DateTimePicker::make('recorded_at')->label('Jam pulang')->seconds(false)->required(),

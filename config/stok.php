@@ -50,7 +50,7 @@ return [
         ],
         // Huruf di pesan => [nama di daftar refill, pola nama barang stok].
         'items' => [
-            'P' => ['Putih', '/putih/i'],
+            'P' => ['Putih', '/^degan(\s+putih(an)?)?$/i'], // di server namanya "Degan"
             'I' => ['Ijo', '/\bijo\b/i'],
         ],
     ],
