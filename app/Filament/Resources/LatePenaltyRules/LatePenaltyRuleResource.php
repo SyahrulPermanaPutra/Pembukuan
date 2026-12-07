@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LatePenaltyRules;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\LatePenaltyRules\Pages\ManageLatePenaltyRules;
 use App\Models\LatePenaltyRule;
 use App\Support\PanelAccess;
@@ -23,6 +24,8 @@ use UnitEnum;
  */
 class LatePenaltyRuleResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = LatePenaltyRule::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;

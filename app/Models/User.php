@@ -18,7 +18,7 @@ class User extends Authenticatable implements FilamentUser
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'username', 'email', 'password', 'role', 'is_active'];
+    protected $fillable = ['name', 'username', 'email', 'password', 'role', 'is_active', 'panel_pages', 'business_line_ids'];
 
     /** @var array<string, mixed> */
     protected $attributes = ['role' => 'admin'];
@@ -32,6 +32,8 @@ class User extends Authenticatable implements FilamentUser
             'role' => UserRole::class,
             'is_active' => 'boolean',
             'password_is_default' => 'boolean',
+            'panel_pages' => 'array',
+            'business_line_ids' => 'array',
         ];
     }
 
@@ -86,6 +88,23 @@ class User extends Authenticatable implements FilamentUser
     public function canViewPanel(): bool
     {
         return $this->isAdmin() || $this->isManager();
+    }
+
+    /**
+     * Halaman panel (class Resource / Page / Widget) yang boleh dibuka. Admin: semua.
+     * Manajer: sesuai centang admin (panel_pages null = semua, untuk akun lama).
+     */
+    public function canOpenPanelPage(string $class): bool
+    {
+        return $this->isAdmin() || $this->panel_pages === null || in_array($class, $this->panel_pages, true);
+    }
+
+    /**
+     * Lini bisnis yang boleh dipilih di panel. Admin: semua. Manajer: business_line_ids null = semua.
+     */
+    public function canViewBusinessLine(int $lineId): bool
+    {
+        return $this->isAdmin() || $this->business_line_ids === null || in_array($lineId, array_map('intval', $this->business_line_ids), true);
     }
 
     /**

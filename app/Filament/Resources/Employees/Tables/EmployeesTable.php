@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Services\Auth\EmployeePinVerifier;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -51,10 +52,9 @@ class EmployeesTable
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
-                SelectFilter::make('business_line_id')->label('Lini bisnis')->relationship('businessLine', 'name'),
                 TernaryFilter::make('is_active')->label('Status')->trueLabel('Aktif')->falseLabel('Nonaktif')->default(true),
                 TernaryFilter::make('is_fulltime')->label('Tipe')->trueLabel('Fulltime')->falseLabel('Parttime'),
-                SelectFilter::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name'),
+                SelectFilter::make('team_outlet_id')->label('Tim utama')->relationship('teamOutlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
             ])
             ->recordActions([
                 EditAction::make(),

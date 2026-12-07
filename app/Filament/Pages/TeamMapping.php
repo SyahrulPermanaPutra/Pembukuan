@@ -2,11 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Models\AuditLog;
-use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -14,7 +15,6 @@ use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -26,6 +26,7 @@ use UnitEnum;
 class TeamMapping extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ManagerPageAccess;
 
     protected string $view = 'filament.pages.team-mapping';
 
@@ -43,11 +44,11 @@ class TeamMapping extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $outlets = Outlet::active()->ordered()->pluck('name', 'id')->all();
+        $outlets = Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id')->all();
         $log = fn (string $field) => fn (Employee $record, $state) => AuditLog::record('team_mapping_updated', "employee:{$record->id}", "{$field}=".json_encode($state));
 
         return $table
-            ->query(Employee::query()->active())
+            ->query(Employee::query()->active()->forLine(PanelLine::id()))
             ->defaultSort(fn ($query) => $query->orderByDesc('is_fulltime')->orderBy('code'))
             ->paginated(false)
             ->columns([
@@ -63,8 +64,6 @@ class TeamMapping extends Page implements HasTable
                     ->afterStateUpdated($log('secondary_outlet_id')),
             ])
             ->filters([
-                SelectFilter::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options())
-                    ->default(fn () => (string) BusinessLine::defaultId()),
                 TernaryFilter::make('mapped')
                     ->label('Pemetaan')
                     ->trueLabel('Sudah dipetakan')
@@ -78,10 +77,10 @@ class TeamMapping extends Page implements HasTable
 
     protected function getViewData(): array
     {
-        $employees = Employee::active()->orderBy('code')->get(['id', 'code', 'is_fulltime', 'team_outlet_id', 'secondary_outlet_id']);
+        $employees = Employee::active()->forLine(PanelLine::id())->orderBy('code')->get(['id', 'code', 'is_fulltime', 'team_outlet_id', 'secondary_outlet_id']);
 
         return [
-            'teams' => Outlet::active()->ordered()->with('stockKeepers:id,code,is_active')->get(['id', 'name'])->map(fn (Outlet $o) => [
+            'teams' => Outlet::active()->forLine(PanelLine::id())->ordered()->with('stockKeepers:id,code,is_active')->get(['id', 'name'])->map(fn (Outlet $o) => [
                 'outlet' => $o,
                 'members' => $employees->where('team_outlet_id', $o->id),
                 'pics' => $o->stockKeepers->where('is_active', true)->sortBy('code'),

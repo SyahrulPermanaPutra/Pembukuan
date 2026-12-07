@@ -3,13 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Models\AuditLog;
-use App\Models\BusinessLine;
 use App\Models\Outlet;
 use App\Models\ScheduleSlot;
 use App\Models\Setting;
 use App\Services\Jadwal\ScheduleGenerator;
 use App\Support\IndonesianCalendar;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -17,7 +17,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
@@ -48,17 +47,16 @@ class GenerateSchedule extends Page
 
     protected static ?string $title = 'Generate Jadwal';
 
-    /** @var array{business_line_id?: int, year?: int, month?: int, leave_quota?: ?int} */
+    /** @var array{year?: int, month?: int, leave_quota?: ?int} */
     public ?array $data = [];
 
     public function mount(): void
     {
         $next = now()->addMonthNoOverflow();
 
-        $line = BusinessLine::resolve(request()->integer('line') ?: null);
+        $line = PanelLine::current();
 
         $this->form->fill([
-            'business_line_id' => $line->id,
             'year' => $next->year,
             'month' => $next->month,
             'leave_quota' => Setting::leaveQuotaPerDay($line),
@@ -73,9 +71,6 @@ class GenerateSchedule extends Page
                 Section::make()
                     ->columns(3)
                     ->schema([
-                        Select::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options())->required()->live()
-                            ->afterStateUpdated(fn (Set $set, $state) => $set('leave_quota', $state ? Setting::leaveQuotaPerDay(BusinessLine::find($state)) : null))
-                            ->columnSpanFull(),
                         Select::make('month')->label('Bulan')->options(IndonesianCalendar::MONTHS)->required()->live(),
                         Select::make('year')
                             ->label('Tahun')
@@ -95,8 +90,8 @@ class GenerateSchedule extends Page
     {
         $year = (int) ($this->data['year'] ?? 0);
         $month = (int) ($this->data['month'] ?? 0);
-        $line = (int) ($this->data['business_line_id'] ?? 0);
-        if (! $year || ! $month || ! $line) {
+        $line = PanelLine::id();
+        if (! $year || ! $month) {
             return 0;
         }
         $start = IndonesianCalendar::monthStart($year, $month);
@@ -117,7 +112,7 @@ class GenerateSchedule extends Page
                 : 'Jadwal akan disusun dari request karyawan dan pemetaan tim.')
             ->action(function (ScheduleGenerator $generator) {
                 $data = $this->form->getState();
-                $line = BusinessLine::findOrFail($data['business_line_id']);
+                $line = PanelLine::current();
                 Setting::put(Setting::leaveQuotaKey($line), $data['leave_quota'] ? (string) (int) $data['leave_quota'] : null);
 
                 $result = $generator->generateMonth((int) $data['year'], (int) $data['month'], $line);
@@ -129,7 +124,7 @@ class GenerateSchedule extends Page
                     ->success()
                     ->send();
 
-                $this->redirect(ScheduleOverview::getUrl(['year' => $data['year'], 'month' => $data['month'], 'line' => $line->id]));
+                $this->redirect(ScheduleOverview::getUrl(['year' => $data['year'], 'month' => $data['month']]));
             });
     }
 }

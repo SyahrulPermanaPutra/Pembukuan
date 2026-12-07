@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -27,6 +29,7 @@ use UnitEnum;
 class StockKeepers extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ManagerPageAccess;
 
     protected string $view = 'filament.pages.stock-keepers';
 
@@ -44,7 +47,7 @@ class StockKeepers extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $outletColumns = Outlet::active()->ordered()->get(['id', 'name', 'code'])->map(fn (Outlet $outlet) => ToggleColumn::make("keeper_{$outlet->id}")->disabled(fn (): bool => PanelAccess::isReadOnly())
+        $outletColumns = Outlet::active()->forLine(PanelLine::id())->ordered()->get(['id', 'name', 'code'])->map(fn (Outlet $outlet) => ToggleColumn::make("keeper_{$outlet->id}")->disabled(fn (): bool => PanelAccess::isReadOnly())
             ->label($outlet->shortName())
             ->alignCenter()
             ->getStateUsing(fn (Employee $record) => $record->stockOutlets->contains('id', $outlet->id))
@@ -56,7 +59,7 @@ class StockKeepers extends Page implements HasTable
             }))->all();
 
         return $table
-            ->query(Employee::query()->active()->with(['stockOutlets:outlets.id', 'teamOutlet:id,name']))
+            ->query(Employee::query()->active()->forLine(PanelLine::id())->with(['stockOutlets:outlets.id', 'teamOutlet:id,name']))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('is_fulltime')->orderBy('code'))
             ->paginated(false)
             ->description('Penanggung jawab stok = PIC outlet. Nyalakan untuk menunjuk karyawan di outlet tersebut; hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname di portal. Disarankan minimal 2 orang per outlet agar transfer bisa dikonfirmasi oleh orang lain selain pengirim.')
@@ -81,7 +84,7 @@ class StockKeepers extends Page implements HasTable
     protected function getViewData(): array
     {
         return [
-            'outlets' => Outlet::active()->ordered()->withCount('stockKeepers')->get(['id', 'name', 'code']),
+            'outlets' => Outlet::active()->forLine(PanelLine::id())->ordered()->withCount('stockKeepers')->get(['id', 'name', 'code']),
         ];
     }
 }

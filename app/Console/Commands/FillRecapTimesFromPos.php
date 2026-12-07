@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Exceptions\PosUnavailableException;
 use App\Models\AuditLog;
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Services\Kasir\PosSales;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,7 +57,7 @@ class FillRecapTimesFromPos extends Command
             }
 
             $label = [$entry->entry_date->toDateString(), $entry->outlet->name, $entry->outletShift->label];
-            if (PayrollPayment::covers($entry->entry_date)) {
+            if ($entry->isPayrollLocked()) {
                 $report[] = [...$label, '-', 'dilewati', 'gaji tanggal ini sudah dibayar'];
                 $stats['gagal']++;
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BookkeepingEntries;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BookkeepingEntries\Pages\CreateBookkeepingEntry;
 use App\Filament\Resources\BookkeepingEntries\Pages\EditBookkeepingEntry;
 use App\Filament\Resources\BookkeepingEntries\Pages\ListBookkeepingEntries;
@@ -11,15 +12,19 @@ use App\Filament\Resources\BookkeepingEntries\RelationManagers\ParticipantsRelat
 use App\Filament\Resources\BookkeepingEntries\Schemas\BookkeepingEntryForm;
 use App\Filament\Resources\BookkeepingEntries\Tables\BookkeepingEntriesTable;
 use App\Models\BookkeepingEntry;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 class BookkeepingEntryResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = BookkeepingEntry::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
@@ -52,9 +57,17 @@ class BookkeepingEntryResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $flagged = BookkeepingEntry::where('is_flagged', true)->count();
+        $flagged = static::getEloquentQuery()->where('is_flagged', true)->count();
 
         return $flagged ? (string) $flagged : null;
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
     }
 
     public static function getPages(): array

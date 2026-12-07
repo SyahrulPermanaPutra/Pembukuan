@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\StockMovements;
 
 use App\Enums\StockMovementType;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockMovements\Pages\ListStockMovements;
 use App\Models\StockMovement;
 use App\Services\Stok\Quantity;
 use App\Services\Stok\StockLedger;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -28,6 +30,8 @@ use UnitEnum;
  */
 class StockMovementResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = StockMovement::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
@@ -66,7 +70,7 @@ class StockMovementResource extends Resource
                 TextColumn::make('created_at')->label('Dicatat')->dateTime('d M H:i')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
                 SelectFilter::make('stock_item_id')->label('Barang')->relationship('item', 'name')->searchable()->preload(),
                 SelectFilter::make('type')->label('Jenis')->options(StockMovementType::class)->multiple(),
                 Filter::make('date')
@@ -102,6 +106,14 @@ class StockMovementResource extends Resource
                         Notification::make()->title('Catatan dihapus, stok dikembalikan')->success()->send();
                     }),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
     }
 
     public static function getPages(): array

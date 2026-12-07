@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\StockLevels;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockLevels\Pages\ListStockLevels;
 use App\Models\AuditLog;
 use App\Models\StockLevel;
 use App\Services\Stok\Quantity;
 use App\Services\Stok\StockLedger;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -27,6 +29,8 @@ use UnitEnum;
  */
 class StockLevelResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = StockLevel::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArchiveBox;
@@ -64,11 +68,11 @@ class StockLevelResource extends Resource
     }
 
     /**
-     * Stok menipis pada barang aktif di outlet aktif.
+     * Stok menipis pada barang aktif di outlet aktif (lini bisnis aktif).
      */
     public static function lowQuery(): Builder
     {
-        return StockLevel::query()->low()
+        return StockLevel::query()->low()->whereIn('outlet_id', PanelLine::outletIds())
             ->whereHas('item', fn ($q) => $q->where('is_active', true))
             ->whereHas('outlet', fn ($q) => $q->where('is_active', true));
     }
@@ -99,7 +103,7 @@ class StockLevelResource extends Resource
                 TextColumn::make('updated_at')->label('Terakhir berubah')->since()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
                 SelectFilter::make('stock_item_id')->label('Barang')->relationship('item', 'name')->searchable()->preload(),
                 Filter::make('low')->label('Hanya stok menipis')->query(fn (Builder $query) => $query->low()),
             ])
@@ -120,6 +124,14 @@ class StockLevelResource extends Resource
                         Notification::make()->title('Stok diperbarui')->success()->send();
                     }),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
     }
 
     public static function getPages(): array

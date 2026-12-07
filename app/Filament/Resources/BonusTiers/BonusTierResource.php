@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\BonusTiers;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BonusTiers\Pages\ManageBonusTiers;
 use App\Models\BonusTier;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -18,6 +20,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
@@ -25,6 +28,8 @@ use UnitEnum;
  */
 class BonusTierResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = BonusTier::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
@@ -44,7 +49,7 @@ class BonusTierResource extends Resource
         return $schema
             ->columns(2)
             ->components([
-                Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name')->placeholder('Semua outlet')
+                Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id()))->placeholder('Semua outlet')
                     ->helperText('Bila sebuah outlet punya tingkat sendiri, tingkat "semua outlet" tidak dipakai untuk outlet itu.'),
                 Toggle::make('is_active')->label('Aktif')->default(true)->inline(false),
                 TextInput::make('min_sales')->label('Total transaksi shift minimal')->numeric()->minValue(0)->prefix('Rp')->required(),
@@ -65,12 +70,20 @@ class BonusTierResource extends Resource
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
             ])
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where(fn (Builder $q) => $q->whereNull('outlet_id')->orWhereIn('outlet_id', PanelLine::outletIds()));
     }
 
     public static function getPages(): array

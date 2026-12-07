@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\ScheduleNotes;
 
 use App\Enums\ScheduleNoteType;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\ScheduleNotes\Pages\ListScheduleNotes;
 use App\Models\ScheduleNote;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Forms\Components\Select;
 use Filament\Resources\Resource;
@@ -23,6 +25,8 @@ use UnitEnum;
  */
 class ScheduleNoteResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = ScheduleNote::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedExclamationTriangle;
@@ -71,8 +75,16 @@ class ScheduleNoteResource extends Resource
                     ->indicateUsing(fn (array $data) => ($data['year'] ?? null) && ($data['month'] ?? null)
                         ? IndonesianCalendar::monthName((int) $data['month']).' '.$data['year'] : null),
                 SelectFilter::make('type')->label('Tipe')->options(ScheduleNoteType::class)->multiple(),
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->forLine(PanelLine::id());
     }
 
     public static function getPages(): array

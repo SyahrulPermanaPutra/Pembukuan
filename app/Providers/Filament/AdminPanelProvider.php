@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Http\Middleware\AdminIdleTimeout;
+use App\Http\Middleware\EnsurePanelLine;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\BrandAvatar;
 use App\Support\PortalDomains;
@@ -64,6 +65,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             // Peringatan di setiap halaman selama masih ada password/PIN bawaan seeder.
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.default-credentials-warning'))
+            // Lini bisnis aktif (semua data panel disaring ke lini ini); klik untuk ganti.
+            ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => view('filament.business-line-switcher'))
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -79,6 +82,7 @@ class AdminPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 AdminIdleTimeout::class,
+                EnsurePanelLine::class,
             ]);
     }
 }

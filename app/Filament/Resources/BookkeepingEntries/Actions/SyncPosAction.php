@@ -4,7 +4,6 @@ namespace App\Filament\Resources\BookkeepingEntries\Actions;
 
 use App\Exceptions\PosUnavailableException;
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Services\Kasir\PosSales;
 use App\Support\PanelAccess;
 use Filament\Actions\Action;
@@ -20,7 +19,7 @@ class SyncPosAction
     public static function make(): Action
     {
         return Action::make('syncPos')
-            ->authorize(fn (BookkeepingEntry $record): bool => PanelAccess::canWrite() && ! PayrollPayment::covers($record->entry_date))
+            ->authorize(fn (BookkeepingEntry $record): bool => PanelAccess::canWrite() && ! $record->isPayrollLocked())
             ->visible(fn (BookkeepingEntry $record): bool => PosSales::isEnabledFor($record->outlet))
             ->label('Ambil dari POS')
             ->icon(Heroicon::OutlinedArrowPath)

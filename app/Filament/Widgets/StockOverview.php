@@ -12,6 +12,8 @@ use App\Models\StockCountItem;
 use App\Models\StockTransfer;
 use App\Services\Stok\CountSchedule;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -20,6 +22,12 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
  */
 class StockOverview extends StatsOverviewWidget
 {
+    /** Bisa dibatasi admin per akun manajer (Akun Login -> Akses halaman). */
+    public static function canView(): bool
+    {
+        return PanelAccess::canOpen(static::class);
+    }
+
     protected static ?int $sort = 2;
 
     protected ?string $heading = 'Stok';
@@ -30,12 +38,12 @@ class StockOverview extends StatsOverviewWidget
         $lowExamples = $low->take(3)->map(fn ($l) => "{$l->item->name} ({$l->outlet->shortName()})")->implode(', ');
 
         $countDate = app(CountSchedule::class)->lastCountDay();
-        $outlets = Outlet::active()->ordered()->get(['id', 'name']);
+        $outlets = Outlet::active()->forLine(PanelLine::id())->ordered()->get(['id', 'name']);
         // Opname minggu ini = sejak hari opname terakhir (termasuk susulan).
-        $countIds = StockCount::where('count_date', '>=', $countDate->toDateString())->orderBy('id')->pluck('id', 'outlet_id');
+        $countIds = StockCount::whereIn('outlet_id', PanelLine::outletIds())->where('count_date', '>=', $countDate->toDateString())->orderBy('id')->pluck('id', 'outlet_id');
         $notCounted = $outlets->reject(fn (Outlet $o) => $countIds->has($o->id));
 
-        $openTransfers = StockTransfer::where('status', StockTransferStatus::Sent);
+        $openTransfers = StockTransfer::whereIn('from_outlet_id', PanelLine::outletIds())->where('status', StockTransferStatus::Sent);
         $openCount = (clone $openTransfers)->count();
         $staleCount = (clone $openTransfers)->where('sent_at', '<', now()->subDay())->count();
 

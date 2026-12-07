@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BusinessLines;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BusinessLines\Pages\ManageBusinessLines;
 use App\Models\BusinessLine;
 use BackedEnum;
@@ -24,6 +25,8 @@ use UnitEnum;
  */
 class BusinessLineResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = BusinessLine::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;

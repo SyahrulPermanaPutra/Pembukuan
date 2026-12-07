@@ -5,7 +5,6 @@ namespace App\Services\Kasir;
 use App\Models\AuditLog;
 use App\Models\BookkeepingComment;
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +34,7 @@ class BookkeepingCrossCheck
         if (! self::canCheck($manager)) {
             throw ValidationException::withMessages(['sections' => 'Hanya manajer yang bisa mencentang krosscek.']);
         }
-        if (PayrollPayment::covers($entry->entry_date)) {
+        if ($entry->isPayrollLocked()) {
             throw ValidationException::withMessages(['sections' => 'Gaji tanggal ini sudah dibayar, krosscek terkunci.']);
         }
 

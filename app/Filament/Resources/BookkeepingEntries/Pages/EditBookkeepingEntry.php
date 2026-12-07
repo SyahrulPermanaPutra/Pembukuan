@@ -4,7 +4,6 @@ namespace App\Filament\Resources\BookkeepingEntries\Pages;
 
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Models\ScheduleSlot;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
@@ -20,7 +19,7 @@ class EditBookkeepingEntry extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make()->hidden(fn () => PayrollPayment::covers($this->record->entry_date)),
+            DeleteAction::make()->hidden(fn () => $this->record->isPayrollLocked()),
         ];
     }
 

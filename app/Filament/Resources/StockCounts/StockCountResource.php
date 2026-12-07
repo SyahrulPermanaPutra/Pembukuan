@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\StockCounts;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockCounts\Pages\ListStockCounts;
 use App\Models\StockCount;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Resources\Resource;
@@ -20,6 +22,8 @@ use UnitEnum;
  */
 class StockCountResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = StockCount::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
@@ -58,7 +62,7 @@ class StockCountResource extends Resource
                 TextColumn::make('note')->label('Catatan')->placeholder('—')->limit(40)->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
                 Filter::make('mismatched')->label('Hanya yang ada selisih')
                     ->query(fn (Builder $query) => $query->whereHas('items', fn ($q) => $q->where('difference', '!=', 0))),
             ])
@@ -74,6 +78,14 @@ class StockCountResource extends Resource
                         'count' => $r->load('items.item'),
                     ])),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
     }
 
     public static function getPages(): array

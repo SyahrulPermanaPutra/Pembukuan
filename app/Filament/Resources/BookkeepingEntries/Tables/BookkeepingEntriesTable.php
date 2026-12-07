@@ -5,8 +5,8 @@ namespace App\Filament\Resources\BookkeepingEntries\Tables;
 use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\SyncPosAction;
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -68,7 +68,7 @@ class BookkeepingEntriesTable
                 TextColumn::make('created_at')->label('Diinput')->dateTime('d M H:i')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
                 Filter::make('entry_date')
                     ->schema([
                         DatePicker::make('from')->label('Dari'),
@@ -85,8 +85,8 @@ class BookkeepingEntriesTable
                 CrossCheckAction::make(),
                 SyncPosAction::make(),
                 // Rekap pada tanggal yang gajinya sudah dibayar terkunci.
-                EditAction::make()->hidden(fn (BookkeepingEntry $record) => PayrollPayment::covers($record->entry_date)),
-                ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || PayrollPayment::covers($record->entry_date)),
+                EditAction::make()->hidden(fn (BookkeepingEntry $record) => $record->isPayrollLocked()),
+                ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || $record->isPayrollLocked()),
             ]);
     }
 }

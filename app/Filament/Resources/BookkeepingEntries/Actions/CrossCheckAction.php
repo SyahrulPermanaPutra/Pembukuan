@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\BookkeepingEntries\Actions;
 
 use App\Models\BookkeepingEntry;
-use App\Models\PayrollPayment;
 use App\Services\Kasir\BookkeepingCrossCheck;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -21,7 +20,7 @@ class CrossCheckAction
     {
         return Action::make('crossCheck')
             ->authorize(fn (BookkeepingEntry $record): bool => BookkeepingCrossCheck::canCheck(Filament::auth()->user())
-                && ! PayrollPayment::covers($record->entry_date))
+                && ! $record->isPayrollLocked())
             ->label('Krosscek')
             ->icon(Heroicon::OutlinedClipboardDocumentCheck)
             ->color(fn (BookkeepingEntry $record) => $record->isFullyChecked() ? 'success' : 'warning')

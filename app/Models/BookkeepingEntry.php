@@ -75,11 +75,19 @@ class BookkeepingEntry extends Model
         ];
     }
 
+    /**
+     * Gaji lini outlet rekap ini sudah dibayar untuk tanggalnya (rekap terkunci)?
+     */
+    public function isPayrollLocked(): bool
+    {
+        return PayrollPayment::covers($this->entry_date, PayrollPayment::lineOfOutlet($this->outlet_id));
+    }
+
     protected static function booted(): void
     {
-        // Rekap pada tanggal yang gajinya sudah dibayar tidak boleh berubah.
-        static::saving(fn (self $e) => PayrollPayment::ensureUnlocked($e->exists ? $e->getOriginal('entry_date') : null, $e->entry_date));
-        static::deleting(fn (self $e) => PayrollPayment::ensureUnlocked($e->getOriginal('entry_date')));
+        // Rekap pada tanggal yang gajinya (lini outlet ini) sudah dibayar tidak boleh berubah.
+        static::saving(fn (self $e) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfOutlet($e->outlet_id), $e->exists ? $e->getOriginal('entry_date') : null, $e->entry_date));
+        static::deleting(fn (self $e) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfOutlet($e->getOriginal('outlet_id')), $e->getOriginal('entry_date')));
 
         static::saving(function (self $e) {
             // Transaksi diubah manual (mis. koreksi admin) → tidak lagi bersumber dari POS.

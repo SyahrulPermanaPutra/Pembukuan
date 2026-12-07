@@ -34,8 +34,8 @@ class PayrollAdjustment extends Model
     protected static function booted(): void
     {
         // Penyesuaian pada tanggal yang gajinya sudah dibayar tidak boleh berubah.
-        static::saving(fn (self $a) => PayrollPayment::ensureUnlocked($a->exists ? $a->getOriginal('date') : null, $a->date));
-        static::deleting(fn (self $a) => PayrollPayment::ensureUnlocked($a->getOriginal('date')));
+        static::saving(fn (self $a) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfEmployee($a->employee_id), $a->exists ? $a->getOriginal('date') : null, $a->date));
+        static::deleting(fn (self $a) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfEmployee($a->getOriginal('employee_id')), $a->getOriginal('date')));
     }
 
     public function employee(): BelongsTo

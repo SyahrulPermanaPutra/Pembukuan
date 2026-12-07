@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\ShiftChangeRequests;
 
 use App\Enums\ShiftChangeStatus;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\ShiftChangeRequests\Pages\ListShiftChangeRequests;
 use App\Models\Employee;
 use App\Models\ShiftChangeRequest;
 use App\Services\Jadwal\ShiftChangeService;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -18,6 +20,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
@@ -26,6 +29,8 @@ use UnitEnum;
  */
 class ShiftChangeRequestResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = ShiftChangeRequest::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
@@ -42,7 +47,7 @@ class ShiftChangeRequestResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = ShiftChangeRequest::where('status', ShiftChangeStatus::Pending)->count();
+        $pending = static::getEloquentQuery()->where('status', ShiftChangeStatus::Pending)->count();
 
         return $pending ? (string) $pending : null;
     }
@@ -114,6 +119,14 @@ class ShiftChangeRequestResource extends Resource
                         Notification::make()->title('Pengajuan ditolak')->success()->send();
                     }),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('employee_id', PanelLine::employeeIds());
     }
 
     public static function getPages(): array

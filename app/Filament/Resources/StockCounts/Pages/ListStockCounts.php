@@ -7,6 +7,7 @@ use App\Models\Outlet;
 use App\Models\StockItem;
 use App\Services\Stok\StockLedger;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -34,7 +35,7 @@ class ListStockCounts extends ListRecords
                 ->modalDescription('Isi jumlah fisik semua barang aktif (0 bila habis). Stok outlet disetel ke angka ini dan selisihnya dicatat.')
                 ->schema(fn () => [
                     Grid::make(2)->schema([
-                        Select::make('outlet_id')->label('Outlet')->options(Outlet::active()->ordered()->pluck('name', 'id'))->required(),
+                        Select::make('outlet_id')->label('Outlet')->options(Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id'))->required(),
                         DatePicker::make('count_date')->label('Tanggal opname')->default(today())->maxDate(today())->required(),
                     ]),
                     Grid::make(2)->schema(

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\LoginLog;
+use App\Support\PanelLine;
 use App\Support\PortalDomains;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,6 +78,7 @@ class LoginController extends Controller
         RateLimiter::clear($usernameKey);
         $request->session()->regenerate(); // cegah session fixation
         $request->session()->put('last_activity', time());
+        $request->session()->forget(PanelLine::SESSION_KEY); // pilih lini bisnis lagi setiap masuk panel
 
         LoginLog::record('login_success', $user->id, $user->username);
 

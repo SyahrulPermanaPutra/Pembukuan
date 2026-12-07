@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\Outlets\Schemas;
 
 use App\Models\BusinessLine;
+use App\Support\PanelLine;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class OutletForm
@@ -22,8 +24,9 @@ class OutletForm
                         Select::make('business_line_id')
                             ->label('Lini bisnis')
                             ->options(fn () => BusinessLine::options())
-                            ->default(fn () => BusinessLine::defaultId())
+                            ->default(fn () => PanelLine::id())
                             ->required()
+                            ->live()
                             ->helperText('Jadwal, absensi, & karyawan outlet ini mengikuti lini bisnisnya.')
                             ->columnSpanFull(),
                         TextInput::make('name')
@@ -54,7 +57,7 @@ class OutletForm
                             ->required(),
                         Select::make('pic_employee_id')
                             ->label('PIC penerima tunjangan')
-                            ->relationship('picEmployee', 'code', fn ($query) => $query->where('is_active', true)->orderBy('code'))
+                            ->relationship('picEmployee', 'code', fn ($query, Get $get) => $query->where('is_active', true)->where('business_line_id', $get('business_line_id'))->orderBy('code'))
                             ->searchable()
                             ->preload()
                             ->placeholder('Belum ada PIC')

@@ -4,12 +4,14 @@ namespace App\Filament\Resources\Attendances;
 
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\Attendances\Pages\ListAttendances;
 use App\Models\Attendance;
 use App\Models\BusinessLine;
 use App\Models\OutletShift;
 use App\Services\Absensi\AttendanceReview;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -37,6 +39,8 @@ use UnitEnum;
  */
 class AttendanceResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = Attendance::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFingerPrint;
@@ -58,7 +62,7 @@ class AttendanceResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $n = Attendance::flagged()->count();
+        $n = static::getEloquentQuery()->flagged()->count();
 
         return $n ? (string) $n : null;
     }
@@ -121,8 +125,8 @@ class AttendanceResource extends Resource
             ->filters([
                 Filter::make('is_flagged')->label('Hanya yang perlu ditinjau')->query(fn (Builder $query) => $query->where('is_flagged', true))->toggle(),
                 SelectFilter::make('review_status')->label('Hasil tinjauan')->options(AttendanceReviewStatus::class),
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name'),
-                SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code')->searchable()->preload(),
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
+                SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code', fn ($query) => $query->forLine(PanelLine::id()))->searchable()->preload(),
                 SelectFilter::make('type')->label('Jenis')->options(AttendanceType::class),
                 Filter::make('late')->label('Terlambat / pulang awal')
                     ->query(fn (Builder $query) => $query->where(fn ($q) => $q->whereNotNull('late_minutes')->orWhereNotNull('early_minutes')))->toggle(),
@@ -203,7 +207,7 @@ class AttendanceResource extends Resource
                         ->schema([
                             Select::make('outlet_shift_id')->label('Pindah ke')->required()->searchable()
                                 ->options(fn (Attendance $r) => OutletShift::query()->with('outlet')
-                                    ->whereHas('outlet', fn (Builder $q) => $q->where('is_active', true))
+                                    ->whereHas('outlet', fn (Builder $q) => $q->where('is_active', true)->forLine($r->outlet->business_line_id))
                                     ->whereKeyNot($r->outlet_shift_id)->get()
                                     ->sortBy(fn (OutletShift $s) => $s->outlet->name.$s->startsAt())
                                     ->mapWithKeys(fn (OutletShift $s) => [$s->id => "{$s->outlet->name} · {$s->label} ({$s->startsAt()}–{$s->endsAt()})"])),
@@ -231,6 +235,14 @@ class AttendanceResource extends Resource
             return;
         }
         Notification::make()->title($successTitle)->success()->send();
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
     }
 
     public static function getPages(): array

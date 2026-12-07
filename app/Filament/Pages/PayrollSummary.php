@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BonusTiers\BonusTierResource;
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Filament\Resources\LatePenaltyRules\LatePenaltyRuleResource;
@@ -15,6 +16,7 @@ use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollPeriod;
 use App\Services\Payroll\SalarySummary;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -35,6 +37,8 @@ use UnitEnum;
  */
 class PayrollSummary extends Page
 {
+    use ManagerPageAccess;
+
     protected string $view = 'filament.pages.payroll-summary';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalculator;
@@ -108,7 +112,9 @@ class PayrollSummary extends Page
     {
         [$from, $to] = $this->range();
         $calculator = app(PayrollCalculator::class);
-        $summaries = $calculator->summarize($from, $to);
+        // Gaji dihitung & dibayar per lini bisnis aktif.
+        $line = PanelLine::id();
+        $summaries = $calculator->summarize($from, $to, $line);
 
         return [
             'rangeFrom' => $from,
@@ -128,17 +134,17 @@ class PayrollSummary extends Page
                 'adjustment' => $summaries->sum(fn (SalarySummary $s) => $s->adjustmentTotal()),
                 'total' => $summaries->sum(fn (SalarySummary $s) => $s->total()),
             ],
-            'payment' => $calculator->payment($from, $to),
-            'overlapsPayment' => PayrollPayment::query()->overlapping($from, $to)->exists(),
-            'flagged' => $calculator->flaggedCount($from, $to),
-            'unchecked' => $calculator->uncheckedCount($from, $to),
+            'payment' => $calculator->payment($from, $to, $line),
+            'overlapsPayment' => PayrollPayment::query()->overlapping($from, $to)->forLine($line)->exists(),
+            'flagged' => $calculator->flaggedCount($from, $to, $line),
+            'unchecked' => $calculator->uncheckedCount($from, $to, $line),
             'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
             'bonusTiersUrl' => BonusTierResource::getUrl('index'),
             'latePenaltyUrl' => LatePenaltyRuleResource::getUrl('index'),
             'lateDeducts' => $summaries->first()?->lateDeducts ?? Setting::latePenaltyDeducts(),
             'adjustmentsUrl' => PayrollAdjustmentResource::getUrl('index'),
             'outletsUrl' => OutletResource::getUrl('index'),
-            'history' => PayrollPayment::query()
+            'history' => PayrollPayment::query()->forLine($line)
                 ->select('period_start', 'period_end', DB::raw('COUNT(*) as employees'), DB::raw('SUM(total) as total'), DB::raw('MIN(paid_at) as paid_at'))
                 ->groupBy('period_start', 'period_end')->orderByDesc('period_end')->limit(12)->get(),
         ];
@@ -185,17 +191,17 @@ class PayrollSummary extends Page
                 ->modalDescription(function () {
                     [$from, $to] = $this->range();
 
-                    return 'Angka Gaji '.PayrollPeriod::label($from, $to).' disimpan sebagai bukti pembayaran, dan rekap pembukuan bulan gaji ini dikunci (tidak bisa diubah lagi).';
+                    return 'Angka Gaji '.PayrollPeriod::label($from, $to).' disimpan sebagai bukti pembayaran, dan rekap pembukuan bulan gaji ini dikunci (tidak bisa diubah lagi). Hanya untuk karyawan lini '.PanelLine::current()->name.'.';
                 })
                 ->hidden(function () {
                     [$from, $to] = $this->range();
 
-                    return PayrollPayment::query()->overlapping($from, $to)->exists();
+                    return PayrollPayment::query()->overlapping($from, $to)->forLine(PanelLine::id())->exists();
                 })
                 ->action(function (PayrollCalculator $calculator) {
                     [$from, $to] = $this->range();
                     try {
-                        $count = $calculator->markPaid($from, $to, auth()->user());
+                        $count = $calculator->markPaid($from, $to, auth()->user(), PanelLine::id());
                     } catch (ValidationException $e) {
                         Notification::make()->title('Belum bisa ditandai dibayar')->body(collect($e->errors())->flatten()->first())->danger()->send();
 

@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\RequestPeriods;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\RequestPeriods\Pages\ManageRequestPeriods;
 use App\Models\BusinessLine;
 use App\Models\RequestPeriod;
 use App\Support\IndonesianCalendar;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -19,8 +21,8 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
@@ -29,6 +31,8 @@ use UnitEnum;
  */
 class RequestPeriodResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = RequestPeriod::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
@@ -49,7 +53,7 @@ class RequestPeriodResource extends Resource
             ->columns(2)
             ->components([
                 Select::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options())
-                    ->default(fn () => BusinessLine::defaultId())->required()->live()->columnSpanFull(),
+                    ->default(fn () => PanelLine::id())->required()->live()->columnSpanFull(),
                 Select::make('month')->label('Bulan jadwal')->options(IndonesianCalendar::MONTHS)->required()->default(now()->addMonthNoOverflow()->month),
                 Select::make('year')->label('Tahun')
                     ->options(collect(range(now()->year - 1, now()->year + 1))->mapWithKeys(fn ($y) => [$y => (string) $y]))
@@ -77,9 +81,6 @@ class RequestPeriodResource extends Resource
                         'Dibuka' => 'success', 'Belum dibuka' => 'gray', default => 'warning'
                     }),
             ])
-            ->filters([
-                SelectFilter::make('business_line_id')->label('Lini bisnis')->options(fn () => BusinessLine::options()),
-            ])
             ->recordActions([
                 Action::make('closeNow')
                     ->authorize(fn (): bool => PanelAccess::canWrite())
@@ -91,6 +92,14 @@ class RequestPeriodResource extends Resource
                 EditAction::make()->mutateDataUsing(fn (array $data) => $data + ['updated_by' => auth()->id()]),
                 DeleteAction::make(),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where('business_line_id', PanelLine::id());
     }
 
     public static function getPages(): array

@@ -8,6 +8,7 @@ use App\Models\ScheduleSlot;
 use App\Models\ShiftRequest;
 use App\Services\Jadwal\ScheduleEditor;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -47,9 +48,6 @@ class EditScheduleDay extends Page
     #[Url]
     public string $date = '';
 
-    #[Url(as: 'line')]
-    public ?string $lineId = null;
-
     /** @var array<int|string, int|string|null> slot_id => employee_id */
     public array $assignments = [];
 
@@ -62,7 +60,6 @@ class EditScheduleDay extends Page
     public function mount(ScheduleEditor $editor): void
     {
         $this->date = $this->normalizedDate($this->date ?: request()->query('date'));
-        $this->lineId = (string) BusinessLine::resolve((int) $this->lineId ?: null)->id;
         $editor->ensureSlots($this->date);
         $this->loadAssignments();
     }
@@ -71,11 +68,6 @@ class EditScheduleDay extends Page
     {
         $this->date = $this->normalizedDate($this->date);
         app(ScheduleEditor::class)->ensureSlots($this->date);
-        $this->loadAssignments();
-    }
-
-    public function updatedLineId(): void
-    {
         $this->loadAssignments();
     }
 
@@ -88,7 +80,7 @@ class EditScheduleDay extends Page
 
     public function line(): BusinessLine
     {
-        return BusinessLine::query()->find((int) $this->lineId) ?? BusinessLine::default();
+        return PanelLine::current();
     }
 
     public function save(ScheduleEditor $editor): void
@@ -128,7 +120,6 @@ class EditScheduleDay extends Page
         ));
 
         return [
-            'lines' => BusinessLine::options(),
             'scheduleSlots' => $slots,
             'requests' => $requests->sortBy(fn ($r) => $r->employee->code),
             'scheduledIds' => $scheduledIds,
@@ -149,7 +140,7 @@ class EditScheduleDay extends Page
     private function lineSlots()
     {
         return ScheduleSlot::query()->where('date', $this->date)
-            ->whereHas('outlet', fn ($q) => $q->where('business_line_id', (int) $this->lineId))->get();
+            ->whereHas('outlet', fn ($q) => $q->where('business_line_id', PanelLine::id()))->get();
     }
 
     private function normalizedDate(?string $value): string

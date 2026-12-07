@@ -3,11 +3,13 @@
 namespace App\Filament\Resources\PinChangeRequests;
 
 use App\Enums\PinRequestStatus;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\PinChangeRequests\Pages\ListPinChangeRequests;
 use App\Models\AuditLog;
 use App\Models\PinChangeRequest;
 use App\Services\Auth\EmployeePinVerifier;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -16,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
@@ -24,6 +27,8 @@ use UnitEnum;
  */
 class PinChangeRequestResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = PinChangeRequest::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
@@ -40,7 +45,7 @@ class PinChangeRequestResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $pending = PinChangeRequest::where('status', PinRequestStatus::Pending)->count();
+        $pending = static::getEloquentQuery()->where('status', PinRequestStatus::Pending)->count();
 
         return $pending ? (string) $pending : null;
     }
@@ -124,6 +129,14 @@ class PinChangeRequestResource extends Resource
             ->title($decision === PinRequestStatus::Approved ? "PIN {$request->employee->code} diperbarui" : 'Pengajuan ditolak')
             ->success()
             ->send();
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('employee_id', PanelLine::employeeIds());
     }
 
     public static function getPages(): array

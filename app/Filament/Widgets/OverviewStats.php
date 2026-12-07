@@ -18,6 +18,8 @@ use App\Models\ScheduleSlot;
 use App\Models\ScheduleVisibility;
 use App\Models\ShiftChangeRequest;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Number;
@@ -27,26 +29,34 @@ use Illuminate\Support\Number;
  */
 class OverviewStats extends StatsOverviewWidget
 {
+    /** Bisa dibatasi admin per akun manajer (Akun Login -> Akses halaman). */
+    public static function canView(): bool
+    {
+        return PanelAccess::canOpen(static::class);
+    }
+
     protected static ?int $sort = 1;
 
     protected function getStats(): array
     {
         $today = today()->toDateString();
-        $recapShifts = OutletShift::query()->where('requires_recap', true)->whereHas('outlet', fn ($q) => $q->where('is_active', true))->count();
-        $flagged = BookkeepingEntry::query()->where('is_flagged', true)->count();
+        $lineId = PanelLine::id();
+        $outletIds = PanelLine::outletIds();
+        $recapShifts = OutletShift::query()->where('requires_recap', true)->whereHas('outlet', fn ($q) => $q->where('is_active', true)->forLine($lineId))->count();
+        $flagged = BookkeepingEntry::query()->whereIn('outlet_id', $outletIds)->where('is_flagged', true)->count();
 
-        $entriesToday = BookkeepingEntry::query()->where('entry_date', $today);
+        $entriesToday = BookkeepingEntry::query()->whereIn('outlet_id', $outletIds)->where('entry_date', $today);
         $filled = (clone $entriesToday)->count();
         $selisih = (int) (clone $entriesToday)->sum('selisih');
 
-        $emptySlotsToday = ScheduleSlot::query()->where('date', $today)->whereNull('employee_id')->count();
-        $scheduledToday = ScheduleSlot::query()->where('date', $today)->whereNotNull('employee_id')->count();
-        $checkIns = Attendance::query()->notCancelled()->where('work_date', $today)->where('type', AttendanceType::CheckIn);
+        $emptySlotsToday = ScheduleSlot::query()->whereIn('outlet_id', $outletIds)->where('date', $today)->whereNull('employee_id')->count();
+        $scheduledToday = ScheduleSlot::query()->whereIn('outlet_id', $outletIds)->where('date', $today)->whereNotNull('employee_id')->count();
+        $checkIns = Attendance::query()->whereIn('outlet_id', $outletIds)->notCancelled()->where('work_date', $today)->where('type', AttendanceType::CheckIn);
         $checkedIn = (clone $checkIns)->count();
         $late = (clone $checkIns)->whereNotNull('late_minutes')->count();
-        $attendanceFlagged = Attendance::flagged()->count();
-        $pendingPin = PinChangeRequest::where('status', PinRequestStatus::Pending)->count();
-        $pendingChanges = ShiftChangeRequest::where('status', ShiftChangeStatus::Pending)->count();
+        $attendanceFlagged = Attendance::flagged()->whereIn('outlet_id', $outletIds)->count();
+        $pendingPin = PinChangeRequest::whereIn('employee_id', PanelLine::employeeIds())->where('status', PinRequestStatus::Pending)->count();
+        $pendingChanges = ShiftChangeRequest::whereIn('employee_id', PanelLine::employeeIds())->where('status', ShiftChangeStatus::Pending)->count();
         [$nextLabel, $nextState, $nextColor] = $this->nextMonthSchedule();
 
         $failed = LoginLog::query()->where('event', 'login_failed')->where('created_at', '>=', now()->subDay());
@@ -86,14 +96,15 @@ class OverviewStats extends StatsOverviewWidget
         $next = now()->addMonthNoOverflow();
         $label = IndonesianCalendar::MONTHS[$next->month].' '.$next->year;
         $start = IndonesianCalendar::monthStart($next->year, $next->month);
-        $generated = ScheduleSlot::query()->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->exists();
-        $period = RequestPeriod::forMonth($next->year, $next->month);
+        $lineId = PanelLine::id();
+        $generated = ScheduleSlot::query()->whereIn('outlet_id', PanelLine::outletIds())->whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->exists();
+        $period = RequestPeriod::forMonth($next->year, $next->month, $lineId);
 
         return match (true) {
             ! $generated && $period === null => [$label, 'Jendela request belum dibuat', 'warning'],
             ! $generated && $period->isOpenAt(now()) => [$label, 'Request dibuka s/d '.$period->closes_at->translatedFormat('d M H:i'), 'info'],
             ! $generated => [$label, 'Belum digenerate', 'warning'],
-            ScheduleVisibility::forMonth($next->year, $next->month)->mode === VisibilityMode::Hidden => [$label, 'Draft, belum dipublikasikan', 'warning'],
+            ScheduleVisibility::forMonth($next->year, $next->month, $lineId)->mode === VisibilityMode::Hidden => [$label, 'Draft, belum dipublikasikan', 'warning'],
             default => [$label, 'Sudah dipublikasikan', 'success'],
         };
     }

@@ -2,12 +2,13 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ShiftRequest;
 use App\Services\Jadwal\LeaveQuota;
 use App\Support\IndonesianCalendar;
+use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use Filament\Widgets\Widget;
 
 /**
@@ -16,6 +17,12 @@ use Filament\Widgets\Widget;
  */
 class LeaveQueue extends Widget
 {
+    /** Bisa dibatasi admin per akun manajer (Akun Login -> Akses halaman). */
+    public static function canView(): bool
+    {
+        return PanelAccess::canOpen(static::class);
+    }
+
     protected string $view = 'filament.widgets.leave-queue';
 
     protected static ?int $sort = 4;
@@ -25,9 +32,6 @@ class LeaveQueue extends Widget
     public int $year;
 
     public int $month;
-
-    /** Lini bisnis yang ditampilkan (kosong = lini bawaan). */
-    public ?string $lineId = null;
 
     public function mount(): void
     {
@@ -39,7 +43,7 @@ class LeaveQueue extends Widget
     protected function getViewData(): array
     {
         $start = IndonesianCalendar::monthStart($this->year, $this->month);
-        $line = BusinessLine::resolve((int) $this->lineId ?: null);
+        $line = PanelLine::current();
         $employees = Employee::active()->forLine($line)->get(['id', 'code', 'name', 'team_outlet_id', 'outlet_id'])->keyBy('id');
         $teams = Outlet::query()->pluck('name', 'id');
         $quota = new LeaveQuota($line);
@@ -64,6 +68,6 @@ class LeaveQueue extends Widget
                 ]);
             });
 
-        return ['days' => $days, 'lines' => BusinessLine::options()];
+        return ['days' => $days];
     }
 }

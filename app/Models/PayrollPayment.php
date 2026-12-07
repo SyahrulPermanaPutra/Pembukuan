@@ -11,7 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Bukti gaji yang sudah dibayar: snapshot per karyawan untuk satu rentang tanggal.
- * Selama ada pembayaran yang mencakup sebuah tanggal, rekap pembukuan tanggal itu terkunci.
+ * Gaji ditandai dibayar per lini bisnis (lini karyawan). Selama ada pembayaran lini X yang mencakup sebuah tanggal,
+ * rekap pembukuan outlet lini X dan bonus/potongan karyawan lini X pada tanggal itu terkunci; lini lain tidak.
  */
 class PayrollPayment extends Model
 {
@@ -55,28 +56,52 @@ class PayrollPayment extends Model
         return $query->where('period_start', '<=', $to)->where('period_end', '>=', $from);
     }
 
-    public static function covers(CarbonInterface|string|null $date): bool
+    /**
+     * Pembayaran karyawan lini ini (null = semua lini).
+     */
+    public function scopeForLine(Builder $query, ?int $lineId): Builder
+    {
+        return $lineId === null ? $query : $query->whereIn('employee_id', Employee::query()->select('id')->where('business_line_id', $lineId));
+    }
+
+    /**
+     * Tanggal ini sudah dibayar untuk lini ini? (null = lini mana pun)
+     */
+    public static function covers(CarbonInterface|string|null $date, ?int $lineId = null): bool
     {
         if ($date === null || $date === '') {
             return false;
         }
 
-        return static::query()->overlapping($date, $date)->exists();
+        return static::query()->overlapping($date, $date)->forLine($lineId)->exists();
     }
 
     /**
-     * Tolak perubahan data gaji pada tanggal yang sudah dibayar.
+     * Tolak perubahan data gaji lini ini pada tanggal yang sudah dibayar.
      */
-    public static function ensureUnlocked(CarbonInterface|string|null ...$dates): void
+    public static function ensureUnlocked(?int $lineId, CarbonInterface|string|null ...$dates): void
     {
         foreach ($dates as $date) {
-            if (static::covers($date)) {
+            if (static::covers($date, $lineId)) {
                 $day = is_string($date) ? $date : $date->toDateString();
                 throw ValidationException::withMessages([
                     'entry_date' => "Gaji untuk tanggal {$day} sudah dibayar, rekap tanggal ini terkunci.",
                 ]);
             }
         }
+    }
+
+    /**
+     * Lini bisnis pemilik outlet / karyawan (untuk kunci gaji per lini).
+     */
+    public static function lineOfOutlet(?int $outletId): ?int
+    {
+        return $outletId ? Outlet::query()->whereKey($outletId)->value('business_line_id') : null;
+    }
+
+    public static function lineOfEmployee(?int $employeeId): ?int
+    {
+        return $employeeId ? Employee::query()->whereKey($employeeId)->value('business_line_id') : null;
     }
 
     /**

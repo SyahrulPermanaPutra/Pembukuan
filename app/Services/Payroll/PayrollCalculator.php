@@ -47,6 +47,8 @@ use Illuminate\Validation\ValidationException;
  *                 Setting::LATE_FROM_ATTENDANCE_SINCE bila diisi.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
+ * $lineId (lini bisnis): rekap, pembayaran, dan kunci gaji berjalan per lini (karyawan / outlet lini itu);
+ * null = semua lini.
  */
 class PayrollCalculator
 {
@@ -91,9 +93,9 @@ class PayrollCalculator
      *
      * @return Collection<int, SalarySummary>
      */
-    public function summarize(CarbonInterface $from, CarbonInterface $to): Collection
+    public function summarize(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): Collection
     {
-        $payments = $this->paymentsFor($from, $to)->get();
+        $payments = $this->paymentsFor($from, $to, $lineId)->get();
         if ($payments->isNotEmpty()) {
             return $payments->sortBy(fn (PayrollPayment $p) => $p->employee->code)
                 ->map(fn (PayrollPayment $p) => $this->fromPayment($p))->values();
@@ -103,7 +105,7 @@ class PayrollCalculator
         $ids = $parts['shifts']->keys()->merge($parts['late']->keys())->merge($parts['adjustments']->keys())
             ->merge(array_keys($parts['pic']))->unique();
 
-        return Employee::query()->whereKey($ids)->orderBy('code')->get()
+        return Employee::query()->whereKey($ids)->when($lineId, fn (Builder $q) => $q->forLine($lineId))->orderBy('code')->get()
             ->map(fn (Employee $employee) => $this->build($employee, $parts))
             // Telat tanpa tingkat potongan yang cocok tidak menghasilkan baris gaji.
             ->reject(fn (SalarySummary $s) => $s->isEmpty())
@@ -203,27 +205,35 @@ class PayrollCalculator
     /**
      * Rekap bertanda "perlu ditinjau" di rentang ini (tidak ikut dihitung gaji).
      */
-    public function flaggedCount(CarbonInterface $from, CarbonInterface $to): int
+    public function flaggedCount(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): int
     {
-        return BookkeepingEntry::query()->where('is_flagged', true)
+        return $this->entriesOfLine($lineId)->where('is_flagged', true)
             ->whereBetween('entry_date', [$from->toDateString(), $to->toDateString()])->count();
     }
 
     /**
      * Rekap di rentang ini yang belum semua bagiannya dicentang manajer (gaji belum bisa ditandai dibayar).
      */
-    public function uncheckedCount(CarbonInterface $from, CarbonInterface $to): int
+    public function uncheckedCount(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): int
     {
-        return BookkeepingEntry::query()->notFullyChecked()
+        return $this->entriesOfLine($lineId)->notFullyChecked()
             ->whereBetween('entry_date', [$from->toDateString(), $to->toDateString()])->count();
     }
 
     /**
      * Pembayaran untuk rentang yang sama persis (null bila belum dibayar).
      */
-    public function payment(CarbonInterface $from, CarbonInterface $to): ?PayrollPayment
+    public function payment(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): ?PayrollPayment
     {
-        return $this->paymentsFor($from, $to)->with('payer')->first();
+        return $this->paymentsFor($from, $to, $lineId)->with('payer')->first();
+    }
+
+    /**
+     * @return Builder<BookkeepingEntry> rekap outlet lini ini (null = semua)
+     */
+    private function entriesOfLine(?int $lineId): Builder
+    {
+        return BookkeepingEntry::query()->when($lineId, fn (Builder $q) => $q->whereIn('outlet_id', Outlet::query()->select('id')->forLine($lineId)));
     }
 
     /**
@@ -237,12 +247,12 @@ class PayrollCalculator
      *
      * @return array{label: string, until: CarbonImmutable}|null
      */
-    private function recapStillOpen(CarbonInterface $lastDate): ?array
+    private function recapStillOpen(CarbonInterface $lastDate, ?int $lineId): ?array
     {
-        $recapped = BookkeepingEntry::query()->where('entry_date', $lastDate->toDateString())->pluck('outlet_shift_id')->all();
+        $recapped = $this->entriesOfLine($lineId)->where('entry_date', $lastDate->toDateString())->pluck('outlet_shift_id')->all();
         $shifts = OutletShift::query()->with('outlet:id,name')
             ->where('requires_recap', true)
-            ->whereHas('outlet', fn (Builder $q) => $q->active())
+            ->whereHas('outlet', fn (Builder $q) => $q->active()->when($lineId, fn (Builder $q) => $q->forLine($lineId)))
             ->whereNotIn('id', $recapped)
             ->get();
         $resolver = app(RecapShiftResolver::class);
@@ -257,26 +267,26 @@ class PayrollCalculator
         return null;
     }
 
-    public function markPaid(CarbonInterface $from, CarbonInterface $to, User $admin): int
+    public function markPaid(CarbonInterface $from, CarbonInterface $to, User $admin, ?int $lineId = null): int
     {
         if ($to->toDateString() >= today()->toDateString()) {
             throw ValidationException::withMessages(['period' => 'Gaji hanya bisa ditandai dibayar setelah rentang tanggalnya selesai.']);
         }
-        if ($pending = $this->recapStillOpen($to)) {
+        if ($pending = $this->recapStillOpen($to, $lineId)) {
             throw ValidationException::withMessages(['period' => "Rekap susulan {$pending['label']} tanggal {$to->translatedFormat('d M Y')} masih bisa masuk sampai {$pending['until']->translatedFormat('d M H:i')}. Tandai dibayar setelah itu."]);
         }
-        if (PayrollPayment::query()->overlapping($from, $to)->exists()) {
+        if (PayrollPayment::query()->overlapping($from, $to)->forLine($lineId)->exists()) {
             throw ValidationException::withMessages(['period' => 'Sebagian tanggal di rentang ini sudah termasuk pembayaran sebelumnya.']);
         }
-        if (($flagged = $this->flaggedCount($from, $to)) > 0) {
+        if (($flagged = $this->flaggedCount($from, $to, $lineId)) > 0) {
             throw ValidationException::withMessages(['period' => "Masih ada {$flagged} rekap yang perlu ditinjau di rentang ini."]);
         }
-        if (($unchecked = $this->uncheckedCount($from, $to)) > 0) {
+        if (($unchecked = $this->uncheckedCount($from, $to, $lineId)) > 0) {
             throw ValidationException::withMessages(['period' => "Masih ada {$unchecked} rekap yang belum dicek lengkap oleh manajer di rentang ini."]);
         }
 
-        return DB::transaction(function () use ($from, $to, $admin) {
-            $summaries = $this->summarize($from, $to);
+        return DB::transaction(function () use ($from, $to, $admin, $lineId) {
+            $summaries = $this->summarize($from, $to, $lineId);
             if ($summaries->isEmpty()) {
                 throw ValidationException::withMessages(['period' => 'Tidak ada gaji untuk dibayar di rentang ini.']);
             }
@@ -302,7 +312,7 @@ class PayrollCalculator
                     'paid_by' => $admin->id,
                 ]);
             }
-            AuditLog::record('payroll_paid', "{$from->toDateString()}..{$to->toDateString()}",
+            AuditLog::record('payroll_paid', "{$from->toDateString()}..{$to->toDateString()}".($lineId ? " line:{$lineId}" : ''),
                 $summaries->count().' karyawan, total Rp'.number_format($summaries->sum(fn (SalarySummary $s) => $s->total()), 0, ',', '.'));
 
             return $summaries->count();
@@ -312,9 +322,9 @@ class PayrollCalculator
     /**
      * @return Builder<PayrollPayment>
      */
-    private function paymentsFor(CarbonInterface $from, CarbonInterface $to): Builder
+    private function paymentsFor(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): Builder
     {
-        return PayrollPayment::query()->with('employee')
+        return PayrollPayment::query()->with('employee')->forLine($lineId)
             ->where('period_start', $from->toDateString())->where('period_end', $to->toDateString());
     }
 

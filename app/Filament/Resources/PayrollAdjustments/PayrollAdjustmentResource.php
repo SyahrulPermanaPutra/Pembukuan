@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\PayrollAdjustments;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\PayrollAdjustments\Pages\ManagePayrollAdjustments;
 use App\Models\Employee;
 use App\Models\PayrollAdjustment;
 use App\Models\PayrollPayment;
 use App\Services\Payroll\PayrollPeriod;
+use App\Support\PanelLine;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -15,11 +17,13 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
@@ -27,6 +31,8 @@ use UnitEnum;
  */
 class PayrollAdjustmentResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = PayrollAdjustment::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
@@ -47,7 +53,7 @@ class PayrollAdjustmentResource extends Resource
             ->columns(2)
             ->components([
                 Select::make('employee_id')->label('Karyawan')
-                    ->options(fn () => Employee::active()->orderBy('code')->get()->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->code} – {$e->name}"]))
+                    ->options(fn () => Employee::active()->forLine(PanelLine::id())->orderBy('code')->get()->mapWithKeys(fn (Employee $e) => [$e->id => "{$e->code} – {$e->name}"]))
                     ->searchable()->required(),
                 // Disimpan sebagai tanggal tutup buku bulan itu (mis. Gaji November → 28 Nov).
                 Select::make('date')->label('Gaji bulan')->required()
@@ -58,8 +64,8 @@ class PayrollAdjustmentResource extends Resource
                             $component->state(PayrollPeriod::containing(CarbonImmutable::parse($state))[1]->toDateString());
                         }
                     })
-                    ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail) {
-                        if (PayrollPayment::covers($value)) {
+                    ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
+                        if (PayrollPayment::covers($value, PayrollPayment::lineOfEmployee((int) $get('employee_id')) ?? PanelLine::id())) {
                             $fail('Gaji bulan ini sudah dibayar.');
                         }
                     }),
@@ -92,11 +98,11 @@ class PayrollAdjustmentResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('type')->label('Jenis')->options(PayrollAdjustment::TYPES),
-                SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code')->searchable(),
+                SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code', fn ($query) => $query->forLine(PanelLine::id()))->searchable(),
             ])
             ->recordActions([
-                EditAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date)),
-                DeleteAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date)),
+                EditAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date, PayrollPayment::lineOfEmployee($r->employee_id))),
+                DeleteAction::make()->hidden(fn (PayrollAdjustment $r) => PayrollPayment::covers($r->date, PayrollPayment::lineOfEmployee($r->employee_id))),
             ]);
     }
 
@@ -114,6 +120,14 @@ class PayrollAdjustmentResource extends Resource
         }
 
         return $options;
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereIn('employee_id', PanelLine::employeeIds());
     }
 
     public static function getPages(): array

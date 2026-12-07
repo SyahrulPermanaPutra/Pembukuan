@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Employees\Schemas;
 use App\Models\BusinessLine;
 use App\Models\Station;
 use App\Rules\SecurePin;
+use App\Support\PanelLine;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -37,7 +38,7 @@ class EmployeeForm
                         Select::make('business_line_id')
                             ->label('Lini bisnis')
                             ->options(fn () => BusinessLine::options())
-                            ->default(fn () => BusinessLine::defaultId())
+                            ->default(fn () => PanelLine::id())
                             ->required()
                             ->live()
                             ->afterStateUpdated(fn (Set $set) => $set('station_id', null))
@@ -82,7 +83,7 @@ class EmployeeForm
                     ->description('Karyawan yang ditunjuk menjadi PIC outlet: hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal. Bisa juga diatur di Stok → Penanggung Jawab Stok.')
                     ->schema([
                         Select::make('stockOutlets')->label('PIC / penanggung jawab stok di outlet')
-                            ->relationship('stockOutlets', 'name')->multiple()->preload(),
+                            ->relationship('stockOutlets', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id')))->multiple()->preload(),
                     ]),
                 Section::make('Gaji khusus')
                     ->description('Kosongkan untuk aturan umum: upah per shift dari Rekap Gaji. Tunjangan PIC outlet diatur di form Outlet.')

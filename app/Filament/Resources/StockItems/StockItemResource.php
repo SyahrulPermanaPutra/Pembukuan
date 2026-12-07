@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StockItems;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockItems\Pages\ManageStockItems;
 use App\Models\StockItem;
 use App\Support\PanelAccess;
@@ -23,6 +24,8 @@ use UnitEnum;
  */
 class StockItemResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = StockItem::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCube;

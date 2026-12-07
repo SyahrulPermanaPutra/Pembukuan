@@ -1,15 +1,6 @@
 <x-filament-panels::page>
     <x-filament::section>
         <div style="display:flex; flex-wrap:wrap; gap:.75rem; align-items:end">
-            @if (count($lines) > 1)
-                <x-filament::input.wrapper>
-                    <x-filament::input.select wire:model.live="lineId" aria-label="Lini bisnis">
-                        @foreach ($lines as $id => $name)
-                            <option value="{{ $id }}">{{ $name }}</option>
-                        @endforeach
-                    </x-filament::input.select>
-                </x-filament::input.wrapper>
-            @endif
             <x-filament::input.wrapper>
                 <x-filament::input.select wire:model.live="month" aria-label="Bulan">
                     @foreach (\App\Support\IndonesianCalendar::MONTHS as $m => $label)
@@ -72,7 +63,7 @@
         <x-filament::empty-state icon="heroicon-o-table-cells" heading="Belum ada jadwal untuk periode ini"
             description="Jalankan Generate Jadwal untuk bulan ini terlebih dahulu." />
     @elseif ($roster)
-        <x-schedule-roster :roster="$roster" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date, 'line' => $lineId]) : null" />
+        <x-schedule-roster :roster="$roster" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date]) : null" />
     @else
         <x-schedule-grid :grid="$grid" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date]) : null" />
     @endif

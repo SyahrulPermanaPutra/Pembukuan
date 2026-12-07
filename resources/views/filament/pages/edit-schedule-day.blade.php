@@ -1,18 +1,9 @@
 <x-filament-panels::page>
     <div style="display:flex; gap:.75rem; align-items:center; flex-wrap:wrap">
-        @if (count($lines) > 1)
-            <x-filament::input.wrapper>
-                <x-filament::input.select wire:model.live="lineId" aria-label="Lini bisnis">
-                    @foreach ($lines as $id => $name)
-                        <option value="{{ $id }}">{{ $name }}</option>
-                    @endforeach
-                </x-filament::input.select>
-            </x-filament::input.wrapper>
-        @endif
         <x-filament::input.wrapper>
             <x-filament::input type="date" wire:model.live="date" aria-label="Tanggal" />
         </x-filament::input.wrapper>
-        <x-filament::link :href="\App\Filament\Pages\ScheduleOverview::getUrl(['year' => (int) substr($date, 0, 4), 'month' => (int) substr($date, 5, 2), 'line' => $lineId])" icon="heroicon-o-table-cells">
+        <x-filament::link :href="\App\Filament\Pages\ScheduleOverview::getUrl(['year' => (int) substr($date, 0, 4), 'month' => (int) substr($date, 5, 2)])" icon="heroicon-o-table-cells">
             Kembali ke grid bulan ini
         </x-filament::link>
     </div>

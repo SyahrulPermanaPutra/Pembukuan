@@ -29,8 +29,8 @@ class BookkeepingEntryEmployee extends Model
     protected static function booted(): void
     {
         // Petugas shift pada tanggal yang gajinya sudah dibayar tidak boleh berubah.
-        static::saving(fn (self $p) => PayrollPayment::ensureUnlocked($p->exists ? $p->getOriginal('work_date') : null, $p->work_date));
-        static::deleting(fn (self $p) => PayrollPayment::ensureUnlocked($p->getOriginal('work_date')));
+        static::saving(fn (self $p) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfEmployee($p->employee_id), $p->exists ? $p->getOriginal('work_date') : null, $p->work_date));
+        static::deleting(fn (self $p) => PayrollPayment::ensureUnlocked(PayrollPayment::lineOfEmployee($p->getOriginal('employee_id')), $p->getOriginal('work_date')));
     }
 
     public function entry(): BelongsTo

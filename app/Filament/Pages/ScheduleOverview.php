@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\VisibilityMode;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
 use App\Models\AuditLog;
 use App\Models\BusinessLine;
@@ -14,6 +15,7 @@ use App\Services\Jadwal\ScheduleEditor;
 use App\Services\Jadwal\ScheduleMatrix;
 use App\Support\IndonesianCalendar;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -34,6 +36,8 @@ use UnitEnum;
  */
 class ScheduleOverview extends Page
 {
+    use ManagerPageAccess;
+
     protected string $view = 'filament.pages.schedule-overview';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTableCells;
@@ -52,9 +56,6 @@ class ScheduleOverview extends Page
     #[Url]
     public int $month;
 
-    #[Url(as: 'line')]
-    public ?string $lineId = null;
-
     #[Url(as: 'outlet')]
     public ?string $outletId = null;
 
@@ -68,7 +69,6 @@ class ScheduleOverview extends Page
     {
         $this->year = request()->integer('year') ?: now()->year;
         $this->month = request()->integer('month') ?: now()->month;
-        $this->lineId = (string) BusinessLine::resolve(request()->integer('line') ?: null)->id;
     }
 
     public function getTitle(): string|Htmlable
@@ -80,7 +80,7 @@ class ScheduleOverview extends Page
 
     public function line(): BusinessLine
     {
-        return BusinessLine::query()->find((int) $this->lineId) ?? BusinessLine::default();
+        return PanelLine::current();
     }
 
     public function updated(string $property): void
@@ -88,9 +88,6 @@ class ScheduleOverview extends Page
         // Rentang tanggal hanya berlaku di dalam bulan yang dipilih.
         if (in_array($property, ['year', 'month'], true)) {
             $this->dateFrom = $this->dateTo = null;
-        }
-        if ($property === 'lineId') {
-            $this->outletId = null;
         }
     }
 
@@ -110,7 +107,6 @@ class ScheduleOverview extends Page
         return [
             'grid' => $grid,
             'roster' => $roster,
-            'lines' => BusinessLine::options(),
             'outlets' => Outlet::active()->forLine($line)->ordered()->pluck('name', 'id'),
             'presets' => IndonesianCalendar::weekPresets($this->year, $this->month),
             'visibility' => ScheduleVisibility::forMonth($this->year, $this->month, $line),
@@ -164,7 +160,7 @@ class ScheduleOverview extends Page
                 ->label('Generate')
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')
-                ->url(fn () => GenerateSchedule::getUrl(['line' => $this->lineId])),
+                ->url(fn () => GenerateSchedule::getUrl()),
             Action::make('clearMonth')
                 ->authorize(fn (): bool => PanelAccess::canWrite())
                 ->label('Hapus jadwal bulan ini')
@@ -189,7 +185,8 @@ class ScheduleOverview extends Page
 
     private function outletFilter(): ?int
     {
-        return $this->outletId ? (int) $this->outletId : null;
+        // Hanya outlet lini aktif (URL lama bisa membawa outlet lini lain).
+        return $this->outletId && Outlet::query()->forLine(PanelLine::id())->whereKey((int) $this->outletId)->exists() ? (int) $this->outletId : null;
     }
 
     private function isRange(mixed $mode): bool

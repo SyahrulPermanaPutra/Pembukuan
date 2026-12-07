@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\StockTransfers;
 
 use App\Enums\StockTransferStatus;
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockTransfers\Pages\ListStockTransfers;
 use App\Models\StockTransfer;
 use App\Services\Stok\Quantity;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -20,6 +22,8 @@ use UnitEnum;
  */
 class StockTransferResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = StockTransfer::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowsRightLeft;
@@ -41,7 +45,7 @@ class StockTransferResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $open = StockTransfer::where('status', StockTransferStatus::Sent)->count();
+        $open = static::getEloquentQuery()->where('status', StockTransferStatus::Sent)->count();
 
         return $open ? (string) $open : null;
     }
@@ -69,9 +73,17 @@ class StockTransferResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->options(StockTransferStatus::class),
-                SelectFilter::make('from_outlet_id')->label('Dari')->relationship('fromOutlet', 'name'),
-                SelectFilter::make('to_outlet_id')->label('Ke')->relationship('toOutlet', 'name'),
+                SelectFilter::make('from_outlet_id')->label('Dari')->relationship('fromOutlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
+                SelectFilter::make('to_outlet_id')->label('Ke')->relationship('toOutlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
             ]);
+    }
+
+    /**
+     * Hanya data lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->where(fn (Builder $q) => $q->whereIn('from_outlet_id', PanelLine::outletIds())->orWhereIn('to_outlet_id', PanelLine::outletIds()));
     }
 
     public static function getPages(): array

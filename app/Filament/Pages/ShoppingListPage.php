@@ -2,8 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Models\Outlet;
 use App\Services\Stok\ShoppingList;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -14,6 +16,8 @@ use UnitEnum;
  */
 class ShoppingListPage extends Page
 {
+    use ManagerPageAccess;
+
     protected string $view = 'filament.pages.shopping-list';
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShoppingCart;
@@ -32,15 +36,15 @@ class ShoppingListPage extends Page
 
     public function mount(): void
     {
-        $this->outletId = Outlet::active()->ordered()->value('id');
+        $this->outletId = Outlet::active()->forLine(PanelLine::id())->ordered()->value('id');
     }
 
     protected function getViewData(): array
     {
-        $outlet = $this->outletId ? Outlet::active()->find($this->outletId) : null;
+        $outlet = $this->outletId ? Outlet::active()->forLine(PanelLine::id())->find($this->outletId) : null;
 
         return [
-            'outlets' => Outlet::active()->ordered()->pluck('name', 'id'),
+            'outlets' => Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id'),
             'outlet' => $outlet,
             'list' => $outlet ? app(ShoppingList::class)->forOutlet($outlet) : null,
         ];

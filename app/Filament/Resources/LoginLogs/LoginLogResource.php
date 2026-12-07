@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LoginLogs;
 
+use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\LoginLogs\Pages\ListLoginLogs;
 use App\Models\LoginLog;
 use BackedEnum;
@@ -14,6 +15,8 @@ use UnitEnum;
 
 class LoginLogResource extends Resource
 {
+    use ManagerPageAccess;
+
     protected static ?string $model = LoginLog::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFingerPrint;

@@ -6,6 +6,7 @@ use App\Models\BookkeepingEntry;
 use App\Models\Employee;
 use App\Models\OutletShift;
 use App\Services\Stok\Quantity;
+use App\Support\PanelLine;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -36,7 +37,7 @@ class BookkeepingEntryForm
                 Section::make('Shift')
                     ->columns(3)
                     ->schema([
-                        Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name')->required()->live()
+                        Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id()))->required()->live()
                             ->afterStateUpdated(fn (Set $set) => $set('outlet_shift_id', null)),
                         DatePicker::make('entry_date')->label('Tanggal kerja')->required()->default(today()),
                         Select::make('outlet_shift_id')
@@ -53,7 +54,7 @@ class BookkeepingEntryForm
                             ->label('Petugas (dibayar per shift)')
                             ->helperText('Diisi admin tanpa konfirmasi PIN. Ubah petugas rekap yang sudah ada lewat tab Petugas.')
                             ->multiple()
-                            ->options(fn () => Employee::active()->orderBy('code')->pluck('code', 'id'))
+                            ->options(fn () => Employee::active()->forLine(PanelLine::id())->orderBy('code')->pluck('code', 'id'))
                             ->required()
                             ->dehydrated(false)
                             ->visibleOn('create'),

@@ -30,7 +30,7 @@ class ParticipantsRelationManager extends RelationManager
         return $schema->components([
             Select::make('employee_id')
                 ->label('Karyawan')
-                ->options(fn () => Employee::active()->whereNotIn('id', $this->getOwnerRecord()->participants()->pluck('employee_id'))->orderBy('code')->pluck('code', 'id'))
+                ->options(fn () => Employee::active()->forLine($this->getOwnerRecord()->outlet->business_line_id)->whereNotIn('id', $this->getOwnerRecord()->participants()->pluck('employee_id'))->orderBy('code')->pluck('code', 'id'))
                 ->searchable()
                 ->required(),
         ]);

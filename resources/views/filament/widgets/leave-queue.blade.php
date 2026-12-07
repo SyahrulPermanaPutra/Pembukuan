@@ -3,17 +3,6 @@
         description="Urutan siapa yang mengajukan libur lebih dulu per tanggal (kuota total semua outlet). Yang melebihi kuota ditolak saat generate (tetap dijadwalkan) dan harus lewat pengajuan perubahan.">
         <x-slot name="afterHeader">
             <div style="display:flex; gap:.5rem">
-                @if (count($lines) > 1)
-                    <x-filament::input.wrapper>
-                        <x-filament::input.select wire:model.live="lineId" aria-label="Lini bisnis">
-                            <option value="">{{ \App\Models\BusinessLine::default()->name }}</option>
-                            @foreach ($lines as $id => $name)
-                                @continue($id === \App\Models\BusinessLine::defaultId())
-                                <option value="{{ $id }}">{{ $name }}</option>
-                            @endforeach
-                        </x-filament::input.select>
-                    </x-filament::input.wrapper>
-                @endif
                 <x-filament::input.wrapper>
                     <x-filament::input.select wire:model.live="month" aria-label="Bulan">
                         @foreach (\App\Support\IndonesianCalendar::MONTHS as $m => $label)
