@@ -5,25 +5,19 @@ namespace App\Services\Stok;
 use App\Models\Outlet;
 use App\Models\StockItem;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Pemakaian harian otomatis untuk barang di config `stok.auto_usage` (Cup, Cup Teh, Yakult, Madu, Degan Ijo),
- * dihitung dari penjualan POS yang sudah disinkron (pos_item_sales): setiap porsi menu yang namanya
- * cocok dengan pola barang = 1 satuan barang itu. Menu baru di POS otomatis ikut bila namanya cocok.
+ * Pemakaian otomatis untuk barang di config `stok.auto_usage` (Cup, Cup Teh, Yakult, Madu, Degan Ijo),
+ * dihitung dari penjualan shift POS saat rekap shift dikirim: setiap porsi menu yang namanya cocok dengan
+ * pola barang = 1 satuan barang itu. Menu baru di POS otomatis ikut bila namanya cocok.
  *
- * - Aktif mulai `stok.auto_usage_from`; kosong = mati (barang tetap diinput manual oleh PIC).
+ * - Aktif mulai `stok.auto_usage_from`; kosong = mati (barang tetap diinput manual).
  * - Hanya outlet yang terhubung ke POS; outlet lain tetap input manual.
- * - Per shift saat rekap dikirim (penjualan shift POS itu, forShift + StockLedger::recordShiftAutomaticUsage),
- *   lalu sinkron malam mencatat sisanya (penjualan hari itu − yang sudah tercatat), sekali per outlet + tanggal;
- *   refund yang menyusul setelah hari itu tercatat tidak mengubahnya lagi.
- * - Hitung fisik harian (malam, dari rekap) barang otomatis: penjualan hari itu sampai saat hitung dicatat
- *   dulu (recordBeforeCount), lalu stok disetel ke fisik; sinkron malam tidak mengurangi barang itu lagi.
+ * - Hanya per shift (forShift + StockLedger::recordShiftAutomaticUsage), tanpa sinkron malam: POS gagal saat
+ *   rekap = pemakaian shift itu tidak tercatat (peringatan rekap), selisihnya muncul di opname / hitung fisik.
  */
 class AutoUsage
 {
-    public function __construct(private StockLedger $ledger) {}
-
     public static function enabled(): bool
     {
         return filled(config('stok.auto_usage_from'));
@@ -36,34 +30,6 @@ class AutoUsage
     {
         return self::enabled() && $outlet->pos_outlet_id !== null
             && in_array(mb_strtolower($item->name), array_map('mb_strtolower', array_keys(config('stok.auto_usage'))), true);
-    }
-
-    /**
-     * Saat hitung fisik harian: catat penjualan POS hari itu (sudah disinkron) yang belum tercatat untuk barang
-     * otomatis yang dihitung, supaya selisih hitung fisik hanya berisi barang hilang/salah hitung.
-     *
-     * @param  list<int>  $itemIds  barang otomatis yang dihitung fisik
-     */
-    public function recordBeforeCount(Outlet $outlet, CarbonImmutable $date, array $itemIds): int
-    {
-        $quantities = array_intersect_key($this->quantities($outlet, $date, $date), array_flip($itemIds));
-
-        return $this->ledger->recordAutomaticUsage($outlet, $date, $quantities, beforeDailyCount: true);
-    }
-
-    /**
-     * Pemakaian satu outlet menurut penjualan POS pada rentang tanggal kerja (inklusif).
-     *
-     * @return array<int, float> stock_item_id => jumlah
-     */
-    public function quantities(Outlet $outlet, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        $sales = DB::table('pos_item_sales')->where('outlet_id', $outlet->id)
-            ->whereBetween('sales_date', [$from->toDateString(), $to->toDateString()])
-            ->groupBy('item_name', 'variant_name')
-            ->selectRaw('item_name, variant_name, SUM(quantity) as quantity')->get();
-
-        return $this->fromMenus($sales->mapWithKeys(fn ($sale) => [trim($sale->item_name.' '.$sale->variant_name) => (float) $sale->quantity])->all());
     }
 
     /**
@@ -106,24 +72,5 @@ class AutoUsage
         }
 
         return $totals;
-    }
-
-    /**
-     * Catat pemakaian untuk setiap tanggal dalam rentang (mulai tanggal aktif) yang belum tercatat.
-     *
-     * @return int jumlah baris pemakaian yang dicatat
-     */
-    public function recordRange(Outlet $outlet, CarbonImmutable $from, CarbonImmutable $to): int
-    {
-        if (! self::enabled() || $outlet->pos_outlet_id === null) {
-            return 0;
-        }
-
-        $rows = 0;
-        for ($date = $from->max(CarbonImmutable::parse(config('stok.auto_usage_from'))); $date->lte($to); $date = $date->addDay()) {
-            $rows += $this->ledger->recordAutomaticUsage($outlet, $date, $this->quantities($outlet, $date, $date));
-        }
-
-        return $rows;
     }
 }

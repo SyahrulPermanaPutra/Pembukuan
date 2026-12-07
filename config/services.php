@@ -53,16 +53,4 @@ return [
         'shift_match_minutes' => (int) env('XENPOS_SHIFT_MATCH_MINUTES', 120),
     ],
 
-    /*
-    | WhatsApp Cloud API resmi (Meta). Pengirim = nomor yang didaftarkan di Meta (Phone Number ID).
-    | Pesan otomatis wajib memakai template yang sudah disetujui Meta. Kosongkan token untuk mematikan.
-    */
-    'whatsapp' => [
-        'token' => env('WHATSAPP_TOKEN'),
-        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
-        'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
-        'template_lang' => env('WHATSAPP_TEMPLATE_LANG', 'id'),
-        'timeout' => (int) env('WHATSAPP_TIMEOUT', 15),
-    ],
-
 ];

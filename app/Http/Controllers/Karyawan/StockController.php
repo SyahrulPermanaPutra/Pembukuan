@@ -14,7 +14,6 @@ use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Services\Stok\CountSchedule;
 use App\Services\Stok\DeganDailyRecap;
-use App\Services\Stok\ShoppingList;
 use App\Services\Stok\StockLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,16 +81,6 @@ class StockController extends Controller
             'outlet' => $this->stockOutlet($request),
             'text' => $recap->text($recap->rows(), now()),
         ]);
-    }
-
-    /**
-     * Rekomendasi belanja Senin outlet ini (hanya baca).
-     */
-    public function shopping(Request $request, ShoppingList $shoppingList): View
-    {
-        $outlet = $this->stockOutlet($request);
-
-        return view('karyawan.stock.shopping', ['outlet' => $outlet, 'list' => $shoppingList->forOutlet($outlet)]);
     }
 
     public function destroy(Request $request, StockMovement $stockMovement, StockLedger $ledger): RedirectResponse

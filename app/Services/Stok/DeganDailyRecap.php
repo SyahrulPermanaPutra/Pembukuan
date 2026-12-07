@@ -9,10 +9,10 @@ use App\Models\StockLevel;
 use Carbon\CarbonInterface;
 
 /**
- * Rekap sisa degan (Putih = P, Ijo = I) per outlet untuk WhatsApp jam 00.00, dasar hitung belanja besok.
+ * Rekap sisa degan (Putih = P, Ijo = I) per outlet untuk portal PIC (disalin ke WhatsApp), dasar belanja besok.
  * Sisa = saldo stok saat ini (setelah pemakaian shift, pemakaian POS & hitung fisik harian bila ada).
  * Butuh refill = sisa ≤ batas minimum outlet (Stok Terkini), atau sisa sudah 0/minus.
- * Outlet & barang mengikuti config `stok.rekap_degan` (urutannya sama dengan template Meta).
+ * Outlet & barang mengikuti config `stok.rekap_degan`.
  */
 class DeganDailyRecap
 {
@@ -60,7 +60,7 @@ class DeganDailyRecap
     }
 
     /**
-     * Pesan lengkap (format owner), untuk pratinjau di terminal dan tombol Rekap Degan di portal PIC.
+     * Pesan lengkap (format owner) untuk halaman Rekap Degan di portal PIC.
      *
      * @param  list<array{label: string, stock: array<string, float|null>, refill: list<string>}>  $rows
      */
@@ -85,28 +85,6 @@ class DeganDailyRecap
         }
 
         return implode("\n", $lines);
-    }
-
-    /**
-     * Isi variabel template Meta: {{1}} tanggal, lalu sisa tiap outlet × barang, terakhir daftar refill
-     * dalam satu baris (variabel template tidak boleh berisi baris baru).
-     *
-     * @param  list<array{label: string, stock: array<string, float|null>, refill: list<string>}>  $rows
-     * @return list<string>
-     */
-    public function templateParams(array $rows, CarbonInterface $date): array
-    {
-        $params = [$date->translatedFormat('d M Y')];
-        foreach ($rows as $row) {
-            foreach ($row['stock'] as $qty) {
-                $params[] = $this->qty($qty);
-            }
-        }
-        $refill = collect($rows)->filter(fn ($row) => $row['refill'] !== [])
-            ->map(fn ($row) => $row['label'].': '.$this->refillOf($row))->implode(' | ');
-        $params[] = $refill !== '' ? $refill : 'Semua outlet aman.';
-
-        return $params;
     }
 
     private function refillOf(array $row): string

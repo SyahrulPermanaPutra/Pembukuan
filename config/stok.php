@@ -16,9 +16,8 @@ return [
     // Pemakaian & barang masuk boleh dicatat untuk tanggal sampai sekian hari ke belakang.
     'backdate_days' => (int) env('STOK_BACKDATE_DAYS', 1),
 
-    // Pemakaian otomatis dari penjualan POS (1 porsi = 1 satuan stok), dicatat per hari oleh
-    // stok:sync-pos-sales mulai tanggal ini (Y-m-d). Kosong = fitur mati. Barang ini tidak
-    // muncul lagi di form pemakaian PIC.
+    // Pemakaian otomatis dari penjualan POS (1 porsi = 1 satuan stok), dicatat per shift saat rekap
+    // dikirim, mulai tanggal ini (Y-m-d). Kosong = fitur mati. Barang ini tidak diinput manual lagi.
     'auto_usage_from' => env('STOK_AUTO_USAGE_FROM'),
 
     // Nama barang stok => pola nama menu POS (item + varian) yang memakai 1 satuan barang itu.
@@ -35,13 +34,9 @@ return [
     // Degan Ijo tidak di sini: fisiknya lewat "Hitung fisik degan" (mengubah stok).
     'recap_physical_info' => ['Cup', 'Cup Teh', 'Yakult', 'Madu'],
 
-    // Rekap sisa degan harian lewat WhatsApp (stok:rekap-degan, jam 00.00) untuk hitung belanja besok.
+    // Rekap sisa degan (portal PIC: Stok > Rekap Degan, salin ke WhatsApp manual).
     'rekap_degan' => [
-        // Nomor penerima (pisahkan koma), mis. 0812xxxx,0813xxxx.
-        'to' => array_values(array_filter(array_map('trim', explode(',', (string) env('WHATSAPP_REKAP_DEGAN_TO', ''))))),
-        // Nama template di Meta. Urutan outlet & barang di bawah HARUS sama dengan isi template.
-        'template' => env('WHATSAPP_REKAP_DEGAN_TEMPLATE', 'rekap_stok_degan'),
-        // Kode outlet => label singkat di pesan.
+        // Kode outlet => label singkat di pesan (urutan = urutan di pesan).
         'outlets' => [
             'keputih' => 'KPTH',
             'merr' => 'MERR',

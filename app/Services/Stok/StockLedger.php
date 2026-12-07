@@ -33,7 +33,8 @@ use Illuminate\Validation\ValidationException;
  *  - Opname: stok disetel ke hasil hitung fisik; selisihnya dicatat sebagai pergerakan "count".
  *  - Setiap pergerakan dari karyawan menyimpan shift-nya (outlet_shift_id) agar selisih bisa ditelusuri.
  *  - Barang pemakaian otomatis (config stok.auto_usage) hanya dicatat sistem dari penjualan POS
- *    (recordAutomaticUsage), bukan oleh PIC; boleh membuat saldo minus (tanda barang masuk belum dicatat).
+ *    per shift saat rekap dikirim (recordShiftAutomaticUsage), bukan oleh PIC; boleh membuat saldo minus
+ *    (tanda barang masuk belum dicatat).
  */
 class StockLedger
 {
@@ -113,7 +114,7 @@ class StockLedger
     /**
      * Hitung fisik harian barang daily_count (degan) dari form rekap, opsional dan hanya bila ada arahan
      * owner/admin/PIC. Stok disetel ke jumlah fisik; selisihnya dicatat sebagai pergerakan "count"
-     * (bukan pemakaian, jadi tidak ikut prediksi belanja). Dipanggil sesudah pemakaian shift dicatat.
+     * (bukan pemakaian). Dipanggil sesudah pemakaian shift dicatat.
      *
      * @param  array<int|string, float|int|string|null>  $physical  stock_item_id => jumlah fisik (kosong dilewati)
      * @return int jumlah barang yang dihitung
@@ -151,54 +152,8 @@ class StockLedger
     }
 
     /**
-     * Pemakaian harian dari penjualan POS (tanpa shift & tanpa pelaku). Tidak dicek cukup/tidaknya stok.
-     * Hanya sisa yang belum tercatat: penjualan hari itu − pemakaian otomatis yang sudah ada (mis. per shift dari rekap).
-     * - Sinkron malam: sekali per outlet + tanggal (bila sudah ada, tidak dicatat ulang). Barang yang hari itu
-     *   sudah dihitung fisik harian dilewati: hitungan malam sudah mencakup penjualannya.
-     * - $beforeDailyCount: dicatat dari rekap tepat sebelum hitung fisik harian, hanya barang yang dihitung.
-     *
-     * @param  array<int, float>  $quantities  stock_item_id => jumlah penjualan hari itu (0 dilewati)
-     * @return int jumlah baris yang dicatat
-     */
-    public function recordAutomaticUsage(Outlet $outlet, CarbonInterface $date, array $quantities, bool $beforeDailyCount = false): int
-    {
-        $quantities = array_filter($quantities, fn (float $qty) => $qty > 0);
-        if ($quantities === []) {
-            return 0;
-        }
-        $nightlyNote = 'Dari penjualan POS';
-
-        return DB::transaction(function () use ($outlet, $date, $quantities, $beforeDailyCount, $nightlyNote) {
-            $levels = $this->lockLevels($outlet, array_keys($quantities));
-            $sameDay = fn () => StockMovement::where('outlet_id', $outlet->id)->whereDate('movement_date', $date->toDateString())
-                ->whereIn('stock_item_id', array_keys($quantities));
-            if (! $beforeDailyCount && $sameDay()->where('is_automatic', true)->where('note', $nightlyNote)->exists()) {
-                return 0;
-            }
-            $counted = $sameDay()->where('type', StockMovementType::Count)->whereNull('stock_count_id')->pluck('stock_item_id')->all();
-            $recorded = $sameDay()->where('is_automatic', true)->groupBy('stock_item_id')
-                ->selectRaw('stock_item_id, -SUM(quantity) as qty')->pluck('qty', 'stock_item_id');
-
-            $rows = 0;
-            foreach (array_diff_key($quantities, array_flip($counted)) as $itemId => $qty) {
-                $qty = round($qty - (float) ($recorded[$itemId] ?? 0), 2);
-                if ($qty <= 0) {
-                    continue;
-                }
-                $this->move($levels[$itemId], StockMovementType::Usage, -$qty, $date, null, [
-                    'note' => $beforeDailyCount ? 'Dari penjualan POS (sampai hitung fisik)' : $nightlyNote, 'is_automatic' => true,
-                ]);
-                $rows++;
-            }
-            AuditLog::record('stock_auto_usage', "outlet:{$outlet->id}", $date->toDateString().' · '.$rows.' barang');
-
-            return $rows;
-        });
-    }
-
-    /**
      * Pemakaian otomatis satu shift dari penjualan shift POS-nya, dicatat saat rekap dikirim (di dalam transaksi rekap).
-     * Barang yang tanggal itu sudah dicatat sinkron malam dilewati (rekap susulan). Saldo boleh minus.
+     * Saldo boleh minus.
      *
      * @param  array<int, float>  $quantities  stock_item_id => jumlah (0 dilewati)
      * @return list<string> barang yang saldonya jadi minus, mis. "Cup (-2 pcs)"
@@ -212,11 +167,8 @@ class StockLedger
 
         return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities) {
             $levels = $this->lockLevels($outlet, array_keys($quantities));
-            $nightly = StockMovement::where('outlet_id', $outlet->id)->whereDate('movement_date', $date->toDateString())
-                ->where('is_automatic', true)->where('note', 'Dari penjualan POS')->pluck('stock_item_id')->all();
-
             $negative = [];
-            foreach (array_diff_key($quantities, array_flip($nightly)) as $itemId => $qty) {
+            foreach ($quantities as $itemId => $qty) {
                 $level = $levels[$itemId];
                 $this->move($level, StockMovementType::Usage, -$qty, $date, null, [
                     'note' => 'Dari penjualan POS (shift)', 'is_automatic' => true, 'outlet_shift_id' => $outletShiftId,
