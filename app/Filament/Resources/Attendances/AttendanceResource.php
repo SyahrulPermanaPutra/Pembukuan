@@ -16,7 +16,6 @@ use BackedEnum;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -125,19 +124,11 @@ class AttendanceResource extends Resource
             ->filters([
                 Filter::make('is_flagged')->label('Hanya yang perlu ditinjau')->query(fn (Builder $query) => $query->where('is_flagged', true))->toggle(),
                 SelectFilter::make('review_status')->label('Hasil tinjauan')->options(AttendanceReviewStatus::class),
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
                 SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code', fn ($query) => $query->forLine(PanelLine::id()))->searchable()->preload(),
                 SelectFilter::make('type')->label('Jenis')->options(AttendanceType::class),
                 Filter::make('late')->label('Terlambat / pulang awal')
                     ->query(fn (Builder $query) => $query->where(fn ($q) => $q->whereNotNull('late_minutes')->orWhereNotNull('early_minutes')))->toggle(),
-                Filter::make('date')
-                    ->schema([
-                        DatePicker::make('from')->label('Dari'),
-                        DatePicker::make('until')->label('Sampai'),
-                    ])
-                    ->query(fn (Builder $query, array $data) => $query
-                        ->when($data['from'] ?? null, fn ($q, $d) => $q->where('work_date', '>=', $d))
-                        ->when($data['until'] ?? null, fn ($q, $d) => $q->where('work_date', '<=', $d))),
+                // Outlet & bulan dipilih lewat bar di atas tabel (OutletMonthScope).
             ])
             ->recordActions([
                 Action::make('approve')

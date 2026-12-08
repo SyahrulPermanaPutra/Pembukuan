@@ -7,15 +7,12 @@ use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\SyncPosAction;
 use App\Models\BookkeepingEntry;
 use App\Support\PanelAccess;
-use App\Support\PanelLine;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -73,15 +70,7 @@ class BookkeepingEntriesTable
                 TextColumn::make('created_at')->label('Diinput')->dateTime('d M H:i')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
-                Filter::make('entry_date')
-                    ->schema([
-                        DatePicker::make('from')->label('Dari'),
-                        DatePicker::make('until')->label('Sampai'),
-                    ])
-                    ->query(fn (Builder $query, array $data) => $query
-                        ->when($data['from'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '>=', $d))
-                        ->when($data['until'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '<=', $d))),
+                // Outlet & bulan dipilih lewat bar di atas tabel (OutletMonthScope).
                 Filter::make('is_flagged')->label('Hanya yang perlu ditinjau')->query(fn (Builder $query) => $query->where('is_flagged', true))->toggle(),
                 Filter::make('not_reviewed')->label('Hanya yang belum ditinjau manajer')->query(fn (Builder $query) => $query->notReviewed())->toggle(),
                 Filter::make('reviewed_pending')->label('Siap disetujui (sudah ditinjau, masih perlu ditinjau)')
