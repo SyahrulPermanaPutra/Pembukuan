@@ -154,7 +154,7 @@
     </table>
   @endif
 
-  {{-- Mode "hanya informasi": rincian telat hanya untuk admin (Rekap Gaji), tidak tampil di slip. --}}
+  {{-- Gaji lama yang dibayar saat mode "hanya informasi": rincian telat tidak tampil di slip. --}}
   @if ($summary->lateDeducts && $summary->lateLines !== [])
     <h2>Rincian telat</h2>
     <table class="items">

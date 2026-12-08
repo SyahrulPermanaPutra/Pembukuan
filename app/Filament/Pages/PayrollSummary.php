@@ -141,7 +141,7 @@ class PayrollSummary extends Page
             'bookkeepingUrl' => BookkeepingEntryResource::getUrl('index'),
             'bonusTiersUrl' => BonusTierResource::getUrl('index'),
             'latePenaltyUrl' => LatePenaltyRuleResource::getUrl('index'),
-            'lateDeducts' => $summaries->first()?->lateDeducts ?? Setting::latePenaltyDeducts(),
+            'lateDeducts' => $summaries->first()?->lateDeducts ?? true,
             'adjustmentsUrl' => PayrollAdjustmentResource::getUrl('index'),
             'outletsUrl' => OutletResource::getUrl('index'),
             'history' => PayrollPayment::query()->forLine($line)

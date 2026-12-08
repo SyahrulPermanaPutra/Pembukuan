@@ -12,9 +12,6 @@ class Setting extends Model
     /** Kuota maksimum karyawan libur per hari (kosong = tidak dibatasi). */
     public const LEAVE_QUOTA_PER_DAY = 'jadwal.leave_quota_per_day';
 
-    /** '1' = potongan telat mengurangi gaji; selain itu hanya informasi di rekap & slip (bawaan). */
-    public const LATE_PENALTY_DEDUCTS = 'payroll.late_penalty_deducts';
-
     /** Bagian upah per shift yang merupakan uang makan/transport (sisanya gaji). Bawaan Rp15.000. */
     public const MEAL_ALLOWANCE_PER_SHIFT = 'payroll.meal_allowance_per_shift';
 
@@ -62,10 +59,5 @@ class Setting extends Model
     public static function lateFromAttendanceSince(): ?string
     {
         return static::get(self::LATE_FROM_ATTENDANCE_SINCE) ?: null;
-    }
-
-    public static function latePenaltyDeducts(): bool
-    {
-        return static::get(self::LATE_PENALTY_DEDUCTS) === '1';
     }
 }

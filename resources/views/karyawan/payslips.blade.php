@@ -35,7 +35,7 @@
         @foreach ($summary->adjustmentBonuses() as $line)
           <tr><td>{{ $line['note'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
-        {{-- Mode "hanya informasi": catatan telat hanya untuk admin (Rekap Gaji), tidak tampil ke karyawan. --}}
+        {{-- Gaji lama yang dibayar saat mode "hanya informasi": telat tidak tampil ke karyawan. --}}
         @if ($summary->lateDeducts && $summary->lateLines !== [])
           <tr><td>Potongan telat ({{ count($summary->lateLines) }}×)</td><td style="text-align:right">−{{ $rp($summary->lateTotal()) }}</td></tr>
         @endif

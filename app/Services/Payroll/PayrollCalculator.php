@@ -41,9 +41,9 @@ use Illuminate\Validation\ValidationException;
  *                 TUTUP BUKU-nya ada di rentang (tidak tergantung jumlah masuk). Snapshot saat ditandai dibayar.
  *  - Potongan telat: per absen masuk yang telat (tidak dibatalkan / ditolak), SATU tingkat tertinggi
  *                 late_penalty_rules yang tercapai oleh menit telat (nominal tetap, atau × menit bila per_minute).
- *                 Pengaturan Setting::LATE_PENALTY_DEDUCTS: mati (bawaan) = hanya informasi, tidak mengurangi gaji.
+ *                 Selalu mengurangi gaji dan tampil di slip karyawan (snapshot lama "hanya informasi" tetap seperti saat dibayar).
  *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang. Jenis "late" (telat manual)
- *                 dihitung sebagai potongan telat (ikut mode info/potong). Absen aplikasi hanya dihitung telat mulai
+ *                 dihitung sebagai potongan telat. Absen aplikasi hanya dihitung telat mulai
  *                 Setting::LATE_FROM_ATTENDANCE_SINCE bila diisi.
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
@@ -136,7 +136,7 @@ class PayrollCalculator
             'tiers' => $this->activeTiers(),
             'rates' => ShiftRate::timeline(),
             'rules' => LatePenaltyRule::active()->orderByDesc('min_minutes')->get(),
-            'lateDeducts' => Setting::latePenaltyDeducts(),
+            'lateDeducts' => true,
             'meal' => Setting::mealAllowancePerShift(),
             'from' => CarbonImmutable::parse($from->toDateString()),
             'to' => CarbonImmutable::parse($to->toDateString()),
