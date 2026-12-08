@@ -10,7 +10,8 @@ use Filament\Support\Enums\Width;
 
 /**
  * Pilih lini bisnis setelah login (middleware EnsurePanelLine mengarahkan ke sini): halaman penuh tanpa sidebar
- * (layout simple Filament, seperti halaman login), satu kartu per lini. Semua data panel lalu disaring ke lini itu.
+ * (layout simple Filament, seperti halaman login): satu kartu kecil berisi dropdown lini + tombol Masuk (meniru pilih bisnis XenPOS).
+ * Semua data panel lalu disaring ke lini itu.
  * Ganti lini lewat dropdown lini di topbar (POST panel-line.switch) atau buka halaman ini lagi.
  */
 class SelectBusinessLine extends Page
@@ -25,6 +26,8 @@ class SelectBusinessLine extends Page
 
     protected ?string $subheading = 'Dashboard dan semua data panel akan terfokus ke lini yang kamu pilih.';
 
+    public ?int $lineId = null;
+
     protected static bool $shouldRegisterNavigation = false;
 
     public function hasLogo(): bool
@@ -34,22 +37,25 @@ class SelectBusinessLine extends Page
 
     protected function getLayoutData(): array
     {
-        return ['hasTopbar' => true, 'maxContentWidth' => Width::FourExtraLarge];
+        return ['hasTopbar' => true, 'maxContentWidth' => Width::Medium];
+    }
+
+    public function mount(): void
+    {
+        $this->lineId = PanelLine::hasSelection() ? PanelLine::id() : array_key_first(PanelLine::options());
     }
 
     protected function getViewData(): array
     {
         return [
-            'lines' => BusinessLine::query()
-                ->whereKey(array_keys(PanelLine::options()))
-                ->ordered()
-                ->withCount([
-                    'outlets' => fn ($q) => $q->active(),
-                    'employees' => fn ($q) => $q->active(),
-                ])
-                ->get(),
-            'currentId' => PanelLine::hasSelection() ? PanelLine::id() : null,
+            'lines' => BusinessLine::query()->whereKey(array_keys(PanelLine::options()))->ordered()->pluck('name', 'id'),
         ];
+    }
+
+    public function submit(): void
+    {
+        $this->validate(['lineId' => ['required', 'integer']], ['lineId.required' => 'Pilih lini bisnis dulu.']);
+        $this->choose($this->lineId);
     }
 
     public function choose(int $lineId): void
