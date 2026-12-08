@@ -70,15 +70,21 @@ class BookkeepingEntryForm
                                 ->helperText(fn (?BookkeepingEntry $record) => $record?->pos_synced_at ? 'Dari POS (ubah lewat "Ambil dari POS")' : null)
                             : $money($name, $label))->values()->all(),
                     ]),
-                Section::make('Catatan online food')
-                    ->description('Hasil cek di aplikasi GoFood / GrabFood / ShopeeFood (mis. uang cair, pesanan batal). Nominal tetap dari POS.')
-                    ->columns(3)
-                    ->schema(collect(BookkeepingEntry::ONLINE_FIELDS)->map(fn (string $method, string $field) => TextInput::make("{$field}_note")
+                Section::make('Catatan QRIS & online food')
+                    ->description('Hasil krosscek manajer di mutasi QRIS / aplikasi GoFood / GrabFood / ShopeeFood (mis. selisih nominal). Koreksi angkanya di bagian Nominal.')
+                    ->columns(4)
+                    ->schema(collect(BookkeepingEntry::checkSections())->map(fn (string $method, string $field) => TextInput::make("{$field}_note")
                         ->label("Catatan {$method}")->maxLength(255))->values()->all())
                     ->hiddenOn('create'),
                 Section::make('Krosscek manajer')
                     ->description('Bagian yang sudah dicentang cocok oleh manajer. Centang bagian yang angkanya diedit akan dihapus agar dicek ulang.')
                     ->schema([
+                        TextEntry::make('manager_reviewed_at')->label('Status tinjauan manajer')
+                            ->state(fn (?BookkeepingEntry $record) => $record?->isReviewed()
+                                ? "Selesai ditinjau — {$record->managerReviewer?->name} · {$record->manager_reviewed_at->translatedFormat('d M H:i')}"
+                                : 'Belum selesai ditinjau')
+                            ->color(fn (?BookkeepingEntry $record) => $record?->isReviewed() ? 'success' : 'warning')
+                            ->badge(),
                         TextEntry::make('cross_check')
                             ->hiddenLabel()
                             ->state(function (?BookkeepingEntry $record): array {

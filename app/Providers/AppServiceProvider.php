@@ -5,7 +5,6 @@ namespace App\Providers;
 use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\BonusTier;
-use App\Models\BookkeepingComment;
 use App\Models\BookkeepingEntry;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\BusinessLine;
@@ -27,7 +26,6 @@ use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\User;
-use App\Policies\BookkeepingCommentPolicy;
 use App\Policies\PanelRecordPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -71,7 +69,6 @@ class AppServiceProvider extends ServiceProvider
         }
 
         // Komentar: owner & manajer sama-sama boleh menulis.
-        Gate::policy(BookkeepingComment::class, BookkeepingCommentPolicy::class);
     }
 
     /**

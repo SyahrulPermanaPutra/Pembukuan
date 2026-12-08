@@ -3,17 +3,18 @@
 namespace App\Services\Kasir;
 
 use App\Models\AuditLog;
-use App\Models\BookkeepingComment;
 use App\Models\BookkeepingEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Krosscek manajer atas rekap pembukuan:
- *  - manajer mencentang bagian rekap yang sudah cocok (lihat BookkeepingEntry::checkSections())
- *  - owner & manajer bisa saling berkomentar di rekap
- * Manajer tidak pernah mengubah angka rekap; centang & komentar tersimpan terpisah.
+ * Alur tinjau rekap pembukuan:
+ *  1. Rekap dari portal karyawan masuk berstatus "perlu ditinjau" (is_flagged) -> belum masuk gaji.
+ *  2. Manajer krosscek QRIS & online food (lihat BookkeepingEntry::checkSections()): centang yang cocok,
+ *     tulis selisih nominal di catatan {bagian}_note, lalu nyatakan "Selesai ditinjau".
+ *  3. Owner/admin "Setujui": tanda tinjau dimatikan, shift petugas masuk slip gaji.
+ * Manajer tidak pernah mengubah angka rekap; koreksi nominal dilakukan owner berdasarkan catatan manajer.
  */
 class BookkeepingCrossCheck
 {
@@ -22,14 +23,20 @@ class BookkeepingCrossCheck
         return $user !== null && $user->isManager() && $user->is_active;
     }
 
+    public static function canApprove(?User $user): bool
+    {
+        return $user !== null && $user->isAdmin() && $user->is_active;
+    }
+
     /**
-     * Samakan centang rekap dengan bagian yang dipilih manajer (yang tidak dipilih dilepas).
+     * Simpan krosscek manajer: centang (yang tidak dipilih dilepas), catatan per bagian, dan status selesai ditinjau.
      *
      * @param  list<string>  $sections
+     * @param  array<string, ?string>  $notes  bagian => catatan
      *
      * @throws ValidationException
      */
-    public function sync(BookkeepingEntry $entry, User $manager, array $sections): void
+    public function sync(BookkeepingEntry $entry, User $manager, array $sections, array $notes = [], ?bool $reviewed = null): void
     {
         if (! self::canCheck($manager)) {
             throw ValidationException::withMessages(['sections' => 'Hanya manajer yang bisa mencentang krosscek.']);
@@ -38,9 +45,10 @@ class BookkeepingCrossCheck
             throw ValidationException::withMessages(['sections' => 'Gaji tanggal ini sudah dibayar, krosscek terkunci.']);
         }
 
-        $sections = array_values(array_intersect(array_keys(BookkeepingEntry::checkSections()), $sections));
+        $keys = array_keys(BookkeepingEntry::checkSections());
+        $sections = array_values(array_intersect($keys, $sections));
 
-        DB::transaction(function () use ($entry, $manager, $sections) {
+        DB::transaction(function () use ($entry, $manager, $sections, $notes, $reviewed, $keys) {
             $current = $entry->checks()->pluck('section')->all();
             $removed = array_values(array_diff($current, $sections));
             $added = array_values(array_diff($sections, $current));
@@ -50,23 +58,40 @@ class BookkeepingCrossCheck
                 $entry->checks()->create(['section' => $section, 'checked_by' => $manager->id, 'checked_at' => now()]);
             }
 
-            if ($added || $removed) {
-                AuditLog::record('bookkeeping_checked', "bookkeeping_entry:{$entry->id}", json_encode(['dicentang' => $added, 'dilepas' => $removed]));
+            foreach (array_intersect_key($notes, array_flip($keys)) as $section => $note) {
+                $entry->{"{$section}_note"} = filled($note) ? mb_substr(trim($note), 0, 255) : null;
+            }
+            if ($reviewed !== null && $reviewed !== $entry->isReviewed()) {
+                $entry->forceFill($reviewed
+                    ? ['manager_reviewed_by' => $manager->id, 'manager_reviewed_at' => now()]
+                    : ['manager_reviewed_by' => null, 'manager_reviewed_at' => null]);
+            }
+            $dirty = array_keys($entry->getDirty());
+            $entry->save();
+
+            if ($added || $removed || $dirty) {
+                AuditLog::record('bookkeeping_checked', "bookkeeping_entry:{$entry->id}", json_encode(['dicentang' => $added, 'dilepas' => $removed, 'diubah' => $dirty]));
             }
         });
 
         $entry->unsetRelation('checks');
     }
 
-    public function comment(BookkeepingEntry $entry, User $author, string $body): BookkeepingComment
+    /**
+     * Owner menyetujui rekap: tanda "perlu ditinjau" dimatikan sehingga shift-nya masuk slip gaji.
+     *
+     * @throws ValidationException
+     */
+    public function approve(BookkeepingEntry $entry, User $owner): void
     {
-        if (! $author->canViewPanel() || ! $author->is_active) {
-            throw ValidationException::withMessages(['body' => 'Akun ini tidak bisa berkomentar.']);
+        if (! self::canApprove($owner)) {
+            throw ValidationException::withMessages(['entry' => 'Hanya owner/admin yang bisa menyetujui rekap.']);
+        }
+        if (! $entry->is_flagged) {
+            return;
         }
 
-        $comment = $entry->comments()->create(['user_id' => $author->id, 'body' => trim($body)]);
-        AuditLog::record('bookkeeping_commented', "bookkeeping_entry:{$entry->id}", "comment:{$comment->id}");
-
-        return $comment;
+        $entry->update(['is_flagged' => false]);
+        AuditLog::record('bookkeeping_approved', "bookkeeping_entry:{$entry->id}", $entry->isReviewed() ? 'ditinjau manajer' : 'tanpa tinjauan manajer');
     }
 }

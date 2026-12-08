@@ -212,11 +212,11 @@ class PayrollCalculator
     }
 
     /**
-     * Rekap di rentang ini yang belum semua bagiannya dicentang manajer (gaji belum bisa ditandai dibayar).
+     * Rekap di rentang ini yang belum selesai ditinjau manajer (gaji belum bisa ditandai dibayar).
      */
     public function uncheckedCount(CarbonInterface $from, CarbonInterface $to, ?int $lineId = null): int
     {
-        return $this->entriesOfLine($lineId)->notFullyChecked()
+        return $this->entriesOfLine($lineId)->notReviewed()
             ->whereBetween('entry_date', [$from->toDateString(), $to->toDateString()])->count();
     }
 
@@ -282,7 +282,7 @@ class PayrollCalculator
             throw ValidationException::withMessages(['period' => "Masih ada {$flagged} rekap yang perlu ditinjau di rentang ini."]);
         }
         if (($unchecked = $this->uncheckedCount($from, $to, $lineId)) > 0) {
-            throw ValidationException::withMessages(['period' => "Masih ada {$unchecked} rekap yang belum dicek lengkap oleh manajer di rentang ini."]);
+            throw ValidationException::withMessages(['period' => "Masih ada {$unchecked} rekap yang belum selesai ditinjau manajer di rentang ini."]);
         }
 
         return DB::transaction(function () use ($from, $to, $admin, $lineId) {

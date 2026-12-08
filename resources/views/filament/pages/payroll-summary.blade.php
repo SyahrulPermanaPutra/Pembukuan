@@ -46,18 +46,18 @@
         <x-filament::callout color="danger" icon="heroicon-o-flag">
             <x-slot name="heading">{{ $flagged }} rekap belum ditinjau di rentang ini</x-slot>
             <x-slot name="description">
-                Shift dari rekap yang ditandai "perlu ditinjau" (mis. petugas tidak terjadwal) <strong>tidak dihitung</strong> sampai ditinjau.
-                Buka <a href="{{ $bookkeepingUrl }}" style="text-decoration:underline">Pembukuan</a>, filter "Hanya yang perlu ditinjau", lalu matikan tanda setelah dicek.
+                Shift dari rekap yang masih "perlu ditinjau" <strong>tidak dihitung</strong> sampai disetujui owner.
+                Buka <a href="{{ $bookkeepingUrl }}" style="text-decoration:underline">Pembukuan</a>, filter "Siap disetujui", lalu tekan "Setujui" (bisa sekaligus).
             </x-slot>
         </x-filament::callout>
     @endif
 
     @if ($unchecked > 0 && ! $payment)
         <x-filament::callout color="warning" icon="heroicon-o-clipboard-document-check">
-            <x-slot name="heading">{{ $unchecked }} rekap belum dicek lengkap oleh manajer</x-slot>
+            <x-slot name="heading">{{ $unchecked }} rekap belum selesai ditinjau manajer</x-slot>
             <x-slot name="description">
-                Gaji rentang ini baru bisa ditandai dibayar setelah manajer mencentang semua bagian tiap rekap.
-                Buka <a href="{{ $bookkeepingUrl }}" style="text-decoration:underline">Pembukuan</a>, filter "Hanya yang belum dicek lengkap".
+                Gaji rentang ini baru bisa ditandai dibayar setelah manajer menandai tiap rekap "Selesai ditinjau".
+                Buka <a href="{{ $bookkeepingUrl }}" style="text-decoration:underline">Pembukuan</a>, filter "Hanya yang belum ditinjau manajer".
             </x-slot>
         </x-filament::callout>
     @endif

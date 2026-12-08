@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BookkeepingEntries\Tables;
 
+use App\Filament\Resources\BookkeepingEntries\Actions\ApproveAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\SyncPosAction;
 use App\Models\BookkeepingEntry;
@@ -30,7 +31,7 @@ class BookkeepingEntriesTable
             ->summarize(Sum::make()->money('IDR', decimalPlaces: 0)->label(''));
 
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'outletShift', 'participants.employee:id,code', 'creator', 'submitter:id,code'])->withCount(['checks', 'comments']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'outletShift', 'participants.employee:id,code', 'creator', 'submitter:id,code', 'managerReviewer:id,name'])->withCount('checks'))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('entry_date')->orderByDesc('outlet_shift_id'))
             ->columns([
                 TextColumn::make('entry_date')->label('Tanggal')->date('d M Y')->sortable(),
@@ -47,21 +48,25 @@ class BookkeepingEntriesTable
                     ->state(fn (BookkeepingEntry $record) => $record->warning_reason !== null)->boolean()
                     ->trueIcon('heroicon-o-information-circle')->trueColor('info')->falseIcon('heroicon-o-minus')->falseColor('gray')
                     ->tooltip(fn (BookkeepingEntry $record) => $record->warning_reason),
-                TextColumn::make('checks_count')->label('Krosscek')->badge()
-                    ->formatStateUsing(fn (int $state) => $state >= count(BookkeepingEntry::checkSections()) ? 'Cocok' : $state.'/'.count(BookkeepingEntry::checkSections()))
-                    ->color(fn (int $state) => match (true) {
-                        $state >= count(BookkeepingEntry::checkSections()) => 'success',
-                        $state > 0 => 'warning',
+                TextColumn::make('manager_reviewed_at')->label('Krosscek')->badge()
+                    ->state(fn (BookkeepingEntry $record) => $record->isReviewed()
+                        ? 'Ditinjau manajer'
+                        : ($record->checks_count ? $record->checks_count.'/'.count(BookkeepingEntry::checkSections()).' cocok' : 'Belum'))
+                    ->color(fn (BookkeepingEntry $record) => match (true) {
+                        $record->isReviewed() => 'success',
+                        $record->checks_count > 0 => 'warning',
                         default => 'gray',
                     })
-                    ->description(fn (BookkeepingEntry $record) => $record->comments_count ? "{$record->comments_count} komentar" : null),
+                    ->description(fn (BookkeepingEntry $record) => $record->isReviewed()
+                        ? "{$record->managerReviewer?->name} · {$record->manager_reviewed_at->translatedFormat('d M H:i')}"
+                        : null),
                 TextColumn::make('start_time')->label('Jam')->formatStateUsing(fn (BookkeepingEntry $record) => substr((string) $record->start_time, 0, 5).'–'.substr((string) $record->end_time, 0, 5))->toggleable(),
                 $money('transaksi', 'Transaksi')
                     ->description(fn (BookkeepingEntry $record) => $record->pos_synced_at ? "POS · {$record->pos_transaction_count} trx" : 'manual')
                     ->tooltip(fn (BookkeepingEntry $record) => $record->pos_synced_at ? 'Diambil dari POS '.$record->pos_synced_at->translatedFormat('d M H:i') : 'Diketik manual'),
                 ...collect(BookkeepingEntry::RECEIPT_FIELDS)
                     ->map(fn (string $label, string $name) => $money($name, $label)->toggleable(isToggledHiddenByDefault: ! in_array($name, ['cash', 'qris']))
-                        ->description(fn (BookkeepingEntry $record) => array_key_exists($name, BookkeepingEntry::ONLINE_FIELDS) ? $record->{"{$name}_note"} : null))
+                        ->description(fn (BookkeepingEntry $record) => array_key_exists($name, BookkeepingEntry::checkSections()) ? $record->{"{$name}_note"} : null))
                     ->values()->all(),
                 $money('selisih', 'Selisih')->color(fn (int $state) => $state === 0 ? 'success' : 'danger')->weight('bold'),
                 TextColumn::make('creator.username')->label('Diisi oleh')->toggleable(isToggledHiddenByDefault: true),
@@ -78,15 +83,21 @@ class BookkeepingEntriesTable
                         ->when($data['from'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '>=', $d))
                         ->when($data['until'] ?? null, fn (Builder $q, $d) => $q->where('entry_date', '<=', $d))),
                 Filter::make('is_flagged')->label('Hanya yang perlu ditinjau')->query(fn (Builder $query) => $query->where('is_flagged', true))->toggle(),
-                Filter::make('not_fully_checked')->label('Hanya yang belum dicek lengkap')->query(fn (Builder $query) => $query->notFullyChecked())->toggle(),
+                Filter::make('not_reviewed')->label('Hanya yang belum ditinjau manajer')->query(fn (Builder $query) => $query->notReviewed())->toggle(),
+                Filter::make('reviewed_pending')->label('Siap disetujui (sudah ditinjau, masih perlu ditinjau)')
+                    ->query(fn (Builder $query) => $query->where('is_flagged', true)->whereNotNull('manager_reviewed_at'))->toggle(),
                 Filter::make('selisih')->label('Hanya yang ada selisih')->query(fn (Builder $query) => $query->where('selisih', '!=', 0))->toggle(),
             ])
             ->recordActions([
                 CrossCheckAction::make(),
+                ApproveAction::make(),
                 SyncPosAction::make(),
                 // Rekap pada tanggal yang gajinya sudah dibayar terkunci.
                 EditAction::make()->hidden(fn (BookkeepingEntry $record) => $record->isPayrollLocked()),
                 ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || $record->isPayrollLocked()),
+            ])
+            ->toolbarActions([
+                ApproveAction::bulk(),
             ]);
     }
 }

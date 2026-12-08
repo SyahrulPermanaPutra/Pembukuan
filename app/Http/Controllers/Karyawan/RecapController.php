@@ -133,7 +133,7 @@ class RecapController extends Controller
 
         return redirect()->route('karyawan.recap.create', ['outlet' => $outlet->id])
             ->with('status', 'Pembukuan tersimpan. Terima kasih!')
-            ->with('details', $entry->is_flagged ? ['Rekap ini akan ditinjau admin: '.$entry->flag_reason] : null);
+            ->with('details', $entry->flag_reason ? ['Rekap ini akan ditinjau admin: '.$entry->flag_reason] : null);
     }
 
     /**

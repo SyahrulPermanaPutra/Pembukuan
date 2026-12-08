@@ -160,7 +160,8 @@ class RecapSubmission
                     'entry_date' => $date,
                     'employee_id' => $participants[0]['employee_id'],
                     'submitted_by_employee_id' => $actor->id,
-                    'is_flagged' => $reasons !== [],
+                    // Semua rekap portal menunggu krosscek manajer & persetujuan owner sebelum masuk gaji.
+                    'is_flagged' => true,
                     'flag_reason' => $reasons ? implode(' · ', $reasons) : null,
                     'warning_reason' => $warnings ? implode(' · ', $warnings) : null,
                     'physical_info' => $physical ? StockItem::whereKey(array_keys($physical))->pluck('name', 'id')

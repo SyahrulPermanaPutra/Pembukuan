@@ -35,20 +35,21 @@ class BookkeepingEntry extends Model
 
     /**
      * Online food: nominal diambil dari POS (karyawan tidak mengisi bila outlet terhubung POS).
-     * Admin hanya memberi catatan per aplikasi (kolom {field}_note) dari cek aplikasinya.
+     * Manajer/admin hanya memberi catatan per aplikasi (kolom {field}_note) dari cek aplikasinya.
      *
      * @var array<string, string> kolom => nama metode bayar di POS XenPOS
      */
     public const ONLINE_FIELDS = ['gofood' => 'GoFood', 'grabfood' => 'GrabFood', 'spfood' => 'ShopeeFood'];
 
     /**
-     * Bagian rekap yang dicentang manajer saat krosscek. Rekap dianggap "sudah dicek" bila semuanya dicentang.
+     * Bagian rekap yang dikrosscek manajer (QRIS + online food). Tiap bagian punya kolom catatan {bagian}_note
+     * untuk menulis selisih nominal. Selesai/tidaknya tinjauan manajer dicatat terpisah (manager_reviewed_at).
      *
      * @return array<string, string> bagian => label
      */
     public static function checkSections(): array
     {
-        return ['transaksi' => 'Total transaksi'] + self::RECEIPT_FIELDS + ['participants' => 'Petugas'];
+        return self::NON_CASH_FIELDS;
     }
 
     protected $fillable = [
@@ -56,8 +57,9 @@ class BookkeepingEntry extends Model
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',
         'created_by', 'submitted_by_employee_id', 'latitude', 'longitude', 'distance_m',
         'is_flagged', 'flag_reason', 'warning_reason', 'pos_synced_at', 'pos_transaction_count',
-        'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info', 'stock_summary',
+        'qris_note', 'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info', 'stock_summary',
     ];
+    // manager_reviewed_by/at sengaja TIDAK fillable: hanya lewat BookkeepingCrossCheck.
 
     // 'selisih' sengaja TIDAK fillable: selalu dihitung server.
     protected function casts(): array
@@ -72,6 +74,7 @@ class BookkeepingEntry extends Model
             'pos_transaction_count' => 'integer',
             'physical_info' => 'array',
             'stock_summary' => 'array',
+            'manager_reviewed_at' => 'datetime',
         ];
     }
 
@@ -131,24 +134,22 @@ class BookkeepingEntry extends Model
         return $this->hasMany(BookkeepingCheck::class);
     }
 
-    public function comments(): HasMany
+    public function managerReviewer(): BelongsTo
     {
-        return $this->hasMany(BookkeepingComment::class);
+        return $this->belongsTo(User::class, 'manager_reviewed_by');
     }
 
     /**
-     * Rekap yang belum semua bagiannya dicentang manajer.
+     * Rekap yang belum dinyatakan "Selesai ditinjau" oleh manajer.
      */
-    public function scopeNotFullyChecked(Builder $query): Builder
+    public function scopeNotReviewed(Builder $query): Builder
     {
-        return $query->has('checks', '<', count(self::checkSections()));
+        return $query->whereNull('manager_reviewed_at');
     }
 
-    public function isFullyChecked(): bool
+    public function isReviewed(): bool
     {
-        $checked = $this->relationLoaded('checks') ? $this->checks->count() : $this->checks()->count();
-
-        return $checked >= count(self::checkSections());
+        return $this->manager_reviewed_at !== null;
     }
 
     public function creator(): BelongsTo
