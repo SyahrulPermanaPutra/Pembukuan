@@ -32,7 +32,7 @@
     </x-filament::callout>
 @endif
 
-@php($outletsWithoutCoordinates = \App\Models\Outlet::active()->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude'))->orderBy('name')->get(['id', 'name']))
+@php($outletsWithoutCoordinates = \App\Models\Outlet::active()->forLine(\App\Support\PanelLine::id())->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude'))->orderBy('name')->get(['id', 'name']))
 @if ($outletsWithoutCoordinates->isNotEmpty())
     <x-filament::callout
         color="warning"

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AttendancePhotoController;
+use App\Http\Controllers\Admin\SwitchPanelLineController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PayslipPrintController;
@@ -28,6 +29,9 @@ Route::middleware('guest:web')->group(function () {
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth:web')->name('logout');
+
+// Ganti lini bisnis aktif panel (dropdown lini di topbar panel).
+Route::post('/panel/lini', SwitchPanelLineController::class)->middleware('auth:web')->name('panel-line.switch');
 
 // Foto bukti absen: hanya akun panel (admin / manajer).
 Route::get('/absensi/foto/{attendance}', AttendancePhotoController::class)->middleware('auth:web')->name('attendances.photo');
