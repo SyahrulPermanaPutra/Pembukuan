@@ -204,24 +204,36 @@
       <div class="recap-step" data-step="2">
         <div class="card">
           <h3>Pemakaian stok shift ini</h3>
-          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.</p>
+          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Sisa</strong> = stok − terpakai, langsung terhitung untuk dicatat di buku. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.</p>
           @error('usage.*') <p class="err">{{ $message }}</p> @enderror
           @error('physical.*') <p class="err">{{ $message }}</p> @enderror
           <table class="data-table stock-table">
-            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Fisik</th></tr></thead>
+            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
             <tbody>
               @foreach ($usageItems as $row)
                 @php($item = $row['item'])
+                @php($round = fn ($n) => $wholeStock ? round($n) : $n)
                 <tr>
                   <td><label for="usage-{{ $item->id }}">{{ $item->name }}</label></td>
-                  <td class="num small muted">{{ $q($wholeStock ? round($row['quantity']) : $row['quantity']) }} {{ $item->unit }}</td>
+                  <td class="num small muted">{{ $q($round($row['quantity'])) }} {{ $item->unit }}</td>
                   <td class="num">
                     @if ($row['auto'])
                       @if ($row['auto_used'] !== null)<strong>{{ $q($row['auto_used']) }}</strong><br>@endif
                       <span class="badge badge-muted">Otomatis POS</span>
                     @else
-                      <input class="qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
-                        min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})">
+                      <input class="qty usage-qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
+                        min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})"
+                        data-stock="{{ $row['quantity'] }}" data-sisa="sisa-{{ $item->id }}">
+                    @endif
+                  </td>
+                  {{-- Sisa = stok − terpakai shift ini (otomatis POS atau isian), untuk disalin ke buku. --}}
+                  <td class="num" id="sisa-{{ $item->id }}" aria-live="polite">
+                    @if ($row['auto'] && $row['auto_used'] !== null)
+                      <strong>{{ $q($round($row['quantity'] - $row['auto_used'])) }}</strong>
+                    @elseif ($row['auto'])
+                      <span class="muted">–</span>
+                    @else
+                      <span class="muted">{{ $q($round($row['quantity'])) }}</span>
                     @endif
                   </td>
                   <td class="num">
@@ -289,6 +301,21 @@
       const fmt = () => { el.value = el.value.trim() === '' ? '' : nf.format(val(el)); recalc(); };
       el.addEventListener('input', fmt);
       fmt();
+    });
+
+    // Sisa stok per barang (manual) langsung dihitung dari isian terpakai: stok − terpakai.
+    const qf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: @json($wholeStock ? 0 : 2) });
+    form.querySelectorAll('input.usage-qty').forEach(el => {
+      const cell = document.getElementById(el.dataset.sisa);
+      const show = () => {
+        const used = parseFloat(el.value) || 0;
+        const sisa = Math.round((parseFloat(el.dataset.stock) - used) * 100) / 100;
+        cell.innerHTML = used > 0
+          ? `<strong${sisa < 0 ? ' class="err"' : ''}>${qf.format(sisa)}</strong>`
+          : `<span class="muted">${qf.format(parseFloat(el.dataset.stock))}</span>`;
+      };
+      el.addEventListener('input', show);
+      show();
     });
 
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu (isi 0 bila memang tidak ada).

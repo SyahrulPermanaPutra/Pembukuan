@@ -33,14 +33,15 @@
 @if ($entry->stock_summary)
   <div class="card">
     <h3>Stok shift ini</h3>
-    <p class="small muted" style="margin-top:0">Sisa = stok sistem saat rekap dikirim (setelah terpakai shift ini). Cocokkan dengan fisik.</p>
+    <p class="small muted" style="margin-top:0">Awal − terpakai shift ini = sisa stok sistem saat rekap dikirim. Cocokkan dengan fisik.</p>
     <table class="data-table">
-      <thead><tr><th>Barang</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
+      <thead><tr><th>Barang</th><th class="num">Awal</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
       @foreach ($entry->stock_summary as $name => $row)
         @php($beda = $row['fisik'] !== null && abs($row['fisik'] - $row['sisa']) >= 0.005)
         <tr>
           <td>{{ $name }}</td>
-          <td class="num">{{ $row['terpakai'] ? $q($row['terpakai']).' '.$row['unit'] : '–' }}</td>
+          <td class="num">{{ $q($row['sisa'] + $row['terpakai']) }}</td>
+          <td class="num">{{ $row['terpakai'] ? '−'.$q($row['terpakai']).' '.$row['unit'] : '–' }}</td>
           <td class="num">{{ $q($row['sisa']) }}</td>
           <td class="num">@if ($row['fisik'] === null) – @else {{ $q($row['fisik']) }}@if ($beda) <span class="badge badge-warn">beda</span>@endif @endif</td>
         </tr>
