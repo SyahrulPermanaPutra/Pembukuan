@@ -6,6 +6,7 @@ use App\Filament\Resources\BookkeepingEntries\Actions\ApproveAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\CrossCheckAction;
 use App\Filament\Resources\BookkeepingEntries\Actions\SyncPosAction;
 use App\Models\BookkeepingEntry;
+use App\Services\Absensi\RecapAttendance;
 use App\Support\PanelAccess;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -27,6 +28,11 @@ class BookkeepingEntriesTable
             ->sortable()
             ->summarize(Sum::make()->money('IDR', decimalPlaces: 0)->label(''));
 
+        // Status absen petugas per rekap, dihitung sekali per baris (kolom & tooltip memakai hasil yang sama).
+        $memo = new \WeakMap;
+        $mismatches = fn (BookkeepingEntry $record) => $memo[$record] ??= collect(app(RecapAttendance::class)->statuses($record))
+            ->reject(fn (array $s) => $s['state'] === RecapAttendance::OK);
+
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'outletShift', 'participants.employee:id,code', 'creator', 'submitter:id,code', 'managerReviewer:id,name'])->withCount('checks'))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('entry_date')->orderByDesc('outlet_shift_id'))
@@ -36,6 +42,12 @@ class BookkeepingEntriesTable
                 TextColumn::make('outletShift.label')->label('Shift')->badge(),
                 TextColumn::make('participants')->label('Petugas')
                     ->state(fn (BookkeepingEntry $record) => $record->participants->pluck('employee.code')->implode(', ') ?: '—'),
+                TextColumn::make('attendance_match')->label('Absen petugas')->badge()
+                    ->state(fn (BookkeepingEntry $record) => $mismatches($record)->isEmpty() ? 'Lengkap' : $mismatches($record)->count().' tidak cocok')
+                    ->color(fn (string $state) => $state === 'Lengkap' ? 'success' : 'danger')
+                    ->tooltip(fn (BookkeepingEntry $record) => $mismatches($record)
+                        ->map(fn (array $s, int $employeeId) => $record->participants->firstWhere('employee_id', $employeeId)?->employee?->code.': '.$s['label'])
+                        ->implode(' · ') ?: null),
                 TextColumn::make('submitter.code')->label('Dikirim oleh')->toggleable()
                     ->state(fn (BookkeepingEntry $record) => $record->submitter?->code ?? $record->creator?->username ?? '—')
                     ->description(fn (BookkeepingEntry $record) => $record->distance_m !== null ? "±{$record->distance_m} m dari outlet" : ($record->submitter ? 'lokasi tidak ada' : null)),
@@ -75,6 +87,8 @@ class BookkeepingEntriesTable
                 Filter::make('not_reviewed')->label('Hanya yang belum ditinjau manajer')->query(fn (Builder $query) => $query->notReviewed())->toggle(),
                 Filter::make('reviewed_pending')->label('Siap disetujui (sudah ditinjau, masih perlu ditinjau)')
                     ->query(fn (Builder $query) => $query->where('is_flagged', true)->whereNotNull('manager_reviewed_at'))->toggle(),
+                Filter::make('attendance_mismatch')->label('Ada petugas belum absen / salah shift')
+                    ->query(fn (Builder $query) => RecapAttendance::scopeEntriesWithMismatch($query))->toggle(),
                 Filter::make('selisih')->label('Hanya yang ada selisih')->query(fn (Builder $query) => $query->where('selisih', '!=', 0))->toggle(),
             ])
             ->recordActions([

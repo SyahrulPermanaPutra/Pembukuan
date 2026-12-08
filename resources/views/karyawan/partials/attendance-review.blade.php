@@ -9,7 +9,10 @@
   <span class="badge">diterima admin</span>
 @endif
 @if ($attendance->isCorrected())
-  <span class="badge" title="{{ $attendance->correction_note }}">{{ $attendance->original_recorded_at ? 'jam dikoreksi admin (asli '.$attendance->original_recorded_at->format('H:i').')' : 'diisi admin' }}</span>
+  <span class="badge" title="{{ $attendance->correction_note }}">{{ $attendance->correctionLabel() }}</span>
+@endif
+@if ($attendance->isCorrected() && $attendance->correction_note)
+  <br><span class="small muted">Catatan admin: {{ $attendance->correction_note }}</span>
 @endif
 @if ($attendance->isRejected() && $attendance->review_note)
   <br><span class="small muted">Alasan: {{ $attendance->review_note }}</span>

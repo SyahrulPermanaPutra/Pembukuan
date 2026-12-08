@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BookkeepingEntries\RelationManagers;
 use App\Models\AuditLog;
 use App\Models\BookkeepingEntryEmployee;
 use App\Models\Employee;
+use App\Services\Absensi\RecapAttendance;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
@@ -36,6 +37,19 @@ class ParticipantsRelationManager extends RelationManager
         ]);
     }
 
+    /** @var array<int, array{state: string, label: string}>|null */
+    private ?array $attendanceStatuses = null;
+
+    /**
+     * @return array{state: string, label: string}
+     */
+    private function attendanceStatus(BookkeepingEntryEmployee $participant): array
+    {
+        $this->attendanceStatuses ??= app(RecapAttendance::class)->statuses($this->getOwnerRecord());
+
+        return $this->attendanceStatuses[$participant->employee_id] ?? ['state' => RecapAttendance::MISSING, 'label' => 'Belum absen'];
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -45,6 +59,15 @@ class ParticipantsRelationManager extends RelationManager
                 TextColumn::make('employee.name')->label('Nama'),
                 TextColumn::make('outletShift.label')->label('Shift dikerjakan'),
                 IconColumn::make('is_scheduled')->label('Terjadwal')->boolean(),
+                TextColumn::make('attendance')->label('Absen')->badge()
+                    ->state(fn (BookkeepingEntryEmployee $record) => $this->attendanceStatus($record)['label'])
+                    ->color(fn (BookkeepingEntryEmployee $record) => match ($this->attendanceStatus($record)['state']) {
+                        RecapAttendance::OK => 'success',
+                        RecapAttendance::OTHER => 'warning',
+                        default => 'danger',
+                    })
+                    ->tooltip(fn (BookkeepingEntryEmployee $record) => $this->attendanceStatus($record)['state'] === RecapAttendance::OTHER
+                        ? 'Kemungkinan salah pilih shift: perbaiki lewat Absensi → "Salah pilih shift".' : null),
                 TextColumn::make('confirmed_at')->label('Konfirmasi PIN')->dateTime('d M H:i')->placeholder('oleh admin'),
             ])
             ->headerActions([

@@ -6,22 +6,27 @@ use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
 use App\Models\Attendance;
 use App\Models\AuditLog;
+use App\Models\BookkeepingEntryEmployee;
 use App\Models\OutletShift;
+use App\Models\PayrollPayment;
 use App\Models\ScheduleSlot;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Tindakan admin atas absen: terima / tolak (dengan catatan), koreksi jam, isi absen pulang
- * yang terlupa, dan pindahkan karyawan ke outlet/shift lain di tengah shift. Jam asli dari HP disimpan di original_recorded_at; semua tindakan masuk audit log.
+ * yang terlupa, pindahkan karyawan ke outlet/shift lain di tengah shift, dan perbaiki absen yang salah pilih shift.
+ * Jam asli dari HP disimpan di original_recorded_at, shift asli di original_outlet_shift_id; semua tindakan masuk audit log.
+ * Absen pada tanggal yang gajinya sudah dibayar terkunci (tidak bisa diubah lagi).
  */
 class AttendanceReview
 {
-    public function __construct(private AttendanceRecorder $recorder) {}
+    public function __construct(private AttendanceRecorder $recorder, private Geofence $geofence) {}
 
     public function approve(Attendance $attendance, User $admin, ?string $note = null): void
     {
@@ -40,6 +45,7 @@ class AttendanceReview
      */
     public function correctTime(Attendance $attendance, User $admin, CarbonInterface $at, string $note): void
     {
+        $this->assertUnlocked($attendance);
         $at = CarbonImmutable::instance($at)->startOfMinute();
         $this->assertPlausible($attendance, $attendance->type, $at);
 
@@ -61,6 +67,7 @@ class AttendanceReview
      */
     public function addCheckOut(Attendance $checkIn, User $admin, CarbonInterface $at, string $note): Attendance
     {
+        $this->assertUnlocked($checkIn);
         $at = CarbonImmutable::instance($at)->startOfMinute();
         if ($checkIn->type !== AttendanceType::CheckIn) {
             $this->fail('Absen pulang hanya bisa diisi dari absen masuk.');
@@ -102,6 +109,7 @@ class AttendanceReview
      */
     public function moveToShift(Attendance $checkIn, User $admin, OutletShift $target, CarbonInterface $at, string $note): array
     {
+        $this->assertUnlocked($checkIn);
         $at = CarbonImmutable::instance($at)->startOfMinute();
         if ($checkIn->type !== AttendanceType::CheckIn || $checkIn->isCancelled()) {
             $this->fail('Hanya absen masuk yang bisa dipindahkan.');
@@ -173,6 +181,79 @@ class AttendanceReview
         return [$checkOut, $newCheckIn];
     }
 
+    /**
+     * Shift yang boleh dipilih untuk "Salah pilih shift": hanya shift yang ada buktinya pada tanggal itu,
+     * yaitu jadwal karyawan atau rekap pembukuan yang ia konfirmasi (petugas). Admin tidak bisa memilih shift lain.
+     *
+     * @return Collection<int, OutletShift> keyed by id
+     */
+    public function wrongShiftOptions(Attendance $checkIn): Collection
+    {
+        $date = $checkIn->work_date->toDateString();
+        $ids = ScheduleSlot::query()->where('employee_id', $checkIn->employee_id)->where('date', $date)->pluck('outlet_shift_id')
+            ->merge(BookkeepingEntryEmployee::query()->where('employee_id', $checkIn->employee_id)->where('work_date', $date)->pluck('outlet_shift_id'))
+            ->reject(fn ($id) => $id === $checkIn->outlet_shift_id)
+            ->unique();
+
+        return OutletShift::query()->with('outlet')->whereKey($ids)->get()
+            ->filter(fn (OutletShift $s) => $s->outlet?->is_active && $s->outlet->business_line_id === $checkIn->outlet->business_line_id)
+            ->keyBy('id');
+    }
+
+    /**
+     * Karyawan salah pilih shift saat absen (mis. absen ke Pagi padahal masuk Sore): absen masuk (dan absen pulangnya,
+     * bila ada) dipindah ke shift yang benar. Jam dari HP TIDAK berubah; telat/pulang awal dihitung ulang terhadap shift
+     * tujuan. Shift tujuan wajib ada buktinya (wrongShiftOptions). Shift asli disimpan dan terlihat oleh karyawan.
+     *
+     * @throws ValidationException
+     */
+    public function fixWrongShift(Attendance $checkIn, User $admin, OutletShift $target, string $note): void
+    {
+        $this->assertUnlocked($checkIn);
+        if ($checkIn->type !== AttendanceType::CheckIn || $checkIn->isCancelled()) {
+            $this->fail('Hanya absen masuk yang bisa dipindah shift-nya.');
+        }
+        if (! $this->wrongShiftOptions($checkIn)->has($target->id)) {
+            $this->fail('Shift tujuan harus shift di jadwal karyawan atau rekap yang ia konfirmasi pada tanggal itu.');
+        }
+        $date = $checkIn->work_date->toDateString();
+        $atTarget = Attendance::query()->where('employee_id', $checkIn->employee_id)->where('work_date', $date)
+            ->where('outlet_shift_id', $target->id)->get();
+        if ($atTarget->contains(fn (Attendance $a) => ! $a->isCancelled())) {
+            $this->fail("Karyawan sudah punya absen di {$target->label} {$target->outlet->name}.");
+        }
+
+        $checkOut = $this->partnerOf($checkIn);
+        $slot = ScheduleSlot::query()->with('outletShift')->where('employee_id', $checkIn->employee_id)
+            ->where('date', $date)->where('outlet_shift_id', $target->id)->first();
+        [$start, $end] = $slot ? $slot->window() : $target->windowOn($checkIn->work_date);
+        $from = "{$checkIn->outletShift->label} {$checkIn->outlet->name}";
+        $to = "{$target->label} {$target->outlet->name}";
+        $moved = [
+            'outlet_id' => $target->outlet_id,
+            'outlet_shift_id' => $target->id,
+            'original_outlet_shift_id' => $checkIn->original_outlet_shift_id ?? $checkIn->outlet_shift_id,
+            'schedule_slot_id' => $slot?->id,
+            'is_flagged' => false,
+            'review_status' => AttendanceReviewStatus::Approved,
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+            'corrected_by' => $admin->id,
+            'corrected_at' => now(),
+            'correction_note' => mb_substr("Salah pilih shift ({$from} → {$to}): {$note}", 0, 255),
+        ];
+        if ($target->outlet_id !== $checkIn->outlet_id && $checkIn->latitude !== null) {
+            $moved['distance_m'] = $this->geofence->check($target->outlet, $checkIn->latitude, $checkIn->longitude)['distance_m'];
+        }
+
+        DB::transaction(function () use ($atTarget, $checkIn, $checkOut, $moved, $start, $end) {
+            $atTarget->each->delete(); // absen dibatalkan di shift tujuan memakai kunci unik yang sama
+            $checkOut?->update($this->recorder->timing(AttendanceType::CheckOut, $start, $end, $checkOut->recorded_at) + $moved);
+            $checkIn->update($this->recorder->timing(AttendanceType::CheckIn, $start, $end, $checkIn->recorded_at) + $moved);
+        });
+        AuditLog::record('attendance_shift_fixed', "attendance:{$checkIn->id}", "{$from} → {$to} {$date}: {$note}");
+    }
+
     public function partnerOf(Attendance $attendance): ?Attendance
     {
         return Attendance::query()->notCancelled()
@@ -185,6 +266,7 @@ class AttendanceReview
 
     private function decide(Attendance $attendance, User $admin, AttendanceReviewStatus $status, ?string $note): void
     {
+        $this->assertUnlocked($attendance);
         $attendance->update([
             'is_flagged' => false,
             'review_status' => $status,
@@ -226,6 +308,18 @@ class AttendanceReview
         [$start, $end] = $attendance->outletShift->windowOn($attendance->work_date);
 
         return [$start, $end, CarbonImmutable::instance($at ?? $attendance->recorded_at)];
+    }
+
+    /**
+     * Gaji tanggal absen ini sudah dibayar: absen tidak boleh diubah lagi (potongan telat sudah final).
+     *
+     * @throws ValidationException
+     */
+    private function assertUnlocked(Attendance $attendance): void
+    {
+        if (PayrollPayment::covers($attendance->work_date, PayrollPayment::lineOfOutlet($attendance->outlet_id))) {
+            $this->fail("Gaji tanggal {$attendance->work_date->format('d M Y')} sudah dibayar, absen ini terkunci.");
+        }
     }
 
     /**

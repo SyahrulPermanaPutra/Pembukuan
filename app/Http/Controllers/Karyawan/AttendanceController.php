@@ -36,7 +36,7 @@ class AttendanceController extends Controller
             'outlet' => $outlet,
             'unscheduled' => $outlet ? $recorder->unscheduledShifts($employee, $outlet) : [],
             'activeCheckInMessage' => $active ? $recorder->activeCheckInMessage($active) : null,
-            'history' => Attendance::query()->with(['outlet:id,name', 'outletShift:id,label'])
+            'history' => Attendance::query()->with(['outlet:id,name', 'outletShift:id,label', 'originalOutletShift:id,label'])
                 ->where('employee_id', $employee->id)->latest('recorded_at')->limit(14)->get(),
         ]);
     }

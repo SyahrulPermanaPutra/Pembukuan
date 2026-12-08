@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
 class Attendance extends Model
 {
     protected $fillable = [
-        'employee_id', 'outlet_id', 'outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
+        'employee_id', 'outlet_id', 'outlet_shift_id', 'original_outlet_shift_id', 'work_date', 'schedule_slot_id', 'type', 'recorded_at',
         'original_recorded_at', 'late_minutes', 'early_minutes', 'latitude', 'longitude', 'accuracy_m', 'distance_m',
         'is_flagged', 'flag_reason', 'review_status', 'reviewed_by', 'reviewed_at', 'review_note',
         'corrected_by', 'corrected_at', 'correction_note', 'cancelled_at', 'photo_path', 'ip', 'user_agent',
@@ -80,6 +80,14 @@ class Attendance extends Model
         return $this->belongsTo(OutletShift::class);
     }
 
+    /**
+     * Shift yang dipilih karyawan sebelum admin memperbaiki "salah pilih shift" (null = tidak pernah dipindah).
+     */
+    public function originalOutletShift(): BelongsTo
+    {
+        return $this->belongsTo(OutletShift::class, 'original_outlet_shift_id');
+    }
+
     public function scheduleSlot(): BelongsTo
     {
         return $this->belongsTo(ScheduleSlot::class);
@@ -121,6 +129,22 @@ class Attendance extends Model
     public function isCorrected(): bool
     {
         return $this->corrected_at !== null;
+    }
+
+    /**
+     * Ringkasan koreksi admin untuk karyawan & panel: "shift dikoreksi admin (asli Pagi)", "jam dikoreksi admin (asli 09:30)", "diisi admin".
+     */
+    public function correctionLabel(): ?string
+    {
+        if (! $this->isCorrected()) {
+            return null;
+        }
+        $parts = array_filter([
+            $this->original_outlet_shift_id ? 'shift dikoreksi admin (asli '.($this->originalOutletShift?->label ?? '?').')' : null,
+            $this->original_recorded_at ? 'jam dikoreksi admin (asli '.$this->original_recorded_at->format('H:i').')' : null,
+        ]);
+
+        return $parts ? implode(' · ', $parts) : 'diisi admin';
     }
 
     /**

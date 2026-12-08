@@ -8,6 +8,7 @@ use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Filament\Resources\LatePenaltyRules\LatePenaltyRuleResource;
 use App\Filament\Resources\Outlets\OutletResource;
 use App\Filament\Resources\PayrollAdjustments\PayrollAdjustmentResource;
+use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\PayrollPayment;
 use App\Models\Setting;
@@ -191,7 +192,12 @@ class PayrollSummary extends Page
                 ->modalDescription(function () {
                     [$from, $to] = $this->range();
 
-                    return 'Angka Gaji '.PayrollPeriod::label($from, $to).' disimpan sebagai bukti pembayaran, dan rekap pembukuan bulan gaji ini dikunci (tidak bisa diubah lagi). Hanya untuk karyawan lini '.PanelLine::current()->name.'.';
+                    // Laporan koreksi: owner melihat dulu berapa absen yang diubah admin sebelum angka dikunci.
+                    $corrected = Attendance::query()->whereIn('outlet_id', PanelLine::outletIds())->whereNotNull('corrected_at')
+                        ->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])->count();
+
+                    return 'Angka Gaji '.PayrollPeriod::label($from, $to).' disimpan sebagai bukti pembayaran, dan rekap pembukuan serta absensi bulan gaji ini dikunci (tidak bisa diubah lagi). Hanya untuk karyawan lini '.PanelLine::current()->name.'.'
+                        .($corrected ? " Ada {$corrected} absen yang dikoreksi admin di bulan ini; cek dulu di menu Absensi (filter 'Dikoreksi admin')." : '');
                 })
                 ->hidden(function () {
                     [$from, $to] = $this->range();

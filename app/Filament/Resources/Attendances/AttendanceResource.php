@@ -10,6 +10,7 @@ use App\Models\Attendance;
 use App\Models\BusinessLine;
 use App\Models\OutletShift;
 use App\Services\Absensi\AttendanceReview;
+use App\Services\Absensi\RecapAttendance;
 use App\Support\PanelAccess;
 use App\Support\PanelLine;
 use BackedEnum;
@@ -34,7 +35,8 @@ use UnitEnum;
 
 /**
  * Absen masuk & pulang karyawan dari HP. Admin meninjau (terima/tolak + catatan), mengoreksi jam,
- * mengisi absen pulang yang terlupa, dan memindahkan karyawan ke outlet lain di tengah shift. Jam asli dari HP tetap disimpan.
+ * mengisi absen pulang yang terlupa, memindahkan karyawan ke outlet lain di tengah shift, dan memperbaiki absen yang salah
+ * pilih shift (hanya ke shift di jadwal / rekap karyawan). Jam & shift asli dari HP tetap disimpan dan terlihat oleh karyawan.
  */
 class AttendanceResource extends Resource
 {
@@ -75,7 +77,7 @@ class AttendanceResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(['employee:id,code,name', 'outlet:id,name,business_line_id', 'outletShift', 'reviewer:id,username', 'corrector:id,username'])
+                ->with(['employee:id,code,name', 'outlet:id,name,business_line_id', 'outletShift', 'originalOutletShift:id,label', 'reviewer:id,username', 'corrector:id,username'])
                 ->addSelect(['has_check_out' => Attendance::query()->from('attendances as co')->selectRaw('1')
                     ->whereColumn('co.employee_id', 'attendances.employee_id')
                     ->whereColumn('co.work_date', 'attendances.work_date')
@@ -94,7 +96,7 @@ class AttendanceResource extends Resource
                     ->url(fn (Attendance $r) => $r->photoUrl(), shouldOpenInNewTab: true)
                     ->placeholder('—'),
                 TextColumn::make('outlet.name')->label('Outlet')
-                    ->description(fn (Attendance $r) => $r->outletShift->label),
+                    ->description(fn (Attendance $r) => $r->outletShift->label.($r->original_outlet_shift_id ? " (dipilih: {$r->originalOutletShift?->label})" : '')),
                 TextColumn::make('type')->label('Jenis')->badge()
                     ->color(fn (Attendance $r) => $r->type === AttendanceType::CheckIn ? 'success' : 'gray'),
                 TextColumn::make('recorded_at')->label('Jam')->dateTime('H:i')->sortable()
@@ -126,6 +128,9 @@ class AttendanceResource extends Resource
                 SelectFilter::make('review_status')->label('Hasil tinjauan')->options(AttendanceReviewStatus::class),
                 SelectFilter::make('employee_id')->label('Karyawan')->relationship('employee', 'code', fn ($query) => $query->forLine(PanelLine::id()))->searchable()->preload(),
                 SelectFilter::make('type')->label('Jenis')->options(AttendanceType::class),
+                Filter::make('not_in_recap')->label('Shift tidak cocok dengan rekap')
+                    ->query(fn (Builder $query) => RecapAttendance::scopeCheckInsNotInRecap($query))->toggle(),
+                Filter::make('corrected')->label('Dikoreksi admin')->query(fn (Builder $query) => $query->whereNotNull('corrected_at'))->toggle(),
                 Filter::make('late')->label('Terlambat / pulang awal')
                     ->query(fn (Builder $query) => $query->where(fn ($q) => $q->whereNotNull('late_minutes')->orWhereNotNull('early_minutes')))->toggle(),
                 // Outlet & bulan dipilih lewat bar di atas tabel (OutletMonthScope).
@@ -158,6 +163,23 @@ class AttendanceResource extends Resource
                         Notification::make()->title('Absen ditolak')->success()->send();
                     }),
                 ActionGroup::make([
+                    Action::make('fixShift')
+                        ->authorize(fn (): bool => PanelAccess::canWrite())
+                        ->label('Salah pilih shift')
+                        ->icon(Heroicon::OutlinedArrowPath)
+                        ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->isCancelled())
+                        ->modalDescription('Jam absen dari HP tidak berubah; telat dihitung ulang terhadap shift yang benar. Hanya shift di jadwal atau rekap karyawan pada tanggal itu. Karyawan melihat koreksi ini.')
+                        ->schema([
+                            Select::make('outlet_shift_id')->label('Shift yang benar')->required()
+                                ->options(fn (Attendance $r) => app(AttendanceReview::class)->wrongShiftOptions($r)
+                                    ->mapWithKeys(fn (OutletShift $s) => [$s->id => "{$s->outlet->name} · {$s->label} ({$s->startsAt()}–{$s->endsAt()})"]))
+                                ->helperText('Kosong = tidak ada jadwal / rekap lain untuk karyawan ini pada tanggal itu.'),
+                            TextInput::make('note')->label('Alasan')->required()->maxLength(150),
+                        ])
+                        ->action(fn (Attendance $record, array $data) => self::attempt(
+                            fn () => app(AttendanceReview::class)->fixWrongShift($record, auth()->user(), OutletShift::with('outlet')->findOrFail($data['outlet_shift_id']), $data['note']),
+                            'Shift absen diperbaiki',
+                        )),
                     Action::make('correct')
                         ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Koreksi jam')

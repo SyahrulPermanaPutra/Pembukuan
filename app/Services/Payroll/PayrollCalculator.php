@@ -400,6 +400,7 @@ class PayrollCalculator
                     'shift' => $attendance->outletShift->label,
                     'minutes' => $attendance->late_minutes,
                     'amount' => $rule->penaltyFor($attendance->late_minutes),
+                    'corrected' => $attendance->isCorrected(), // terlihat di slip: absen ini pernah dikoreksi admin
                 ];
             }
         }
