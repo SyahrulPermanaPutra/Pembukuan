@@ -14,7 +14,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Manajer krosscek QRIS & online food dengan bukti (mutasi, aplikasi ojol): centang yang cocok,
+ * Manajer krosscek cash (uang diterima), QRIS & online food dengan bukti (mutasi, aplikasi ojol): centang yang cocok,
  * tulis selisih nominal di catatan, lalu nyalakan "Selesai ditinjau".
  * Hanya manajer; terkunci bila gaji tanggal rekap sudah dibayar.
  */

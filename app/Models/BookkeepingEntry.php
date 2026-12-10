@@ -42,14 +42,14 @@ class BookkeepingEntry extends Model
     public const ONLINE_FIELDS = ['gofood' => 'GoFood', 'grabfood' => 'GrabFood', 'spfood' => 'ShopeeFood'];
 
     /**
-     * Bagian rekap yang dikrosscek manajer (QRIS + online food). Tiap bagian punya kolom catatan {bagian}_note
-     * untuk menulis selisih nominal. Selesai/tidaknya tinjauan manajer dicatat terpisah (manager_reviewed_at).
+     * Bagian rekap yang dikrosscek manajer (cash + QRIS + online food). Tiap bagian punya kolom catatan {bagian}_note
+     * untuk menulis selisih nominal (mis. uang cash yang diterima beda dari rekap karyawan). Selesai/tidaknya tinjauan manajer dicatat terpisah (manager_reviewed_at).
      *
      * @return array<string, string> bagian => label
      */
     public static function checkSections(): array
     {
-        return self::NON_CASH_FIELDS;
+        return ['cash' => 'Cash'] + self::NON_CASH_FIELDS;
     }
 
     protected $fillable = [
@@ -57,7 +57,7 @@ class BookkeepingEntry extends Model
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',
         'created_by', 'submitted_by_employee_id', 'latitude', 'longitude', 'distance_m',
         'is_flagged', 'flag_reason', 'warning_reason', 'pos_synced_at', 'pos_transaction_count',
-        'qris_note', 'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info', 'stock_summary',
+        'cash_note', 'qris_note', 'gofood_note', 'grabfood_note', 'spfood_note', 'physical_info', 'stock_summary',
     ];
     // manager_reviewed_by/at sengaja TIDAK fillable: hanya lewat BookkeepingCrossCheck.
 

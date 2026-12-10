@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Alur tinjau rekap pembukuan:
  *  1. Rekap dari portal karyawan masuk berstatus "perlu ditinjau" (is_flagged) -> belum masuk gaji.
- *  2. Manajer krosscek QRIS & online food (lihat BookkeepingEntry::checkSections()): centang yang cocok,
+ *  2. Manajer krosscek cash, QRIS & online food (lihat BookkeepingEntry::checkSections()): centang yang cocok,
  *     tulis selisih nominal di catatan {bagian}_note, lalu nyatakan "Selesai ditinjau".
  *  3. Owner/admin "Setujui": tanda tinjau dimatikan, shift petugas masuk slip gaji.
  * Manajer tidak pernah mengubah angka rekap; koreksi nominal dilakukan owner berdasarkan catatan manajer.

@@ -70,8 +70,8 @@ class BookkeepingEntryForm
                                 ->helperText(fn (?BookkeepingEntry $record) => $record?->pos_synced_at ? 'Dari POS (ubah lewat "Ambil dari POS")' : null)
                             : $money($name, $label))->values()->all(),
                     ]),
-                Section::make('Catatan QRIS & online food')
-                    ->description('Hasil krosscek manajer di mutasi QRIS / aplikasi GoFood / GrabFood / ShopeeFood (mis. selisih nominal). Koreksi angkanya di bagian Nominal.')
+                Section::make('Catatan cash, QRIS & online food')
+                    ->description('Hasil krosscek manajer atas uang cash yang diterima, mutasi QRIS / aplikasi GoFood / GrabFood / ShopeeFood (mis. selisih nominal). Koreksi angkanya di bagian Nominal.')
                     ->columns(4)
                     ->schema(collect(BookkeepingEntry::checkSections())->map(fn (string $method, string $field) => TextInput::make("{$field}_note")
                         ->label("Catatan {$method}")->maxLength(255))->values()->all())
