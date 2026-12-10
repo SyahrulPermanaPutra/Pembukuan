@@ -37,7 +37,8 @@ class StoreRecapRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'outlet_id' => ['required', 'integer', Rule::exists('outlets', 'id')->where('is_active', true)],
+            'outlet_id' => ['required', 'integer', Rule::exists('outlets', 'id')->where('is_active', true)
+                ->where('business_line_id', $this->user('employee')?->business_line_id)],
             'shift_key' => ['required', 'string', 'regex:/^\d+\|\d{4}-\d{2}-\d{2}$/'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],

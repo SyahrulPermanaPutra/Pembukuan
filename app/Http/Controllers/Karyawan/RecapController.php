@@ -35,7 +35,8 @@ class RecapController extends Controller
     public function create(Request $request, RecapShiftResolver $resolver, RecapSubmission $recaps, PosSales $posSales, AutoUsage $autoUsage): View
     {
         $employee = $request->user('employee');
-        $outlets = Outlet::active()->ordered()->get(['id', 'business_line_id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
+        // Hanya outlet lini bisnis karyawan (portal Degan tidak menampilkan outlet lini Cafe, dst.).
+        $outlets = Outlet::active()->forLine($employee->business_line_id)->ordered()->get(['id', 'business_line_id', 'name', 'code', 'latitude', 'longitude', 'pos_outlet_id']);
         $outletId = (int) old('outlet_id', $request->integer('outlet') ?: $employee->currentOutletId());
         $outlet = $outlets->firstWhere('id', $outletId) ?? $outlets->first();
         abort_if($outlet === null, 404);
