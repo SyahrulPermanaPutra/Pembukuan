@@ -12,9 +12,10 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Mencocokkan petugas rekap pembukuan (dikonfirmasi PIN) dengan absen masuk mereka:
- * - ok: absen di shift rekap itu
- * - other: tidak absen di shift itu tetapi absen di shift lain hari itu (kemungkinan salah pilih shift)
+ * - ok: hari itu absen di salah satu shift rekapnya (cukup sekali sehari: fulltime Pagi + Sore absen sekali di Pagi = keduanya ok)
+ * - other: absen hari itu hanya di shift yang tidak ia rekap (kemungkinan salah pilih shift)
  * - missing: tidak absen sama sekali
+ * Hanya informasi untuk admin; tidak memengaruhi gaji (owner, 9 Des 2026).
  * Absen yang dibatalkan karyawan atau ditolak admin tidak dihitung.
  */
 class RecapAttendance
@@ -39,16 +40,17 @@ class RecapAttendance
         $date = $entry->entry_date->toDateString();
         $checkIns = self::validCheckIns(Attendance::query())->with('outletShift:id,label')
             ->whereIn('employee_id', $participants->pluck('employee_id'))->where('work_date', $date)->get()->groupBy('employee_id');
-        // Shift lain yang juga direkap untuk karyawan itu (dobel shift) bukan tanda salah pilih shift.
+        // Semua shift yang direkap untuk karyawan itu hari itu (dobel shift fulltime).
         $recapped = BookkeepingEntryEmployee::query()->whereIn('employee_id', $participants->pluck('employee_id'))
             ->where('work_date', $date)->get(['employee_id', 'outlet_shift_id'])->groupBy('employee_id');
 
         return $participants->mapWithKeys(function (BookkeepingEntryEmployee $p) use ($checkIns, $recapped) {
             $mine = $checkIns->get($p->employee_id, collect());
-            if ($mine->contains('outlet_shift_id', $p->outlet_shift_id)) {
+            $shifts = $recapped->get($p->employee_id, collect())->pluck('outlet_shift_id');
+            if ($mine->contains(fn (Attendance $a) => $shifts->contains($a->outlet_shift_id))) {
                 return [$p->employee_id => ['state' => self::OK, 'label' => 'Sudah absen']];
             }
-            $other = $mine->first(fn (Attendance $a) => ! $recapped->get($p->employee_id, collect())->contains('outlet_shift_id', $a->outlet_shift_id));
+            $other = $mine->first();
 
             return [$p->employee_id => $other
                 ? ['state' => self::OTHER, 'label' => "Absen di shift {$other->outletShift->label}"]
@@ -57,7 +59,7 @@ class RecapAttendance
     }
 
     /**
-     * Rekap yang punya petugas tanpa absen masuk di shift rekap itu (belum absen atau salah pilih shift).
+     * Rekap yang punya petugas tanpa absen masuk hari itu di shift mana pun yang ia rekap (belum absen atau salah pilih shift).
      */
     public static function scopeEntriesWithMismatch(Builder $entries): Builder
     {
@@ -65,7 +67,10 @@ class RecapAttendance
             fn (QueryBuilder $a) => self::validCheckIns($a->from('attendances')->selectRaw('1'))
                 ->whereColumn('attendances.employee_id', 'bookkeeping_entry_employees.employee_id')
                 ->whereColumn('attendances.work_date', 'bookkeeping_entry_employees.work_date')
-                ->whereColumn('attendances.outlet_shift_id', 'bookkeeping_entry_employees.outlet_shift_id'),
+                ->whereExists(fn (QueryBuilder $r) => $r->from('bookkeeping_entry_employees as recapped')->selectRaw('1')
+                    ->whereColumn('recapped.employee_id', 'attendances.employee_id')
+                    ->whereColumn('recapped.work_date', 'attendances.work_date')
+                    ->whereColumn('recapped.outlet_shift_id', 'attendances.outlet_shift_id')),
         ));
     }
 
