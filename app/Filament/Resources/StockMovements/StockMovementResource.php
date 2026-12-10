@@ -85,7 +85,7 @@ class StockMovementResource extends Resource
             ->recordActions([
                 Action::make('delete')
                     ->authorize(fn (): bool => PanelAccess::canWrite())
-                    ->visible(fn (StockMovement $r): bool => in_array($r->type, [StockMovementType::In, StockMovementType::Usage], true))
+                    ->visible(fn (StockMovement $r): bool => in_array($r->type, [StockMovementType::In, StockMovementType::Usage, StockMovementType::Waste], true))
                     ->label('Hapus')
                     ->icon(Heroicon::OutlinedTrash)
                     ->color('danger')

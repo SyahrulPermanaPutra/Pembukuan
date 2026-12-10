@@ -9,7 +9,8 @@ use Illuminate\Validation\Rule;
 /**
  * Rekap pembukuan dari HP karyawan. Pengirim otomatis petugas pertama; rekan satu shift
  * (opsional) mengisi kode + PIN. Posisi HP ikut dikirim untuk dicek terhadap geofence outlet.
- * Ikut dikirim: pemakaian stok shift (usage) dan hitung fisik harian degan (daily_count, opsional).
+ * Ikut dikirim: pemakaian stok shift (usage), rusak/susut (waste + waste_reason, opsional), fisik info
+ * (physical; Cup wajib) dan hitung fisik harian degan (daily_count, opsional).
  * Shift/tanggal kerja & PIN rekan divalidasi di RecapSubmission.
  */
 class StoreRecapRequest extends FormRequest
@@ -52,6 +53,10 @@ class StoreRecapRequest extends FormRequest
             'daily_count.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'physical' => ['array', 'max:20'],
             'physical.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'waste' => ['array', 'max:50'],
+            'waste.*' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'waste_reason' => ['array', 'max:50'],
+            'waste_reason.*' => ['nullable', 'string', Rule::in(config('stok.waste_reasons'))],
         ];
 
         foreach (BookkeepingEntry::MONEY_FIELDS as $f) {
@@ -104,6 +109,14 @@ class StoreRecapRequest extends FormRequest
     }
 
     /**
+     * @return array{0: array<int|string, mixed>, 1: array<int|string, mixed>} [stock_item_id => jumlah rusak/susut, stock_item_id => alasan]
+     */
+    public function waste(): array
+    {
+        return [$this->validated('waste') ?? [], $this->validated('waste_reason') ?? []];
+    }
+
+    /**
      * @return array{latitude: ?float, longitude: ?float, accuracy: ?float}
      */
     public function location(): array
@@ -126,6 +139,8 @@ class StoreRecapRequest extends FormRequest
             'staff.*.pin' => 'PIN petugas',
             'usage.*' => 'jumlah pemakaian',
             'daily_count.*' => 'jumlah hitung fisik',
+            'waste.*' => 'jumlah rusak/susut',
+            'waste_reason.*' => 'alasan rusak/susut',
         ];
     }
 }

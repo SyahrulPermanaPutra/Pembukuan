@@ -5,33 +5,43 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Master barang stok (bahan baku, kemasan, dll). Saldonya per outlet ada di stock_levels.
+ * Master barang stok (bahan baku, kemasan, dll), milik satu lini bisnis: semua outlet lini itu memakai
+ * daftar barang yang sama. Saldonya per outlet ada di stock_levels.
  * daily_count = boleh dihitung fisik tiap hari dari form rekap (degan putihan & ijo).
+ * can_waste = bisa dicatat rusak/susut dari form rekap.
  */
 class StockItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'unit', 'category', 'default_min_quantity', 'is_active', 'daily_count', 'sort_order'];
+    protected $fillable = ['business_line_id', 'name', 'unit', 'category', 'default_min_quantity', 'is_active', 'daily_count', 'can_waste', 'sort_order'];
 
     protected function casts(): array
     {
         return [
+            'business_line_id' => 'integer',
             'default_min_quantity' => 'float',
             'is_active' => 'boolean',
             'daily_count' => 'boolean',
+            'can_waste' => 'boolean',
             'sort_order' => 'integer',
         ];
     }
 
     protected static function booted(): void
     {
-        // Setiap barang baru langsung punya baris saldo di semua outlet.
+        // Barang tanpa lini bisnis = lini bawaan (Degan).
+        static::creating(function (StockItem $item) {
+            $item->business_line_id ??= BusinessLine::defaultId();
+        });
+
+        // Setiap barang baru langsung punya baris saldo di semua outlet lininya.
         static::created(function (StockItem $item) {
-            foreach (Outlet::pluck('id') as $outletId) {
+            foreach (Outlet::forLine($item->business_line_id)->pluck('id') as $outletId) {
                 StockLevel::firstOrCreate(
                     ['outlet_id' => $outletId, 'stock_item_id' => $item->id],
                     ['quantity' => 0, 'min_quantity' => $item->default_min_quantity],
@@ -48,6 +58,34 @@ class StockItem extends Model
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('name');
+    }
+
+    /**
+     * Barang lini bisnis ini (atau lini outlet ini).
+     */
+    public function scopeForLine(Builder $query, BusinessLine|Outlet|int $line): Builder
+    {
+        return $query->where('business_line_id', match (true) {
+            $line instanceof BusinessLine => $line->id,
+            $line instanceof Outlet => $line->business_line_id,
+            default => $line,
+        });
+    }
+
+    /**
+     * Belum pernah tercatat di buku stok, transfer, atau opname: boleh dihapus (mis. salah tambah).
+     * Yang sudah punya riwayat cukup dinonaktifkan agar catatan lama tetap utuh.
+     */
+    public function isUnused(): bool
+    {
+        return ! $this->movements()->exists()
+            && ! StockTransferItem::where('stock_item_id', $this->id)->exists()
+            && ! StockCountItem::where('stock_item_id', $this->id)->exists();
+    }
+
+    public function businessLine(): BelongsTo
+    {
+        return $this->belongsTo(BusinessLine::class);
     }
 
     public function levels(): HasMany

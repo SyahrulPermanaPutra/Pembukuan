@@ -19,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -32,7 +33,9 @@ use Illuminate\Validation\ValidationException;
  * - pemakaian stok shift (semua petugas, bukan hanya PIC) dan hitung fisik harian degan (opsional) ikut disimpan;
  *   barang otomatis (Cup, Cup Teh, Yakult, Madu, Degan Ijo) langsung dicatat dari penjualan shift POS ini
  *   (tanpa sinkron malam; hitung fisik dicatat sesudahnya)
- * - ringkasan stok (stock_summary): terpakai shift ini, sisa sistem, fisik yang diisi petugas
+ * - rusak/susut (barang can_waste, opsional + alasan) dicatat terpisah (jenis Waste) dan jadi peringatan rekap
+ * - Fisik Cup (stok.recap_physical_pack) wajib: sisa slop terbuka di meja, dibanding sisa sistem mod isi slop
+ * - ringkasan stok (stock_summary): terpakai shift ini, susut, sisa sistem, fisik yang diisi petugas
  * - ditandai untuk ditinjau admin (shift tidak masuk gaji sampai ditinjau) bila: ada petugas tidak terjadwal,
  *   rekap susulan, posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
  *   atau shift POS belum ditutup kasir
@@ -58,14 +61,17 @@ class RecapSubmission
      * @param  array<int|string, mixed>  $usage  pemakaian stok shift: stock_item_id => jumlah
      * @param  array<int|string, mixed>  $dailyCount  hitung fisik harian (opsional): stock_item_id => jumlah fisik
      * @param  array<int|string, mixed>  $physicalInfo  fisik barang `stok.recap_physical_info` (info saja, stok tidak berubah): stock_item_id => jumlah
+     * @param  array<int|string, mixed>  $waste  barang rusak/susut shift ini: stock_item_id => jumlah
+     * @param  array<int|string, mixed>  $wasteReasons  stock_item_id => alasan (config stok.waste_reasons)
      *
      * @throws ValidationException
      */
-    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = [], array $physicalInfo = []): BookkeepingEntry
+    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = [], array $physicalInfo = [], array $waste = [], array $wasteReasons = []): BookkeepingEntry
     {
         $open = $this->resolver->find($outlet, $outletShiftId, $date)
             ?? throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini tidak sedang dibuka untuk rekap atau sudah direkap.']);
         $shift = $open['shift'];
+        $physical = $this->physicalInfo($outlet, $physicalInfo);
 
         // Karyawan yang login di portal sudah terverifikasi: otomatis petugas pertama.
         $employees = [$actor->id => $actor];
@@ -128,7 +134,6 @@ class RecapSubmission
         if ($posMenus === null && PosSales::isEnabledFor($outlet) && AutoUsage::activeOn($outlet, $day)) {
             $warnings[] = 'Pemakaian otomatis POS shift ini tidak tercatat (POS gagal), selisihnya muncul saat opname';
         }
-        $physical = $this->physicalInfo($physicalInfo);
 
         try {
             [$position, $locationReason] = $this->checkLocation($outlet, $location);
@@ -139,14 +144,23 @@ class RecapSubmission
                 $posReason,
             ]);
 
-            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $day, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoUsed, $physical) {
-                // Pemakaian dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
+            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $day, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoUsed, $physical, $waste, $wasteReasons) {
+                // Pemakaian & rusak/susut dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
                 $negative = [
                     ...$this->ledger->recordShiftUsage($outlet, $day, $shift->id, $usage, $actor),
                     ...$this->ledger->recordShiftAutomaticUsage($outlet, $day, $shift->id, $autoUsed),
                 ];
-                [$summary, $mismatch] = $this->stockSummary($outlet, $usage, $autoUsed, $physical, $dailyCount);
+                [$wasteNegative, $wasted] = $this->ledger->recordShiftWaste($outlet, $day, $shift->id, $waste, $wasteReasons, $actor);
+                // Barang yang sudah minus dari pemakaian lalu ditambah rusak/susut: tampilkan saldo akhirnya saja.
+                foreach ($wasteNegative as $line) {
+                    $name = Str::beforeLast($line, ' (');
+                    $negative = [...array_filter($negative, fn (string $l) => Str::beforeLast($l, ' (') !== $name), $line];
+                }
+                [$summary, $mismatch] = $this->stockSummary($outlet, $usage, $autoUsed, $physical, $dailyCount, $waste);
                 $this->ledger->recordDailyCount($outlet, $day, $shift->id, $dailyCount, $actor);
+                if ($wasted) {
+                    $warnings[] = 'Barang rusak/susut: '.implode(', ', $wasted);
+                }
                 if ($negative) {
                     $warnings[] = 'Stok jadi minus setelah pemakaian: '.implode(', ', $negative).' (barang masuk belum dicatat PIC?)';
                 }
@@ -178,20 +192,51 @@ class RecapSubmission
     }
 
     /**
-     * Fisik barang `stok.recap_physical_info` (Cup, Cup Teh, Yakult, Madu); yang kosong/lain dibuang.
+     * Fisik barang `stok.recap_physical_info` (Cup, Cup Teh, Yakult, Madu) lini outlet; yang kosong/lain dibuang.
+     * Barang `stok.recap_physical_pack` (Cup) wajib diisi: sisa slop yang dibuka di meja, 0 s.d. isi 1 slop.
      *
      * @param  array<int|string, mixed>  $physical
      * @return array<int, float> stock_item_id => jumlah
+     *
+     * @throws ValidationException
      */
-    private function physicalInfo(array $physical): array
+    private function physicalInfo(Outlet $outlet, array $physical): array
     {
         $physical = array_filter($physical, fn ($qty) => $qty !== null && $qty !== '');
+        $packs = config('stok.recap_physical_pack');
+        $errors = [];
+        foreach (StockItem::active()->forLine($outlet)->whereIn('name', array_keys($packs))->get(['id', 'name']) as $item) {
+            $pack = $packs[$item->name];
+            if (! isset($physical[$item->id])) {
+                $errors["physical.{$item->id}"] = "Fisik {$item->name} wajib diisi: hitung sisa {$item->name} di slop yang terbuka di meja.";
+            } elseif ((float) $physical[$item->id] > $pack) {
+                $errors["physical.{$item->id}"] = "Fisik {$item->name} diisi sisa slop yang terbuka saja (0–{$pack}), bukan total gudang.";
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
         if ($physical === []) {
             return [];
         }
-        $ids = StockItem::whereIn('name', config('stok.recap_physical_info'))->whereKey(array_keys($physical))->pluck('id');
+        $names = array_unique([...config('stok.recap_physical_info'), ...array_keys($packs)]);
+        $ids = StockItem::forLine($outlet)->whereIn('name', $names)->whereKey(array_keys($physical))->pluck('id');
 
         return $ids->mapWithKeys(fn (int $id) => [$id => (float) $physical[$id]])->all();
+    }
+
+    /**
+     * Fisik cocok dengan sisa sistem? Barang slop (Cup): fisik = sisa di slop terbuka, jadi dibanding sisa mod isi slop
+     * (sisa 186, slop 50 → 36; sisa 150 → 0 atau 50).
+     */
+    public static function physicalMatches(float $fisik, float $sisa, ?int $pack = null): bool
+    {
+        if ($pack === null) {
+            return abs($fisik - $sisa) < 0.005;
+        }
+        $expected = fmod($sisa, $pack);
+
+        return abs($fisik - $expected) < 0.005 || (abs($expected) < 0.005 && abs($fisik - $pack) < 0.005);
     }
 
     /**
@@ -202,15 +247,19 @@ class RecapSubmission
      * @param  array<int, float>  $autoUsed  pemakaian otomatis POS shift ini
      * @param  array<int, float>  $physical  fisik info
      * @param  array<int|string, mixed>  $dailyCount  hitung fisik harian
-     * @return array{0: array<string, array{unit: string, terpakai: float, sisa: float, fisik: ?float}>, 1: list<string>} [ringkasan per nama barang, barang yang fisiknya beda]
+     * @param  array<int|string, mixed>  $waste  rusak/susut
+     * @return array{0: array<string, array{unit: string, terpakai: float, susut?: float, sisa: float, fisik: ?float, pack?: int}>, 1: list<string>} [ringkasan per nama barang, barang yang fisiknya beda]
      */
-    private function stockSummary(Outlet $outlet, array $usage, array $autoUsed, array $physical, array $dailyCount): array
+    private function stockSummary(Outlet $outlet, array $usage, array $autoUsed, array $physical, array $dailyCount, array $waste = []): array
     {
         $filled = fn (array $values) => array_filter($values, fn ($qty) => $qty !== null && $qty !== '' && (float) $qty > 0);
         $counted = array_filter($dailyCount, fn ($qty) => $qty !== null && $qty !== '');
         $fisik = array_map('floatval', $counted) + $physical;
-        $ids = array_unique([...array_keys($filled($usage)), ...array_keys($filled($autoUsed)), ...array_keys($fisik)]);
-        $items = StockItem::query()->where(fn ($q) => $q->whereKey($ids)->orWhereIn('name', config('stok.recap_physical_info')))
+        $waste = array_map('floatval', $filled($waste));
+        $packs = config('stok.recap_physical_pack');
+        $ids = array_unique([...array_keys($filled($usage)), ...array_keys($filled($autoUsed)), ...array_keys($waste), ...array_keys($fisik)]);
+        $items = StockItem::query()->forLine($outlet)
+            ->where(fn ($q) => $q->whereKey($ids)->orWhereIn('name', [...config('stok.recap_physical_info'), ...array_keys($packs)]))
             ->ordered()->get(['id', 'name', 'unit']);
         $levels = DB::table('stock_levels')->where('outlet_id', $outlet->id)->whereIn('stock_item_id', $items->pluck('id'))->pluck('quantity', 'stock_item_id');
 
@@ -219,14 +268,19 @@ class RecapSubmission
         foreach ($items as $item) {
             $sisa = (float) ($levels[$item->id] ?? 0);
             $physicalQty = $fisik[$item->id] ?? null;
-            $summary[$item->name] = [
+            $pack = $packs[$item->name] ?? null;
+            $summary[$item->name] = array_filter([
                 'unit' => $item->unit,
                 'terpakai' => (float) ($usage[$item->id] ?? 0) + ($autoUsed[$item->id] ?? 0),
+                'susut' => $waste[$item->id] ?? null,
                 'sisa' => $sisa,
                 'fisik' => $physicalQty,
-            ];
-            if ($physicalQty !== null && abs($physicalQty - $sisa) >= 0.005) {
-                $mismatch[] = "{$item->name} (sistem ".Quantity::format($sisa).' → fisik '.Quantity::format($physicalQty).')';
+                'pack' => $pack,
+            ], fn ($v, string $k) => ! in_array($k, ['susut', 'pack'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+            if ($physicalQty !== null && ! self::physicalMatches($physicalQty, $sisa, $pack)) {
+                $mismatch[] = $pack
+                    ? "{$item->name} (sisa slop di meja seharusnya ".Quantity::format(fmod($sisa, $pack)).' → fisik '.Quantity::format($physicalQty).')'
+                    : "{$item->name} (sistem ".Quantity::format($sisa).' → fisik '.Quantity::format($physicalQty).')';
             }
         }
 

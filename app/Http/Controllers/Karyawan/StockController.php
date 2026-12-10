@@ -99,7 +99,7 @@ class StockController extends Controller
     {
         $levels = StockLevel::where('outlet_id', $outlet->id)->get()->keyBy('stock_item_id');
 
-        return StockItem::active()->ordered()->get()
+        return StockItem::active()->forLine($outlet)->ordered()->get()
             ->map(fn (StockItem $item) => ['item' => $item, 'level' => $levels->get($item->id)]);
     }
 }

@@ -109,7 +109,8 @@ class BookkeepingEntryForm
                             ->columnSpanFull(),
                         TextEntry::make('stock_summary')->label('Stok shift (terpakai · sisa sistem · fisik)')->placeholder('—')
                             ->state(fn ($record) => collect($record?->stock_summary)->map(fn (array $r, string $name) => "{$name}: pakai ".Quantity::format($r['terpakai'])
-                                .' · sisa '.Quantity::format($r['sisa']).' · fisik '.($r['fisik'] === null ? '–' : Quantity::format($r['fisik'])))->values()->all() ?: null)
+                                .(empty($r['susut']) ? '' : ' · rusak/susut '.Quantity::format($r['susut']))
+                                .' · sisa '.Quantity::format($r['sisa']).' · fisik '.($r['fisik'] === null ? '–' : Quantity::format($r['fisik']).(isset($r['pack']) ? ' (slop meja)' : '')))->values()->all() ?: null)
                             ->listWithLineBreaks()
                             ->columnSpanFull(),
                     ])

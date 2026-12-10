@@ -2,6 +2,7 @@
 
 namespace App\Services\Stok;
 
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\StockItem;
@@ -33,7 +34,7 @@ class DeganDailyRecap
     public function rows(): array
     {
         $config = config('stok.rekap_degan');
-        $items = StockItem::where('daily_count', true)->get(['id', 'name']);
+        $items = StockItem::forLine(BusinessLine::defaultId())->where('daily_count', true)->get(['id', 'name']);
         $itemIds = [];
         foreach ($config['items'] as $letter => [, $pattern]) {
             $itemIds[$letter] = $items->first(fn (StockItem $item) => preg_match($pattern, $item->name))?->id;

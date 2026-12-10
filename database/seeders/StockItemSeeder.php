@@ -2,11 +2,12 @@
 
 namespace Database\Seeders;
 
+use App\Models\BusinessLine;
 use App\Models\StockItem;
 use Illuminate\Database\Seeder;
 
 /**
- * Master barang stok awal beserta stok minimum per outlet. Barang yang sudah ada (berdasarkan nama)
+ * Master barang stok awal lini Degan beserta stok minimum per outlet. Barang yang sudah ada (berdasarkan nama)
  * tidak disentuh, jadi aman dijalankan ulang tiap deploy; ubah satuan/minimum lewat panel admin.
  * Saldo awal tetap 0 — isi lewat Stok Opname. Baris saldo per outlet dibuat otomatis oleh StockItem.
  */
@@ -46,12 +47,14 @@ class StockItemSeeder extends Seeder
     public function run(): void
     {
         $created = 0;
+        $line = BusinessLine::defaultId();
         foreach (self::ITEMS as $order => [$name, $unit, $category, $minimum]) {
-            $item = StockItem::firstOrCreate(['name' => $name], [
+            $item = StockItem::firstOrCreate(['business_line_id' => $line, 'name' => $name], [
                 'unit' => $unit,
                 'category' => $category,
                 'default_min_quantity' => $minimum,
                 'is_active' => true,
+                'can_waste' => in_array($name, ['Degan', 'Gula', 'Cup', 'Cup Teh'], true),
                 'sort_order' => $order,
             ]);
             $created += (int) $item->wasRecentlyCreated;

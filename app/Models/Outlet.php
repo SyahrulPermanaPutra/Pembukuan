@@ -49,9 +49,9 @@ class Outlet extends Model
             $outlet->business_line_id ??= BusinessLine::defaultId();
         });
 
-        // Outlet baru langsung punya baris saldo untuk semua barang stok.
+        // Outlet baru langsung punya baris saldo untuk semua barang stok lininya.
         static::created(function (Outlet $outlet) {
-            foreach (StockItem::get(['id', 'default_min_quantity']) as $item) {
+            foreach (StockItem::forLine($outlet)->get(['id', 'default_min_quantity']) as $item) {
                 StockLevel::firstOrCreate(
                     ['outlet_id' => $outlet->id, 'stock_item_id' => $item->id],
                     ['quantity' => 0, 'min_quantity' => $item->default_min_quantity],

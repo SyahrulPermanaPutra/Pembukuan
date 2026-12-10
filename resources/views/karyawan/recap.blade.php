@@ -204,9 +204,13 @@
       <div class="recap-step" data-step="2">
         <div class="card">
           <h3>Pemakaian stok shift ini</h3>
-          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Sisa</strong> = stok − terpakai, langsung terhitung untuk dicatat di buku. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.</p>
+          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Sisa</strong> = stok − terpakai − rusak/susut, langsung terhitung untuk dicatat di buku. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.
+            @foreach ($usageItems->filter(fn ($r) => $r['pack']) as $r)
+              <strong>Fisik {{ $r['item']->name }} wajib diisi</strong>: sisa {{ mb_strtolower($r['item']->name) }} di slop yang terbuka di meja (0–{{ $r['pack'] }}), bukan total gudang.
+            @endforeach
+          </p>
           @error('usage.*') <p class="err">{{ $message }}</p> @enderror
-          @error('physical.*') <p class="err">{{ $message }}</p> @enderror
+          @foreach ($errors->get('physical.*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
           <table class="data-table stock-table">
             <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
             <tbody>
@@ -221,13 +225,14 @@
                       @if ($row['auto_used'] !== null)<strong>{{ $q($row['auto_used']) }}</strong><br>@endif
                       <span class="badge badge-muted">Otomatis POS</span>
                     @else
-                      <input class="qty usage-qty" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
+                      <input class="qty stock-calc" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
                         min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})"
-                        data-stock="{{ $row['quantity'] }}" data-sisa="sisa-{{ $item->id }}">
+                        data-item="{{ $item->id }}">
                     @endif
                   </td>
-                  {{-- Sisa = stok − terpakai shift ini (otomatis POS atau isian), untuk disalin ke buku. --}}
-                  <td class="num" id="sisa-{{ $item->id }}" aria-live="polite">
+                  {{-- Sisa = stok − terpakai shift ini (otomatis POS atau isian) − rusak/susut, untuk disalin ke buku. --}}
+                  <td class="num sisa-cell" id="sisa-{{ $item->id }}" aria-live="polite"
+                    data-stock="{{ $row['quantity'] }}" data-auto="{{ $row['auto'] ? ($row['auto_used'] ?? 'na') : 0 }}">
                     @if ($row['auto'] && $row['auto_used'] !== null)
                       <strong>{{ $q($round($row['quantity'] - $row['auto_used'])) }}</strong>
                     @elseif ($row['auto'])
@@ -237,7 +242,11 @@
                     @endif
                   </td>
                   <td class="num">
-                    @if ($row['physical'])
+                    @if ($row['pack'])
+                      <input class="qty" id="physical-{{ $item->id }}" type="number" name="physical[{{ $item->id }}]" value="{{ old("physical.{$item->id}") }}"
+                        min="0" max="{{ $row['pack'] }}" step="1" inputmode="numeric" required aria-label="Fisik {{ $item->name }}: sisa di slop terbuka (wajib)">
+                      <br><span class="small muted">slop meja *</span>
+                    @elseif ($row['physical'])
                       <input class="qty" id="physical-{{ $item->id }}" type="number" name="physical[{{ $item->id }}]" value="{{ old("physical.{$item->id}") }}"
                         min="0" step="1" inputmode="numeric" aria-label="Fisik {{ $item->name }} ({{ $item->unit }}), info saja">
                     @endif
@@ -247,6 +256,35 @@
             </tbody>
           </table>
         </div>
+
+        @if ($wasteItems->isNotEmpty())
+          {{-- Rusak/susut: barang yang terbuang karena penyimpanan, dicatat terpisah dari pemakaian (owner bisa melihat berapa yang terbuang). --}}
+          <details class="card recap-count" id="waste-card" @if (array_filter(old('waste', []), 'filled') || $errors->has('waste*')) open @endif>
+            <summary><strong>Ada barang rusak / susut?</strong> <span class="small muted">· busuk, basi, menyusut, pecah, tumpah</span></summary>
+            <p class="small muted">Isi hanya barang yang terbuang shift ini, beserta alasannya. Stok ikut berkurang dan kolom Sisa di atas langsung menyesuaikan. Owner/admin akan melihat catatan ini di rekap.</p>
+            @foreach ($errors->get('waste*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
+            <table class="data-table stock-table">
+              <thead><tr><th>Barang</th><th class="num">Jumlah</th><th>Alasan</th></tr></thead>
+              <tbody>
+                @foreach ($wasteItems as $row)
+                  @php($item = $row['item'])
+                  <tr>
+                    <td><label for="waste-{{ $item->id }}">{{ $item->name }}</label></td>
+                    <td class="num"><input class="qty stock-calc waste-qty" id="waste-{{ $item->id }}" type="number" name="waste[{{ $item->id }}]" value="{{ old("waste.{$item->id}") }}"
+                      min="0" step="0.01" inputmode="decimal" placeholder="0" data-item="{{ $item->id }}" data-reason="waste-reason-{{ $item->id }}"
+                      aria-label="Rusak/susut {{ $item->name }} ({{ $item->unit }})"></td>
+                    <td>
+                      <select id="waste-reason-{{ $item->id }}" name="waste_reason[{{ $item->id }}]" aria-label="Alasan rusak/susut {{ $item->name }}">
+                        <option value="">Pilih…</option>
+                        @foreach ($wasteReasons as $reason)<option value="{{ $reason }}" @selected(old("waste_reason.{$item->id}") === $reason)>{{ $reason }}</option>@endforeach
+                      </select>
+                    </td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </details>
+        @endif
 
         @if ($dailyCountItems->isNotEmpty())
           <details class="card recap-count" @if (array_filter(old('daily_count', []), 'filled')) open @endif>
@@ -303,19 +341,29 @@
       fmt();
     });
 
-    // Sisa stok per barang (manual) langsung dihitung dari isian terpakai: stok − terpakai.
+    // Sisa stok per barang langsung dihitung: stok − terpakai (POS / isian) − rusak/susut.
+    // data-auto: terpakai POS, 'na' = barang POS tetapi penjualan POS gagal diambil.
     const qf = new Intl.NumberFormat('id-ID', { maximumFractionDigits: @json($wholeStock ? 0 : 2) });
-    form.querySelectorAll('input.usage-qty').forEach(el => {
-      const cell = document.getElementById(el.dataset.sisa);
-      const show = () => {
-        const used = parseFloat(el.value) || 0;
-        const sisa = Math.round((parseFloat(el.dataset.stock) - used) * 100) / 100;
-        cell.innerHTML = used > 0
-          ? `<strong${sisa < 0 ? ' class="err"' : ''}>${qf.format(sisa)}</strong>`
-          : `<span class="muted">${qf.format(parseFloat(el.dataset.stock))}</span>`;
-      };
-      el.addEventListener('input', show);
-      show();
+    const num = id => parseFloat(document.getElementById(id)?.value) || 0;
+    function showSisa(itemId) {
+      const cell = document.getElementById(`sisa-${itemId}`);
+      if (!cell) return;
+      const unknown = cell.dataset.auto === 'na';
+      const out = (unknown ? 0 : parseFloat(cell.dataset.auto)) + num(`usage-${itemId}`) + num(`waste-${itemId}`);
+      const stock = parseFloat(cell.dataset.stock);
+      const sisa = Math.round((stock - out) * 100) / 100;
+      if (unknown && out === 0) cell.innerHTML = '<span class="muted">–</span>';
+      else if (out > 0) cell.innerHTML = `<strong${sisa < 0 ? ' class="err"' : ''}>${qf.format(sisa)}</strong>`;
+      else cell.innerHTML = `<span class="muted">${qf.format(stock)}</span>`;
+    }
+    form.querySelectorAll('.sisa-cell').forEach(cell => showSisa(cell.id.slice(5)));
+    form.querySelectorAll('input.stock-calc').forEach(el => el.addEventListener('input', () => showSisa(el.dataset.item)));
+    // Rusak/susut diisi → alasan wajib dipilih.
+    form.querySelectorAll('input.waste-qty').forEach(el => {
+      const reason = document.getElementById(el.dataset.reason);
+      const sync = () => { reason.required = (parseFloat(el.value) || 0) > 0; };
+      el.addEventListener('input', sync);
+      sync();
     });
 
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu (isi 0 bila memang tidak ada).

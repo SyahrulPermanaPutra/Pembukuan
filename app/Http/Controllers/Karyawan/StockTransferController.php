@@ -29,8 +29,8 @@ class StockTransferController extends Controller
 
         return view('karyawan.stock.transfer', [
             'outlet' => $outlet,
-            'destinations' => Outlet::active()->ordered()->whereKeyNot($outlet->id)->pluck('name', 'id'),
-            'items' => StockItem::active()->ordered()->get(),
+            'destinations' => Outlet::active()->forLine($outlet->business_line_id)->ordered()->whereKeyNot($outlet->id)->pluck('name', 'id'),
+            'items' => StockItem::active()->forLine($outlet)->ordered()->get(),
             'stock' => $levels,
             'recent' => StockTransfer::with(['fromOutlet', 'toOutlet', 'items.item', 'sender'])
                 ->where(fn ($q) => $q->where('from_outlet_id', $outlet->id)->orWhere('to_outlet_id', $outlet->id))

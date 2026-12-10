@@ -33,17 +33,19 @@
 @if ($entry->stock_summary)
   <div class="card">
     <h3>Stok shift ini</h3>
-    <p class="small muted" style="margin-top:0">Awal − terpakai shift ini = sisa stok sistem saat rekap dikirim. Cocokkan dengan fisik.</p>
+    @php($hasWaste = collect($entry->stock_summary)->contains(fn ($r) => ! empty($r['susut'])))
+    <p class="small muted" style="margin-top:0">Awal − terpakai{{ $hasWaste ? ' − rusak/susut' : '' }} shift ini = sisa stok sistem saat rekap dikirim. Cocokkan dengan fisik (Cup: sisa slop di meja).</p>
     <table class="data-table">
-      <thead><tr><th>Barang</th><th class="num">Awal</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
+      <thead><tr><th>Barang</th><th class="num">Awal</th><th class="num">Terpakai</th>@if ($hasWaste)<th class="num">Susut</th>@endif<th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
       @foreach ($entry->stock_summary as $name => $row)
-        @php($beda = $row['fisik'] !== null && abs($row['fisik'] - $row['sisa']) >= 0.005)
+        @php($beda = $row['fisik'] !== null && ! \App\Services\Kasir\RecapSubmission::physicalMatches($row['fisik'], $row['sisa'], $row['pack'] ?? null))
         <tr>
           <td>{{ $name }}</td>
-          <td class="num">{{ $q($row['sisa'] + $row['terpakai']) }}</td>
+          <td class="num">{{ $q($row['sisa'] + $row['terpakai'] + ($row['susut'] ?? 0)) }}</td>
           <td class="num">{{ $row['terpakai'] ? '−'.$q($row['terpakai']).' '.$row['unit'] : '–' }}</td>
+          @if ($hasWaste)<td class="num">{{ empty($row['susut']) ? '–' : '−'.$q($row['susut']) }}</td>@endif
           <td class="num">{{ $q($row['sisa']) }}</td>
-          <td class="num">@if ($row['fisik'] === null) – @else {{ $q($row['fisik']) }}@if ($beda) <span class="badge badge-warn">beda</span>@endif @endif</td>
+          <td class="num">@if ($row['fisik'] === null) – @else {{ $q($row['fisik']) }}@if (isset($row['pack'])) <span class="small muted">meja</span>@endif @if ($beda) <span class="badge badge-warn">beda</span>@endif @endif</td>
         </tr>
       @endforeach
     </table>

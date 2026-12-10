@@ -39,7 +39,7 @@ class ListStockCounts extends ListRecords
                         DatePicker::make('count_date')->label('Tanggal opname')->default(today())->maxDate(today())->required(),
                     ]),
                     Grid::make(2)->schema(
-                        StockItem::active()->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
+                        StockItem::active()->forLine(PanelLine::id())->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
                             ->label("{$item->name} ({$item->unit})")->numeric()->minValue(0)->step(0.01)->required())->all()
                     ),
                     TextInput::make('note')->label('Catatan')->maxLength(255),

@@ -4,10 +4,14 @@ namespace App\Filament\Resources\StockItems;
 
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockItems\Pages\ManageStockItems;
+use App\Models\AuditLog;
 use App\Models\StockItem;
 use App\Support\PanelAccess;
+use App\Support\PanelLine;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
@@ -17,10 +21,13 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rules\Unique;
 use UnitEnum;
 
 /**
- * Master barang stok. Barang baru otomatis punya saldo 0 di semua outlet.
+ * Master barang stok per lini bisnis (lini aktif di panel). Barang baru otomatis punya saldo 0 di semua outlet lini itu.
+ * Hapus hanya untuk barang yang belum pernah tercatat (salah tambah); yang sudah punya riwayat dinonaktifkan.
  */
 class StockItemResource extends Resource
 {
@@ -45,7 +52,10 @@ class StockItemResource extends Resource
         return $schema
             ->columns(2)
             ->components([
-                TextInput::make('name')->label('Nama barang')->required()->maxLength(100)->unique(ignoreRecord: true),
+                Hidden::make('business_line_id')->default(fn () => PanelLine::id()),
+                TextInput::make('name')->label('Nama barang')->required()->maxLength(100)
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, ?StockItem $record) => $rule->where('business_line_id', $record?->business_line_id ?? PanelLine::id()))
+                    ->helperText(fn () => 'Barang lini '.PanelLine::current()->name.': tampil di semua outlet lini ini.'),
                 TextInput::make('unit')->label('Satuan')->required()->maxLength(20)->placeholder('pcs / kg / liter / pack')->datalist(['pcs', 'kg', 'gram', 'liter', 'ml', 'pack', 'botol', 'cup']),
                 TextInput::make('category')->label('Kategori')->maxLength(50)->placeholder('Bahan baku / Kemasan'),
                 TextInput::make('default_min_quantity')->label('Stok minimum default')->numeric()->minValue(0)->default(0)
@@ -53,6 +63,7 @@ class StockItemResource extends Resource
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
                 Toggle::make('is_active')->label('Aktif (tampil di portal & opname)')->default(true)->inline(false),
                 Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan)')->default(false)->inline(false),
+                Toggle::make('can_waste')->label('Bisa rusak/susut (dicatat petugas di form rekap)')->default(false)->inline(false),
             ]);
     }
 
@@ -67,13 +78,27 @@ class StockItemResource extends Resource
                 TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: 2, locale: 'id')->alignEnd(),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
                 ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian'),
+                ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Rusak/susut'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),
             ])
             ->recordActions([
                 EditAction::make(),
+                DeleteAction::make()
+                    ->disabled(fn (StockItem $record) => ! $record->isUnused())
+                    ->tooltip(fn (StockItem $record) => $record->isUnused() ? null : 'Sudah punya riwayat stok/transfer/opname. Matikan "Aktif" saja agar catatan lama tetap utuh.')
+                    ->modalDescription('Barang belum pernah dipakai; saldo 0 di semua outlet ikut terhapus.')
+                    ->after(fn (StockItem $record) => AuditLog::record('stock_item_deleted', "stock_item:{$record->id}", $record->name)),
             ]);
+    }
+
+    /**
+     * Hanya barang lini bisnis yang sedang dipilih di panel (PanelLine).
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->forLine(PanelLine::id());
     }
 
     public static function getPages(): array

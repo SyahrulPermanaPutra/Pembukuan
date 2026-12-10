@@ -36,6 +36,6 @@ trait SelectsStockOutlet
     protected function stockOutlets(Request $request): Collection
     {
         return $request->user('employee')->stockOutlets()->where('is_active', true)
-            ->orderBy('sort_order')->orderBy('outlets.id')->get(['outlets.id', 'outlets.name', 'outlets.code', 'outlets.pos_outlet_id']);
+            ->orderBy('sort_order')->orderBy('outlets.id')->get(['outlets.id', 'outlets.business_line_id', 'outlets.name', 'outlets.code', 'outlets.pos_outlet_id']);
     }
 }

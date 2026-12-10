@@ -41,7 +41,7 @@ class AutoUsage
      */
     public function forShift(Outlet $outlet, CarbonImmutable $date, array $menus): array
     {
-        return self::activeOn($outlet, $date) ? $this->fromMenus($menus) : [];
+        return self::activeOn($outlet, $date) ? $this->fromMenus($outlet, $menus) : [];
     }
 
     /**
@@ -56,10 +56,10 @@ class AutoUsage
      * @param  array<string, float>  $menus  "item varian" => porsi
      * @return array<int, float> stock_item_id => jumlah
      */
-    private function fromMenus(array $menus): array
+    private function fromMenus(Outlet $outlet, array $menus): array
     {
         $patterns = array_change_key_case(config('stok.auto_usage'), CASE_LOWER);
-        $itemIds = StockItem::all(['id', 'name'])->filter(fn (StockItem $i) => isset($patterns[mb_strtolower($i->name)]))
+        $itemIds = StockItem::forLine($outlet)->get(['id', 'name'])->filter(fn (StockItem $i) => isset($patterns[mb_strtolower($i->name)]))
             ->mapWithKeys(fn (StockItem $i) => [mb_strtolower($i->name) => $i->id]);
 
         $totals = [];

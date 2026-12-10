@@ -49,7 +49,7 @@ class StockLedger
     {
         abort_unless(in_array($type, [StockMovementType::In, StockMovementType::Usage], true), 422);
         $this->ensureKeeper($actor, $outlet);
-        $quantities = $this->cleanQuantities($quantities);
+        $quantities = $this->cleanQuantities($quantities, $outlet);
         if ($quantities === []) {
             throw ValidationException::withMessages(['items' => 'Isi jumlah minimal satu barang.']);
         }
@@ -87,7 +87,7 @@ class StockLedger
      */
     public function recordShiftUsage(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, Employee $actor): array
     {
-        $quantities = $this->cleanQuantities($quantities);
+        $quantities = $this->cleanQuantities($quantities, $outlet);
         if ($quantities === []) {
             return [];
         }
@@ -112,6 +112,49 @@ class StockLedger
     }
 
     /**
+     * Barang rusak/busuk/menyusut (can_waste) satu shift dari form rekap, terpisah dari pemakaian agar owner bisa
+     * melihat berapa yang terbuang. Berlaku juga untuk barang otomatis POS (POS tidak tahu barang rusak).
+     * Saldo boleh minus. Dipanggil di dalam transaksi rekap.
+     *
+     * @param  array<int|string, float|int|string|null>  $quantities  stock_item_id => jumlah (kosong/0 dilewati)
+     * @param  array<int|string, string|null>  $reasons  stock_item_id => alasan (config stok.waste_reasons)
+     * @return array{0: list<string>, 1: list<string>} [barang yang jadi minus, ringkasan mis. "Degan 2 butir (Busuk/basi)"]
+     */
+    public function recordShiftWaste(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, array $reasons, Employee $actor): array
+    {
+        $quantities = $this->cleanQuantities($quantities, $outlet);
+        if ($quantities === []) {
+            return [[], []];
+        }
+        $allowed = StockItem::where('can_waste', true)->whereKey(array_keys($quantities))->pluck('id')->all();
+        if (count($allowed) !== count($quantities)) {
+            throw ValidationException::withMessages(['waste' => 'Ada barang yang tidak bisa dicatat rusak/susut.']);
+        }
+        foreach (array_keys($quantities) as $itemId) {
+            if (! in_array($reasons[$itemId] ?? null, config('stok.waste_reasons'), true)) {
+                throw ValidationException::withMessages(["waste_reason.{$itemId}" => 'Pilih alasan barang rusak/susut.']);
+            }
+        }
+
+        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities, $reasons, $actor) {
+            $levels = $this->lockLevels($outlet, array_keys($quantities));
+            $negative = [];
+            $summary = [];
+            foreach ($quantities as $itemId => $qty) {
+                $level = $levels[$itemId];
+                $this->move($level, StockMovementType::Waste, -$qty, $date, $actor, ['note' => "{$reasons[$itemId]} (rekap shift)", 'outlet_shift_id' => $outletShiftId]);
+                $summary[] = "{$level->item->name} ".Quantity::format($qty)." {$level->item->unit} ({$reasons[$itemId]})";
+                if ($level->quantity < 0) {
+                    $negative[] = "{$level->item->name} (".Quantity::format($level->quantity)." {$level->item->unit})";
+                }
+            }
+            AuditLog::record('stock_waste', "outlet:{$outlet->id}", implode(', ', $summary));
+
+            return [$negative, $summary];
+        });
+    }
+
+    /**
      * Hitung fisik harian barang daily_count (degan) dari form rekap, opsional dan hanya bila ada arahan
      * owner/admin/PIC. Stok disetel ke jumlah fisik; selisihnya dicatat sebagai pergerakan "count"
      * (bukan pemakaian). Dipanggil sesudah pemakaian shift dicatat.
@@ -130,7 +173,7 @@ class StockLedger
                 throw ValidationException::withMessages(['daily_count' => 'Jumlah hitung fisik harus angka 0 atau lebih.']);
             }
         }
-        $allowed = StockItem::active()->where('daily_count', true)->whereKey(array_keys($physical))->pluck('id')->all();
+        $allowed = StockItem::active()->forLine($outlet)->where('daily_count', true)->whereKey(array_keys($physical))->pluck('id')->all();
         if (count($allowed) !== count($physical)) {
             throw ValidationException::withMessages(['daily_count' => 'Ada barang yang tidak bisa dihitung fisik harian.']);
         }
@@ -205,8 +248,8 @@ class StockLedger
      */
     public function deleteByAdmin(StockMovement $movement, User $admin, string $reason): void
     {
-        if (! in_array($movement->type, [StockMovementType::In, StockMovementType::Usage], true)) {
-            throw ValidationException::withMessages(['stock' => 'Hanya catatan barang masuk atau pemakaian yang bisa dihapus.']);
+        if (! in_array($movement->type, [StockMovementType::In, StockMovementType::Usage, StockMovementType::Waste], true)) {
+            throw ValidationException::withMessages(['stock' => 'Hanya catatan barang masuk, pemakaian, atau rusak/susut yang bisa dihapus.']);
         }
 
         $this->reverse($movement, 'stock_deleted', "{$movement->item->name} {$movement->movement_date->toDateString()} · {$reason}");
@@ -246,7 +289,10 @@ class StockLedger
         if ($from->is($to)) {
             throw ValidationException::withMessages(['to_outlet_id' => 'Outlet tujuan harus berbeda dengan outlet asal.']);
         }
-        $quantities = $this->cleanQuantities($quantities);
+        if ($from->business_line_id !== $to->business_line_id) {
+            throw ValidationException::withMessages(['to_outlet_id' => 'Transfer hanya ke outlet lini bisnis yang sama.']);
+        }
+        $quantities = $this->cleanQuantities($quantities, $from);
         if ($quantities === []) {
             throw ValidationException::withMessages(['items' => 'Isi jumlah minimal satu barang.']);
         }
@@ -315,7 +361,7 @@ class StockLedger
     public function submitCount(Outlet $outlet, CarbonInterface $date, array $physical, Employee|User $actor, ?string $note = null): StockCount
     {
         $this->ensureKeeper($actor, $outlet);
-        $itemIds = StockItem::active()->pluck('id')->all();
+        $itemIds = StockItem::active()->forLine($outlet)->pluck('id')->all();
         $missing = array_filter($itemIds, fn (int $id) => ! isset($physical[$id]) || $physical[$id] === '' || ! is_numeric($physical[$id]) || $physical[$id] < 0);
         if ($missing !== []) {
             throw ValidationException::withMessages(['items' => 'Isi jumlah fisik untuk semua barang (isi 0 bila habis).']);
@@ -471,12 +517,12 @@ class StockLedger
     }
 
     /**
-     * Buang baris kosong/0, tolak angka negatif atau bukan angka, dan pastikan barangnya aktif.
+     * Buang baris kosong/0, tolak angka negatif atau bukan angka, dan pastikan barangnya aktif & milik lini outlet.
      *
      * @param  array<int|string, mixed>  $quantities
      * @return array<int, float>
      */
-    private function cleanQuantities(array $quantities): array
+    private function cleanQuantities(array $quantities, Outlet $outlet): array
     {
         $clean = [];
         foreach ($quantities as $itemId => $qty) {
@@ -489,7 +535,7 @@ class StockLedger
             $clean[(int) $itemId] = round((float) $qty, 2);
         }
 
-        $active = StockItem::active()->whereKey(array_keys($clean))->pluck('id')->all();
+        $active = StockItem::active()->forLine($outlet)->whereKey(array_keys($clean))->pluck('id')->all();
         if (count($active) !== count($clean)) {
             throw ValidationException::withMessages(['items' => 'Ada barang yang tidak dikenal atau sudah nonaktif.']);
         }
