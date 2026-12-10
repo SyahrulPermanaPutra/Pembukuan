@@ -55,6 +55,7 @@ class StockItemSeeder extends Seeder
                 'default_min_quantity' => $minimum,
                 'is_active' => true,
                 'can_waste' => in_array($name, ['Degan', 'Gula', 'Cup', 'Cup Teh'], true),
+                'recap_usage_required' => $name === 'Degan',
                 'sort_order' => $order,
             ]);
             $created += (int) $item->wasRecentlyCreated;

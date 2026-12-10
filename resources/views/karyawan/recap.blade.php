@@ -18,6 +18,14 @@
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
+{{-- Pop up "belum terkirim": dibuka otomatis bila server menolak rekap, atau oleh JS bila isian wajib masih kosong. --}}
+<dialog class="recap-dialog" id="recap-errors" aria-labelledby="recap-errors-title" @if ($errors->any()) data-open="1" @endif>
+  <h3 id="recap-errors-title">Pembukuan belum terkirim</h3>
+  <p class="small muted" style="margin-top:0">Perbaiki dulu isian berikut, lalu kirim lagi:</p>
+  <ul id="recap-errors-list">@foreach (array_unique($errors->all()) as $message)<li>{{ $message }}</li>@endforeach</ul>
+  <form method="dialog"><button class="btn btn-block" type="submit">Perbaiki</button></form>
+</dialog>
+
 @php($when = fn ($t) => $t->isSameDay(now()) ? $t->format('H:i') : $t->translatedFormat('D d M H:i'))
 <div class="card">
   <h3>Shift {{ $outlet->name }}</h3>
@@ -73,7 +81,7 @@
 @if ($selected)
   {{-- Langkah 1 = pembukuan, langkah 2 = stok; satu kali kirim. Tanpa JS kedua langkah tampil berurutan. --}}
   @php($hasStock = $usageItems->isNotEmpty())
-  @php($stockErrors = $errors->has('items') || $errors->has('daily_count') || $errors->has('usage.*') || $errors->has('daily_count.*'))
+  @php($stockErrors = $errors->has('items') || $errors->has('daily_count') || $errors->has('usage.*') || $errors->has('daily_count.*') || $errors->has('physical.*') || $errors->has('waste*'))
   @php($onlineFields = \App\Models\BookkeepingEntry::ONLINE_FIELDS)
   @php($q = fn ($n) => \App\Services\Stok\Quantity::format($n))
   <form method="post" action="{{ route('karyawan.recap.store') }}" autocomplete="off" id="recap-form" data-start-step="{{ $hasStock && $stockErrors ? 2 : 1 }}">
@@ -204,15 +212,20 @@
       <div class="recap-step" data-step="2">
         <div class="card">
           <h3>Pemakaian stok shift ini</h3>
-          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Sisa</strong> = stok − terpakai − rusak/susut, langsung terhitung untuk dicatat di buku. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan.
+          <p class="small muted" style="margin-top:0">Isi jumlah yang terpakai selama shift; yang tidak dipakai biarkan kosong. Barang bertanda <strong>Otomatis POS</strong> dihitung dari penjualan shift ini, tidak perlu diisi. Kolom <strong>Sisa</strong> = stok − terpakai − minus, langsung terhitung untuk dicatat di buku. Kolom <strong>Fisik</strong>: hitung jumlah yang ada di meja sekarang (sisa real); tidak mengubah stok, tetapi bila beda dengan sisa sistem rekap diberi peringatan. Kolom <strong>Minus</strong>: barang rusak, busuk, atau menyusut karena penyimpanan (bukan terjual); kosongkan bila tidak ada.
+            @foreach ($usageItems->filter(fn ($r) => $r['required']) as $r)
+              <strong>Terpakai {{ $r['item']->name }} wajib diisi</strong> (isi 0 bila tidak ada yang terpakai).
+            @endforeach
             @foreach ($usageItems->filter(fn ($r) => $r['pack']) as $r)
               <strong>Fisik {{ $r['item']->name }} wajib diisi</strong>: sisa {{ mb_strtolower($r['item']->name) }} di slop yang terbuka di meja (0–{{ $r['pack'] }}), bukan total gudang.
             @endforeach
           </p>
-          @error('usage.*') <p class="err">{{ $message }}</p> @enderror
+          @foreach ($errors->get('usage.*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
           @foreach ($errors->get('physical.*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
+          @foreach ($errors->get('waste*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
+          <div class="table-scroll">
           <table class="data-table stock-table">
-            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
+            <thead><tr><th>Barang</th><th class="num">Stok</th><th class="num">Terpakai</th><th class="num">Sisa</th><th class="num">Fisik</th><th class="num">Minus</th></tr></thead>
             <tbody>
               @foreach ($usageItems as $row)
                 @php($item = $row['item'])
@@ -227,7 +240,8 @@
                     @else
                       <input class="qty stock-calc" id="usage-{{ $item->id }}" type="number" name="usage[{{ $item->id }}]" value="{{ old("usage.{$item->id}") }}"
                         min="0" step="0.01" inputmode="decimal" placeholder="0" aria-label="Pemakaian {{ $item->name }} ({{ $item->unit }})"
-                        data-item="{{ $item->id }}">
+                        data-item="{{ $item->id }}" @if ($row['required']) required data-msg="Terpakai {{ $item->name }} wajib diisi (isi 0 bila tidak ada yang terpakai)." @endif>
+                      @if ($row['required'])<br><span class="small muted">wajib *</span>@endif
                     @endif
                   </td>
                   {{-- Sisa = stok − terpakai shift ini (otomatis POS atau isian) − rusak/susut, untuk disalin ke buku. --}}
@@ -244,47 +258,28 @@
                   <td class="num">
                     @if ($row['pack'])
                       <input class="qty" id="physical-{{ $item->id }}" type="number" name="physical[{{ $item->id }}]" value="{{ old("physical.{$item->id}") }}"
-                        min="0" max="{{ $row['pack'] }}" step="1" inputmode="numeric" required aria-label="Fisik {{ $item->name }}: sisa di slop terbuka (wajib)">
+                        min="0" max="{{ $row['pack'] }}" step="1" inputmode="numeric" required aria-label="Fisik {{ $item->name }}: sisa di slop terbuka (wajib)"
+                        data-msg="Fisik {{ $item->name }} wajib diisi: hitung sisa {{ $item->name }} di slop yang terbuka di meja (0–{{ $row['pack'] }}).">
                       <br><span class="small muted">slop meja *</span>
                     @elseif ($row['physical'])
                       <input class="qty" id="physical-{{ $item->id }}" type="number" name="physical[{{ $item->id }}]" value="{{ old("physical.{$item->id}") }}"
                         min="0" step="1" inputmode="numeric" aria-label="Fisik {{ $item->name }} ({{ $item->unit }}), info saja">
                     @endif
                   </td>
+                  {{-- Minus: rusak/busuk/menyusut karena penyimpanan, dicatat terpisah dari pemakaian (tanpa alasan/foto). --}}
+                  <td class="num">
+                    @if ($item->can_waste)
+                      <input class="qty stock-calc" id="waste-{{ $item->id }}" type="number" name="waste[{{ $item->id }}]" value="{{ old("waste.{$item->id}") }}"
+                        min="0" step="0.01" inputmode="decimal" placeholder="0" data-item="{{ $item->id }}"
+                        aria-label="Minus {{ $item->name }} ({{ $item->unit }}): rusak/susut">
+                    @endif
+                  </td>
                 </tr>
               @endforeach
             </tbody>
           </table>
+          </div>
         </div>
-
-        @if ($wasteItems->isNotEmpty())
-          {{-- Rusak/susut: barang yang terbuang karena penyimpanan, dicatat terpisah dari pemakaian (owner bisa melihat berapa yang terbuang). --}}
-          <details class="card recap-count" id="waste-card" @if (array_filter(old('waste', []), 'filled') || $errors->has('waste*')) open @endif>
-            <summary><strong>Ada barang rusak / susut?</strong> <span class="small muted">· busuk, basi, menyusut, pecah, tumpah</span></summary>
-            <p class="small muted">Isi hanya barang yang terbuang shift ini, beserta alasannya. Stok ikut berkurang dan kolom Sisa di atas langsung menyesuaikan. Owner/admin akan melihat catatan ini di rekap.</p>
-            @foreach ($errors->get('waste*') as $messages) <p class="err">{{ $messages[0] }}</p> @endforeach
-            <table class="data-table stock-table">
-              <thead><tr><th>Barang</th><th class="num">Jumlah</th><th>Alasan</th></tr></thead>
-              <tbody>
-                @foreach ($wasteItems as $row)
-                  @php($item = $row['item'])
-                  <tr>
-                    <td><label for="waste-{{ $item->id }}">{{ $item->name }}</label></td>
-                    <td class="num"><input class="qty stock-calc waste-qty" id="waste-{{ $item->id }}" type="number" name="waste[{{ $item->id }}]" value="{{ old("waste.{$item->id}") }}"
-                      min="0" step="0.01" inputmode="decimal" placeholder="0" data-item="{{ $item->id }}" data-reason="waste-reason-{{ $item->id }}"
-                      aria-label="Rusak/susut {{ $item->name }} ({{ $item->unit }})"></td>
-                    <td>
-                      <select id="waste-reason-{{ $item->id }}" name="waste_reason[{{ $item->id }}]" aria-label="Alasan rusak/susut {{ $item->name }}">
-                        <option value="">Pilih…</option>
-                        @foreach ($wasteReasons as $reason)<option value="{{ $reason }}" @selected(old("waste_reason.{$item->id}") === $reason)>{{ $reason }}</option>@endforeach
-                      </select>
-                    </td>
-                  </tr>
-                @endforeach
-              </tbody>
-            </table>
-          </details>
-        @endif
 
         @if ($dailyCountItems->isNotEmpty())
           <details class="card recap-count" @if (array_filter(old('daily_count', []), 'filled')) open @endif>
@@ -325,6 +320,18 @@
 <script>
   (function () {
     const form = document.getElementById('recap-form');
+    // Pop up "belum terkirim": langsung muncul bila server menolak rekap; setelah ditutup, kursor ke isian pertama yang salah.
+    const errDialog = document.getElementById('recap-errors');
+    let fixTarget = null;
+    errDialog.addEventListener('close', () => { fixTarget?.focus(); fixTarget?.scrollIntoView({ block: 'center' }); });
+    function showErrors(messages, target) {
+      const list = document.getElementById('recap-errors-list');
+      list.replaceChildren(...messages.map(m => Object.assign(document.createElement('li'), { textContent: m })));
+      fixTarget = target;
+      errDialog.showModal();
+    }
+    if (errDialog.dataset.open) errDialog.showModal();
+
     if (!form) return;
 
     const nf = new Intl.NumberFormat('id-ID');
@@ -358,14 +365,6 @@
     }
     form.querySelectorAll('.sisa-cell').forEach(cell => showSisa(cell.id.slice(5)));
     form.querySelectorAll('input.stock-calc').forEach(el => el.addEventListener('input', () => showSisa(el.dataset.item)));
-    // Rusak/susut diisi → alasan wajib dipilih.
-    form.querySelectorAll('input.waste-qty').forEach(el => {
-      const reason = document.getElementById(el.dataset.reason);
-      const sync = () => { reason.required = (parseFloat(el.value) || 0) > 0; };
-      el.addEventListener('input', sync);
-      sync();
-    });
-
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu (isi 0 bila memang tidak ada).
     // Online food dari POS (readonly) tidak ditanyakan.
     const mustFill = @json(collect(array_keys(\App\Models\BookkeepingEntry::NON_CASH_FIELDS))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
@@ -408,7 +407,19 @@
         document.getElementById('recap-steps').scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
+    // Isian wajib kosong / salah (mis. Terpakai Degan Utuh, Fisik Cup): rekap tidak dikirim, semua kesalahan tampil di pop up.
+    form.noValidate = true;
     form.addEventListener('submit', e => {
+      const invalid = [...form.elements].filter(el => el.willValidate && !el.checkValidity());
+      if (invalid.length) {
+        e.preventDefault();
+        const step = invalid[0].closest('.recap-step');
+        if (step) showStep(Number(step.dataset.step));
+        showErrors(invalid.map(el => el.validity.valueMissing && el.dataset.msg
+          ? el.dataset.msg
+          : `${el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.name}: ${el.validationMessage}`), invalid[0]);
+        return;
+      }
       if (!twoSteps && !confirmEmpty()) e.preventDefault();
     });
 

@@ -74,12 +74,12 @@ class RecapController extends Controller
                 'auto_used' => $autoUsed[$row['item']->id] ?? null,
                 'physical' => in_array($row['item']->name, config('stok.recap_physical_info'), true) || isset(config('stok.recap_physical_pack')[$row['item']->name]),
                 'pack' => config('stok.recap_physical_pack')[$row['item']->name] ?? null,
+                // required = Terpakai wajib diisi (Degan Utuh); barang otomatis POS tidak diinput.
+                'required' => $row['item']->recap_usage_required && ! AutoUsage::covers($row['item'], $outlet),
             ]) : collect(),
-            'wasteReasons' => config('stok.waste_reasons'),
             // Lini Degan: stok di form rekap tampil bulat (tanpa desimal).
             'wholeStock' => $outlet->business_line_id === BusinessLine::defaultId(),
             'dailyCountItems' => $selected ? $stock->filter(fn (array $row) => $row['item']->daily_count)->values() : collect(),
-            'wasteItems' => $selected ? $stock->filter(fn (array $row) => $row['item']->can_waste)->values() : collect(),
         ]);
     }
 
@@ -119,7 +119,6 @@ class RecapController extends Controller
     public function store(StoreRecapRequest $request, RecapSubmission $recaps): RedirectResponse
     {
         [$outletShiftId, $date] = $request->shiftKey();
-        [$waste, $wasteReasons] = $request->waste();
         $outlet = Outlet::findOrFail($request->integer('outlet_id'));
 
         $entry = $recaps->submit(
@@ -134,8 +133,7 @@ class RecapController extends Controller
             $request->usage(),
             $request->dailyCount(),
             $request->physicalInfo(),
-            $waste,
-            $wasteReasons,
+            $request->waste(),
         );
 
         return redirect()->route('karyawan.recap.create', ['outlet' => $outlet->id])

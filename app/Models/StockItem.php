@@ -12,13 +12,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Master barang stok (bahan baku, kemasan, dll), milik satu lini bisnis: semua outlet lini itu memakai
  * daftar barang yang sama. Saldonya per outlet ada di stock_levels.
  * daily_count = boleh dihitung fisik tiap hari dari form rekap (degan putihan & ijo).
- * can_waste = bisa dicatat rusak/susut dari form rekap.
+ * can_waste = punya kolom Minus (rusak/susut) di form rekap.
+ * recap_usage_required = Terpakai wajib diisi di setiap rekap (mis. Degan Utuh), kecuali barang otomatis POS.
  */
 class StockItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['business_line_id', 'name', 'unit', 'category', 'default_min_quantity', 'is_active', 'daily_count', 'can_waste', 'sort_order'];
+    protected $fillable = ['business_line_id', 'name', 'unit', 'category', 'default_min_quantity', 'is_active', 'daily_count', 'can_waste', 'recap_usage_required', 'sort_order'];
 
     protected function casts(): array
     {
@@ -28,6 +29,7 @@ class StockItem extends Model
             'is_active' => 'boolean',
             'daily_count' => 'boolean',
             'can_waste' => 'boolean',
+            'recap_usage_required' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

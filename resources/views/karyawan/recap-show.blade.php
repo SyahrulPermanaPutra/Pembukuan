@@ -34,9 +34,9 @@
   <div class="card">
     <h3>Stok shift ini</h3>
     @php($hasWaste = collect($entry->stock_summary)->contains(fn ($r) => ! empty($r['susut'])))
-    <p class="small muted" style="margin-top:0">Awal − terpakai{{ $hasWaste ? ' − rusak/susut' : '' }} shift ini = sisa stok sistem saat rekap dikirim. Cocokkan dengan fisik (Cup: sisa slop di meja).</p>
+    <p class="small muted" style="margin-top:0">Awal − terpakai{{ $hasWaste ? ' − minus (rusak/susut)' : '' }} shift ini = sisa stok sistem saat rekap dikirim. Cocokkan dengan fisik (Cup: sisa slop di meja).</p>
     <table class="data-table">
-      <thead><tr><th>Barang</th><th class="num">Awal</th><th class="num">Terpakai</th>@if ($hasWaste)<th class="num">Susut</th>@endif<th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
+      <thead><tr><th>Barang</th><th class="num">Awal</th><th class="num">Terpakai</th>@if ($hasWaste)<th class="num">Minus</th>@endif<th class="num">Sisa</th><th class="num">Fisik</th></tr></thead>
       @foreach ($entry->stock_summary as $name => $row)
         @php($beda = $row['fisik'] !== null && ! \App\Services\Kasir\RecapSubmission::physicalMatches($row['fisik'], $row['sisa'], $row['pack'] ?? null))
         <tr>

@@ -37,10 +37,6 @@ return [
     // Fisik yang WAJIB diisi tiap rekap, berupa sisa slop/pak yang sedang dibuka di meja (bukan total gudang):
     // nama barang => isi 1 slop. Dibanding dengan sisa sistem mod isi slop (sisa 186 → di meja 36).
     'recap_physical_pack' => ['Cup' => 50],
-
-    // Alasan barang rusak/susut di form rekap (barang dengan can_waste).
-    'waste_reasons' => ['Busuk/basi', 'Menyusut/berkurang', 'Pecah/tumpah/rusak', 'Lainnya'],
-
     // Rekap sisa degan (portal PIC: Stok > Rekap Degan, salin ke WhatsApp manual).
     'rekap_degan' => [
         // Kode outlet => label singkat di pesan (urutan = urutan di pesan).

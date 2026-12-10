@@ -33,8 +33,9 @@ use Illuminate\Validation\ValidationException;
  * - pemakaian stok shift (semua petugas, bukan hanya PIC) dan hitung fisik harian degan (opsional) ikut disimpan;
  *   barang otomatis (Cup, Cup Teh, Yakult, Madu, Degan Ijo) langsung dicatat dari penjualan shift POS ini
  *   (tanpa sinkron malam; hitung fisik dicatat sesudahnya)
- * - rusak/susut (barang can_waste, opsional + alasan) dicatat terpisah (jenis Waste) dan jadi peringatan rekap
- * - Fisik Cup (stok.recap_physical_pack) wajib: sisa slop terbuka di meja, dibanding sisa sistem mod isi slop
+ * - minus / rusak-susut (kolom Minus, barang can_waste, opsional) dicatat terpisah (jenis Waste) dan jadi peringatan rekap
+ * - Terpakai barang recap_usage_required (Degan Utuh) wajib diisi; Fisik Cup (stok.recap_physical_pack) wajib:
+ *   sisa slop terbuka di meja, dibanding sisa sistem mod isi slop. Kosong = rekap ditolak (pop up di form).
  * - ringkasan stok (stock_summary): terpakai shift ini, susut, sisa sistem, fisik yang diisi petugas
  * - ditandai untuk ditinjau admin (shift tidak masuk gaji sampai ditinjau) bila: ada petugas tidak terjadwal,
  *   rekap susulan, posisi HP di luar radius outlet / lokasi tidak tersedia, transaksi tidak dari POS,
@@ -61,16 +62,16 @@ class RecapSubmission
      * @param  array<int|string, mixed>  $usage  pemakaian stok shift: stock_item_id => jumlah
      * @param  array<int|string, mixed>  $dailyCount  hitung fisik harian (opsional): stock_item_id => jumlah fisik
      * @param  array<int|string, mixed>  $physicalInfo  fisik barang `stok.recap_physical_info` (info saja, stok tidak berubah): stock_item_id => jumlah
-     * @param  array<int|string, mixed>  $waste  barang rusak/susut shift ini: stock_item_id => jumlah
-     * @param  array<int|string, mixed>  $wasteReasons  stock_item_id => alasan (config stok.waste_reasons)
+     * @param  array<int|string, mixed>  $waste  minus (rusak/susut) shift ini: stock_item_id => jumlah
      *
      * @throws ValidationException
      */
-    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = [], array $physicalInfo = [], array $waste = [], array $wasteReasons = []): BookkeepingEntry
+    public function submit(Employee $actor, Outlet $outlet, int $outletShiftId, string $date, array $amounts, array $staff, string $ip, ?array $location = null, array $usage = [], array $dailyCount = [], array $physicalInfo = [], array $waste = []): BookkeepingEntry
     {
         $open = $this->resolver->find($outlet, $outletShiftId, $date)
             ?? throw ValidationException::withMessages(['outlet_shift_id' => 'Shift ini tidak sedang dibuka untuk rekap atau sudah direkap.']);
         $shift = $open['shift'];
+        $this->ensureRequiredStock($outlet, $usage, $physicalInfo);
         $physical = $this->physicalInfo($outlet, $physicalInfo);
 
         // Karyawan yang login di portal sudah terverifikasi: otomatis petugas pertama.
@@ -144,13 +145,13 @@ class RecapSubmission
                 $posReason,
             ]);
 
-            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $day, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoUsed, $physical, $waste, $wasteReasons) {
+            return DB::transaction(function () use ($actor, $outlet, $shift, $date, $day, $amounts, $participants, $reasons, $position, $warnings, $usage, $dailyCount, $autoUsed, $physical, $waste) {
                 // Pemakaian & rusak/susut dulu, lalu hitung fisik: hitungan fisik jadi patokan terakhir stok degan.
                 $negative = [
                     ...$this->ledger->recordShiftUsage($outlet, $day, $shift->id, $usage, $actor),
                     ...$this->ledger->recordShiftAutomaticUsage($outlet, $day, $shift->id, $autoUsed),
                 ];
-                [$wasteNegative, $wasted] = $this->ledger->recordShiftWaste($outlet, $day, $shift->id, $waste, $wasteReasons, $actor);
+                [$wasteNegative, $wasted] = $this->ledger->recordShiftWaste($outlet, $day, $shift->id, $waste, $actor);
                 // Barang yang sudah minus dari pemakaian lalu ditambah rusak/susut: tampilkan saldo akhirnya saja.
                 foreach ($wasteNegative as $line) {
                     $name = Str::beforeLast($line, ' (');
@@ -159,7 +160,7 @@ class RecapSubmission
                 [$summary, $mismatch] = $this->stockSummary($outlet, $usage, $autoUsed, $physical, $dailyCount, $waste);
                 $this->ledger->recordDailyCount($outlet, $day, $shift->id, $dailyCount, $actor);
                 if ($wasted) {
-                    $warnings[] = 'Barang rusak/susut: '.implode(', ', $wasted);
+                    $warnings[] = 'Minus (rusak/susut): '.implode(', ', $wasted);
                 }
                 if ($negative) {
                     $warnings[] = 'Stok jadi minus setelah pemakaian: '.implode(', ', $negative).' (barang masuk belum dicatat PIC?)';
@@ -192,22 +193,28 @@ class RecapSubmission
     }
 
     /**
-     * Fisik barang `stok.recap_physical_info` (Cup, Cup Teh, Yakult, Madu) lini outlet; yang kosong/lain dibuang.
-     * Barang `stok.recap_physical_pack` (Cup) wajib diisi: sisa slop yang dibuka di meja, 0 s.d. isi 1 slop.
+     * Isian stok wajib, dicek sekaligus (semua kesalahan tampil di pop up form):
+     * - Terpakai barang recap_usage_required (mis. Degan Utuh), kecuali barang otomatis POS; 0 boleh.
+     * - Fisik barang `stok.recap_physical_pack` (Cup): sisa slop yang dibuka di meja, 0 s.d. isi 1 slop.
      *
+     * @param  array<int|string, mixed>  $usage
      * @param  array<int|string, mixed>  $physical
-     * @return array<int, float> stock_item_id => jumlah
      *
      * @throws ValidationException
      */
-    private function physicalInfo(Outlet $outlet, array $physical): array
+    private function ensureRequiredStock(Outlet $outlet, array $usage, array $physical): void
     {
-        $physical = array_filter($physical, fn ($qty) => $qty !== null && $qty !== '');
+        $empty = fn ($qty) => $qty === null || $qty === '';
         $packs = config('stok.recap_physical_pack');
         $errors = [];
+        foreach (StockItem::active()->forLine($outlet)->where('recap_usage_required', true)->ordered()->get() as $item) {
+            if (! AutoUsage::covers($item, $outlet) && $empty($usage[$item->id] ?? null)) {
+                $errors["usage.{$item->id}"] = "Terpakai {$item->name} wajib diisi (isi 0 bila tidak ada yang terpakai).";
+            }
+        }
         foreach (StockItem::active()->forLine($outlet)->whereIn('name', array_keys($packs))->get(['id', 'name']) as $item) {
             $pack = $packs[$item->name];
-            if (! isset($physical[$item->id])) {
+            if ($empty($physical[$item->id] ?? null)) {
                 $errors["physical.{$item->id}"] = "Fisik {$item->name} wajib diisi: hitung sisa {$item->name} di slop yang terbuka di meja.";
             } elseif ((float) $physical[$item->id] > $pack) {
                 $errors["physical.{$item->id}"] = "Fisik {$item->name} diisi sisa slop yang terbuka saja (0–{$pack}), bukan total gudang.";
@@ -216,10 +223,22 @@ class RecapSubmission
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * Fisik barang `stok.recap_physical_info` (Cup, Cup Teh, Yakult, Madu) dan `stok.recap_physical_pack` lini outlet;
+     * yang kosong/lain dibuang.
+     *
+     * @param  array<int|string, mixed>  $physical
+     * @return array<int, float> stock_item_id => jumlah
+     */
+    private function physicalInfo(Outlet $outlet, array $physical): array
+    {
+        $physical = array_filter($physical, fn ($qty) => $qty !== null && $qty !== '');
         if ($physical === []) {
             return [];
         }
-        $names = array_unique([...config('stok.recap_physical_info'), ...array_keys($packs)]);
+        $names = array_unique([...config('stok.recap_physical_info'), ...array_keys(config('stok.recap_physical_pack'))]);
         $ids = StockItem::forLine($outlet)->whereIn('name', $names)->whereKey(array_keys($physical))->pluck('id');
 
         return $ids->mapWithKeys(fn (int $id) => [$id => (float) $physical[$id]])->all();

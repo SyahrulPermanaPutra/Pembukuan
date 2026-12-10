@@ -63,7 +63,8 @@ class StockItemResource extends Resource
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
                 Toggle::make('is_active')->label('Aktif (tampil di portal & opname)')->default(true)->inline(false),
                 Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan)')->default(false)->inline(false),
-                Toggle::make('can_waste')->label('Bisa rusak/susut (dicatat petugas di form rekap)')->default(false)->inline(false),
+                Toggle::make('can_waste')->label('Bisa minus/rusak/susut (kolom Minus di form rekap)')->default(false)->inline(false),
+                Toggle::make('recap_usage_required')->label('Terpakai wajib diisi di setiap rekap (mis. Degan Utuh)')->default(false)->inline(false),
             ]);
     }
 
@@ -78,7 +79,8 @@ class StockItemResource extends Resource
                 TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: 2, locale: 'id')->alignEnd(),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
                 ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian'),
-                ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Rusak/susut'),
+                ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minus'),
+                ToggleColumn::make('recap_usage_required')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Wajib di rekap'),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),

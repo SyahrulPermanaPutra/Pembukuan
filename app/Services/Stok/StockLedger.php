@@ -112,15 +112,14 @@ class StockLedger
     }
 
     /**
-     * Barang rusak/busuk/menyusut (can_waste) satu shift dari form rekap, terpisah dari pemakaian agar owner bisa
-     * melihat berapa yang terbuang. Berlaku juga untuk barang otomatis POS (POS tidak tahu barang rusak).
-     * Saldo boleh minus. Dipanggil di dalam transaksi rekap.
+     * Minus: barang rusak/busuk/menyusut karena penyimpanan (can_waste) satu shift dari kolom Minus form rekap,
+     * terpisah dari pemakaian agar owner bisa melihat berapa yang terbuang. Tanpa alasan/foto. Berlaku juga untuk
+     * barang otomatis POS (POS tidak tahu barang rusak). Saldo boleh minus. Dipanggil di dalam transaksi rekap.
      *
      * @param  array<int|string, float|int|string|null>  $quantities  stock_item_id => jumlah (kosong/0 dilewati)
-     * @param  array<int|string, string|null>  $reasons  stock_item_id => alasan (config stok.waste_reasons)
-     * @return array{0: list<string>, 1: list<string>} [barang yang jadi minus, ringkasan mis. "Degan 2 butir (Busuk/basi)"]
+     * @return array{0: list<string>, 1: list<string>} [barang yang saldonya jadi minus, ringkasan mis. "Degan 2 butir"]
      */
-    public function recordShiftWaste(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, array $reasons, Employee $actor): array
+    public function recordShiftWaste(Outlet $outlet, CarbonInterface $date, int $outletShiftId, array $quantities, Employee $actor): array
     {
         $quantities = $this->cleanQuantities($quantities, $outlet);
         if ($quantities === []) {
@@ -128,22 +127,17 @@ class StockLedger
         }
         $allowed = StockItem::where('can_waste', true)->whereKey(array_keys($quantities))->pluck('id')->all();
         if (count($allowed) !== count($quantities)) {
-            throw ValidationException::withMessages(['waste' => 'Ada barang yang tidak bisa dicatat rusak/susut.']);
-        }
-        foreach (array_keys($quantities) as $itemId) {
-            if (! in_array($reasons[$itemId] ?? null, config('stok.waste_reasons'), true)) {
-                throw ValidationException::withMessages(["waste_reason.{$itemId}" => 'Pilih alasan barang rusak/susut.']);
-            }
+            throw ValidationException::withMessages(['waste' => 'Ada barang yang tidak punya kolom Minus.']);
         }
 
-        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities, $reasons, $actor) {
+        return DB::transaction(function () use ($outlet, $date, $outletShiftId, $quantities, $actor) {
             $levels = $this->lockLevels($outlet, array_keys($quantities));
             $negative = [];
             $summary = [];
             foreach ($quantities as $itemId => $qty) {
                 $level = $levels[$itemId];
-                $this->move($level, StockMovementType::Waste, -$qty, $date, $actor, ['note' => "{$reasons[$itemId]} (rekap shift)", 'outlet_shift_id' => $outletShiftId]);
-                $summary[] = "{$level->item->name} ".Quantity::format($qty)." {$level->item->unit} ({$reasons[$itemId]})";
+                $this->move($level, StockMovementType::Waste, -$qty, $date, $actor, ['note' => 'Minus rusak/susut (rekap shift)', 'outlet_shift_id' => $outletShiftId]);
+                $summary[] = "{$level->item->name} ".Quantity::format($qty)." {$level->item->unit}";
                 if ($level->quantity < 0) {
                     $negative[] = "{$level->item->name} (".Quantity::format($level->quantity)." {$level->item->unit})";
                 }
