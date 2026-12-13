@@ -34,6 +34,7 @@
 .off-unassigned { background: #fff; box-shadow: inset 0 0 0 1.5px #f87171; color: #64748b !important; }
 .sched-legend { margin-top: 10px; font-size: .8rem; color: #64748b; }
 /* Edit langsung di grid (panel admin) */
-.cell-input { width: 100%; min-width: 3rem; border: 0; padding: 2px 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: center; }
+.cell-input { width: 100%; min-width: 3rem; border: 0; padding: 2px 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: center; text-transform: uppercase; }
+.cell-input::-webkit-calendar-picker-indicator { display: none !important; }
 .cell-input::placeholder { color: #94a3b8; font-weight: 400; }
 .cell-input:focus { outline: 2px solid #2563eb; outline-offset: 1px; background: #fff; color: #111827; }
