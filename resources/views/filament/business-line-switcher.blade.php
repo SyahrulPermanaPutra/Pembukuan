@@ -7,7 +7,8 @@
             {{ $lines[$currentId] ?? reset($lines) }}
         </x-filament::button>
     @else
-        <x-filament::dropdown placement="bottom-end" width="xs">
+        {{-- flip mati: .fi-topbar-ctn ber-overflow clip, jadi flip mengira menu tak muat dan membukanya ke atas layar di zoom tertentu. --}}
+        <x-filament::dropdown placement="bottom-end" width="xs" :flip="false">
             <x-slot name="trigger">
                 <x-filament::button size="sm" color="gray" outlined icon="heroicon-o-building-storefront"
                     icon-position="before" tooltip="Ganti lini bisnis">
