@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BonusTiers;
 
+use App\Filament\Clusters\PayrollCluster;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BonusTiers\Pages\ManageBonusTiers;
 use App\Models\BonusTier;
@@ -21,7 +22,6 @@ use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use UnitEnum;
 
 /**
  * Target omset per shift dan bonusnya (per orang yang bertugas).
@@ -34,9 +34,9 @@ class BonusTierResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Penggajian';
+    protected static ?string $cluster = PayrollCluster::class;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Bonus Omset';
 

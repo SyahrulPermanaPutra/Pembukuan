@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <x-filament::section heading="Ringkasan tim"
-        description="Penempatan memprioritaskan tim utama → tim sekunder → tim lain. Perubahan berlaku setelah Generate Jadwal berikutnya.">
+        description="Penempatan memprioritaskan tim utama → tim sekunder → tim lain. Perubahan berlaku setelah generate jadwal berikutnya.">
         <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(14rem, 1fr)); gap:.75rem">
             @foreach ($teams as $team)
                 <x-filament::card>

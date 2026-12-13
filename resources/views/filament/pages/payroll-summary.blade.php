@@ -21,7 +21,7 @@
             @endif
             · Bonus mengikuti <a href="{{ $bonusTiersUrl }}" style="text-decoration:underline">tingkat bonus omset</a>
             (per shift, satu tingkat tertinggi yang tercapai oleh omset bersih = total transaksi − minus selisih).
-            · <a href="{{ $outletsUrl }}" style="text-decoration:underline">Tunjangan PIC</a> diatur per outlet (nominal tetap per bulan gaji)
+            · <a href="{{ $picUrl }}" style="text-decoration:underline">Tunjangan PIC</a> diatur per outlet (nominal tetap per bulan gaji)
             · <a href="{{ $latePenaltyUrl }}" style="text-decoration:underline">Potongan telat</a> per absen masuk ({{ $lateDeducts ? 'memotong gaji' : 'hanya informasi, tidak memotong gaji' }})
             · <a href="{{ $adjustmentsUrl }}" style="text-decoration:underline">Bonus &amp; potongan lain</a> diisi manual (mis. bonus performa).
         </p>

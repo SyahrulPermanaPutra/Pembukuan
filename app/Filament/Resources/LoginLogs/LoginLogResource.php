@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LoginLogs;
 
+use App\Filament\Clusters\LogCluster;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\LoginLogs\Pages\ListLoginLogs;
 use App\Models\LoginLog;
@@ -11,7 +12,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use UnitEnum;
 
 class LoginLogResource extends Resource
 {
@@ -21,9 +21,11 @@ class LoginLogResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFingerPrint;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Keamanan';
+    protected static ?string $cluster = LogCluster::class;
 
-    protected static ?string $navigationLabel = 'Log Login';
+    protected static ?int $navigationSort = 2;
+
+    protected static ?string $navigationLabel = 'Login';
 
     protected static ?string $pluralModelLabel = 'log login';
 

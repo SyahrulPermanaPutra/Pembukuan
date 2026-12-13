@@ -11,7 +11,7 @@ use App\Models\ShiftRequest;
  * Kuota libur harian TOTAL semua outlet satu lini bisnis (siapa cepat dia dapat).
  *
  * - Kuota = Setting `jadwal.leave_quota_per_day` (lini Degan) / `...{kode lini}` (lini lain),
- *   diatur di Generate Jadwal. Kosong = tanpa batas.
+ *   diatur di Siapkan Jadwal. Kosong = tanpa batas.
  * - Dihitung dari seluruh karyawan aktif lini itu (semua tim/outlet, termasuk fulltime).
  * - Dicek saat karyawan menyimpan request (ShiftRequestService) dan sekali lagi saat generate
  *   (ScheduleGenerator), misalnya bila kuota diturunkan setelah request masuk.

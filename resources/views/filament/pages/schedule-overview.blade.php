@@ -61,7 +61,7 @@
 
     @if (! $grid['hasData'])
         <x-filament::empty-state icon="heroicon-o-table-cells" heading="Belum ada jadwal untuk periode ini"
-            description="Jalankan Generate Jadwal untuk bulan ini terlebih dahulu." />
+            description="Generate jadwal bulan ini dulu di menu Siapkan Jadwal." />
     @elseif ($roster)
         <div wire:key="roster-{{ $gridVersion }}">
         @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode shift langsung di sel (OP, CL, M4+1 = lembur 1 jam sesudah, 1+OP = sebelum; X / kosong = tidak masuk). Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif

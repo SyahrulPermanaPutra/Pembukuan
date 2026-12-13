@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\LatePenaltyRules;
 
+use App\Filament\Clusters\PayrollCluster;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\LatePenaltyRules\Pages\ManageLatePenaltyRules;
 use App\Models\LatePenaltyRule;
@@ -17,7 +18,6 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
-use UnitEnum;
 
 /**
  * Tingkat potongan gaji karena telat absen masuk (diatur sendiri oleh admin).
@@ -30,9 +30,9 @@ class LatePenaltyRuleResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClock;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Penggajian';
+    protected static ?string $cluster = PayrollCluster::class;
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Potongan Telat';
 

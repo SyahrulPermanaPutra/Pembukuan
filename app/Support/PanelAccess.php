@@ -64,9 +64,11 @@ final class PanelAccess
             ->sortBy(fn (string $class) => $class::getNavigationSort() ?? 0);
 
         foreach ($items as $class) {
-            $group = $class::getNavigationGroup();
+            // Halaman yang digabung jadi tab: ikut grup menu induknya, dicentang per tab.
+            $cluster = $class::getCluster();
+            $group = ($cluster ?? $class)::getNavigationGroup();
             $group = $group instanceof UnitEnum ? $group->name : ($group ?? 'Lainnya');
-            $groups[$group][$class] = $class::getNavigationLabel();
+            $groups[$group][$class] = ($cluster ? $cluster::getNavigationLabel().' → ' : '').$class::getNavigationLabel();
         }
 
         // Urutan grup mengikuti menu panel.

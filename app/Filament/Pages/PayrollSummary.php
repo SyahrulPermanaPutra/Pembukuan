@@ -2,11 +2,11 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Clusters\PayrollCluster;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BonusTiers\BonusTierResource;
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Filament\Resources\LatePenaltyRules\LatePenaltyRuleResource;
-use App\Filament\Resources\Outlets\OutletResource;
 use App\Filament\Resources\PayrollAdjustments\PayrollAdjustmentResource;
 use App\Models\Attendance;
 use App\Models\AuditLog;
@@ -29,7 +29,6 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
-use UnitEnum;
 
 /**
  * Rekap gaji per karyawan pada rentang tanggal: jumlah shift × upah per shift + bonus omset
@@ -44,11 +43,11 @@ class PayrollSummary extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalculator;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Penggajian';
+    protected static ?string $cluster = PayrollCluster::class;
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Rekap Gaji';
+    protected static ?string $navigationLabel = 'Rekap';
 
     protected static ?string $title = 'Rekap Gaji';
 
@@ -144,7 +143,7 @@ class PayrollSummary extends Page
             'latePenaltyUrl' => LatePenaltyRuleResource::getUrl('index'),
             'lateDeducts' => $summaries->first()?->lateDeducts ?? true,
             'adjustmentsUrl' => PayrollAdjustmentResource::getUrl('index'),
-            'outletsUrl' => OutletResource::getUrl('index'),
+            'picUrl' => StockKeepers::getUrl(),
             'history' => PayrollPayment::query()->forLine($line)
                 ->select('period_start', 'period_end', DB::raw('COUNT(*) as employees'), DB::raw('SUM(total) as total'), DB::raw('MIN(paid_at) as paid_at'))
                 ->groupBy('period_start', 'period_end')->orderByDesc('period_end')->limit(12)->get(),

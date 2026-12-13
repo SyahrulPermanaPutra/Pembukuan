@@ -82,7 +82,7 @@ class OutletForm
                             ])
                             ->defaultItems(0)
                             ->addActionLabel('Tambah stasiun')
-                            ->helperText('Mis. Bar 4, Kitchen 4, CS & Server 2. Stasiun yang tidak dicantumkan = hanya minimal per shift. Dipakai Generate Jadwal.'),
+                            ->helperText('Mis. Bar 4, Kitchen 4, CS & Server 2. Stasiun yang tidak dicantumkan = hanya minimal per shift. Dipakai saat generate jadwal.'),
                     ]),
                 Section::make('Lokasi')
                     ->description('Dipakai untuk info jarak di portal karyawan dan geofence absensi.')
