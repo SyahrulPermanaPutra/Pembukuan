@@ -2,10 +2,9 @@
   Grid jadwal lini berstasiun (cafe): baris karyawan per stasiun × kolom tanggal, isi kode shift.
   Data dari App\Services\Jadwal\ScheduleMatrix::roster().
   - mine:    employee_id yang barisnya disorot (portal karyawan)
-  - editUrl: Closure(string $date): string untuk link edit per tanggal (panel admin)
   - editable: sel jadi kotak ketik kode shift (panel admin; Livewire ScheduleOverview::saveRosterCell)
 --}}
-@props(['roster', 'mine' => null, 'editUrl' => null, 'editable' => false])
+@props(['roster', 'mine' => null, 'editable' => false])
 
 <link rel="stylesheet" href="{{ asset('css/schedule-roster.css') }}?v={{ filemtime(public_path('css/schedule-roster.css')) }}">
 
@@ -24,9 +23,7 @@
         <th class="r-name">Nama</th>
         @foreach ($roster['dates'] as $d)
           <th @class(['weekend' => $d['weekend']])>
-            @if ($editUrl)<a href="{{ $editUrl($d['date']) }}" title="Edit jadwal {{ $d['date'] }}">@endif
             <span class="r-day">{{ $d['dayName'] }}</span>{{ $d['day'] }}
-            @if ($editUrl)</a>@endif
           </th>
         @endforeach
         <th class="r-total">Total</th>

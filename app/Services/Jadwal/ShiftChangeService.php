@@ -195,7 +195,7 @@ class ShiftChangeService
             ->first();
 
         if (! $slot) {
-            throw ValidationException::withMessages(['request' => "Tidak ada slot kosong untuk shift {$request->requested_shift} di tanggal itu. Kosongkan slot lewat Edit Jadwal atau tolak pengajuan."]);
+            throw ValidationException::withMessages(['request' => "Tidak ada slot kosong untuk shift {$request->requested_shift} di tanggal itu. Kosongkan slot di grid Lihat Jadwal atau tolak pengajuan."]);
         }
 
         $slot->update(['employee_id' => $employee->id, 'status' => ScheduleSlotStatus::Filled, 'note' => 'Pindah shift (pengajuan disetujui)', 'adjusted_by' => self::ADJUSTED_BY]);

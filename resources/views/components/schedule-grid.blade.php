@@ -1,11 +1,10 @@
 {{--
   Grid jadwal ala spreadsheet. Data dari App\Services\Jadwal\ScheduleMatrix::build().
   - mine:    employee_id yang selnya disorot (portal karyawan)
-  - editUrl: Closure(string $date): string untuk tombol edit per tanggal (panel admin)
   - editable: sel slot jadi kotak ketik kode karyawan (panel admin; Livewire ScheduleOverview::saveSlot)
   - employees: kode => nama, saran ketik saat editable
 --}}
-@props(['grid', 'mine' => null, 'editUrl' => null, 'notes' => true, 'editable' => false, 'employees' => []])
+@props(['grid', 'mine' => null, 'notes' => true, 'editable' => false, 'employees' => []])
 
 <link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}?v={{ filemtime(public_path('css/schedule-grid.css')) }}">
 
@@ -24,7 +23,6 @@
           <th colspan="{{ max($column['width'], 1) }}" class="band band-{{ $loop->index % 6 }} o-{{ $loop->index % 6 }} outlet-start">{{ $column['outlet']->shortName() }}</th>
         @endforeach
         <th class="col-off" rowspan="2">OFF</th>
-        @if ($editUrl)<th class="col-action" rowspan="2"></th>@endif
       </tr>
       <tr>
         @foreach ($grid['columns'] as $column)
@@ -46,12 +44,13 @@
               @foreach ($slots as $slot)
                 <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
                     @if ($notes && $slot['note']) title="{{ $slot['note'] }}" @endif>
-                  @if ($editable && $slot['id'])
+                  @if ($editable)
                     <input class="cell-input" list="sched-employees" value="{{ $slot['code'] }}" placeholder="–" autocomplete="off"
                            data-r="{{ $loop->parent->parent->parent->index }}" data-c="{{ $col++ }}"
                            style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}"
                            aria-label="Tanggal {{ $row['day'] }}, slot {{ $loop->parent->index + 1 }}"
-                           wire:change="saveSlot({{ $slot['id'] }}, $event.target.value)">
+                           @if ($slot['id']) wire:change="saveSlot({{ $slot['id'] }}, $event.target.value)"
+                           @else wire:change="addSlot({{ $grid['columns'][$loop->parent->parent->index]['outlet']->id }}, {{ $grid['columns'][$loop->parent->parent->index]['shifts'][$loop->parent->index]['id'] }}, '{{ $row['date'] }}', $event.target.value)" @endif>
                   @elseif ($slot['code'])
                     <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>
                   @else
@@ -67,9 +66,6 @@
                     title="{{ $off['type'] === 'libur' ? 'Request libur' : 'Tidak dapat slot' }}">{{ $off['code'] }}</span>
             @endforeach
           </div></td>
-          @if ($editUrl)
-            <td class="col-action"><a href="{{ $editUrl($row['date']) }}" title="Edit tanggal {{ $row['day'] }}">✏️</a></td>
-          @endif
         </tr>
       @endforeach
     </tbody>

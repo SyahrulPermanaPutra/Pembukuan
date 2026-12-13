@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\Employees\Schemas;
 
+use App\Filament\Pages\StockKeepers;
+use App\Filament\Pages\TeamMapping;
 use App\Models\BusinessLine;
+use App\Models\Employee;
 use App\Models\Station;
 use App\Rules\SecurePin;
 use App\Support\PanelLine;
@@ -11,9 +14,11 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\HtmlString;
 
 class EmployeeForm
 {
@@ -43,12 +48,13 @@ class EmployeeForm
                             ->live()
                             ->afterStateUpdated(fn (Set $set) => $set('station_id', null))
                             ->helperText('Menentukan portal login, outlet, dan jadwal karyawan ini.'),
+                        // Stasiun awal hanya saat membuat karyawan; setelahnya diubah di Jadwal → Pemetaan Tim.
                         Select::make('station_id')
                             ->label('Stasiun')
                             ->options(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->orderBy('sort_order')->pluck('name', 'id'))
-                            ->visible(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->exists())
-                            ->required(fn (Get $get) => Station::query()->where('business_line_id', $get('business_line_id'))->exists())
-                            ->helperText('Karyawan hanya dijadwalkan di slot stasiunnya.'),
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && Station::query()->where('business_line_id', $get('business_line_id'))->exists())
+                            ->required(fn (Get $get, string $operation) => $operation === 'create' && Station::query()->where('business_line_id', $get('business_line_id'))->exists())
+                            ->helperText('Karyawan hanya dijadwalkan di slot stasiunnya. Selanjutnya diubah di Pemetaan Tim.'),
                         TextInput::make('employee_number')->label('NIP')->maxLength(30)->unique(ignoreRecord: true)->placeholder('DD07RMA'),
                         TextInput::make('position')->label('Jabatan')->maxLength(100)->placeholder('PIC Outlet 2'),
                         Toggle::make('is_fulltime')
@@ -70,23 +76,12 @@ class EmployeeForm
                             ->visibleOn('create')
                             ->helperText('Minimal 6 digit. Bisa diganti lewat aksi "Atur PIN".'),
                     ]),
-                Section::make('Pemetaan tim (penempatan jadwal)')
-                    ->description('Prioritas penempatan: tim utama → tim sekunder → tim lain. Parttime tanpa tim tidak dijadwalkan.')
-                    ->columns(2)
+                Section::make('Tim, stasiun & PIC')
                     ->schema([
-                        Select::make('team_outlet_id')->label('Tim utama')
-                            ->relationship('teamOutlet', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id'))),
-                        Select::make('secondary_outlet_id')->label('Tim sekunder')
-                            ->relationship('secondaryOutlet', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id'))),
-                    ]),
-                Section::make('PIC / penanggung jawab stok')
-                    ->description('Karyawan yang ditunjuk menjadi PIC outlet: hanya mereka yang bisa mencatat pemakaian, barang masuk, transfer, dan opname stok outlet tersebut di portal. Bisa juga diatur di Stok → Penanggung Jawab Stok.')
-                    ->schema([
-                        Select::make('stockOutlets')->label('PIC / penanggung jawab stok di outlet')
-                            ->relationship('stockOutlets', 'name', fn ($query, Get $get) => $query->where('business_line_id', $get('business_line_id')))->multiple()->preload(),
+                        Text::make(fn (?Employee $record) => self::placementSummary($record)),
                     ]),
                 Section::make('Gaji khusus')
-                    ->description('Kosongkan untuk aturan umum: upah per shift dari Rekap Gaji. Tunjangan PIC outlet diatur di form Outlet.')
+                    ->description('Kosongkan untuk aturan umum: upah per shift dari Rekap Gaji. Tunjangan PIC outlet diatur di Stok → PIC Outlet.')
                     ->columns(2)
                     ->schema([
                         TextInput::make('meal_allowance_per_shift')->label('Uang makan/transport per shift')->integer()->minValue(0)->prefix('Rp')
@@ -111,5 +106,28 @@ class EmployeeForm
                         TextInput::make('longitude')->numeric()->minValue(-180)->maxValue(180)->step('any'),
                     ]),
             ]);
+    }
+
+    /**
+     * Tim, stasiun, dan PIC hanya diubah di satu tempat masing-masing (Pemetaan Tim, PIC Outlet);
+     * form karyawan cukup menampilkan ringkasan + tautannya.
+     */
+    private static function placementSummary(?Employee $record): HtmlString
+    {
+        $link = fn (string $url, string $label) => '<a href="'.e($url).'" style="text-decoration:underline; font-weight:600">'.e($label).'</a>';
+        $where = 'Ubah tim'.($record?->businessLine?->usesStations() ? ' & stasiun' : '').' di '.$link(TeamMapping::getUrl(), 'Jadwal → Pemetaan Tim')
+            .'; PIC / penanggung jawab stok di '.$link(StockKeepers::getUrl(), 'Stok → PIC Outlet').'.';
+        if ($record === null) {
+            return new HtmlString('Setelah disimpan: '.$where);
+        }
+
+        $facts = array_filter([
+            $record->station ? 'Stasiun: '.e($record->station->name) : null,
+            'Tim utama: '.e($record->teamOutlet?->name ?? 'belum dipetakan'),
+            $record->secondaryOutlet ? 'Tim sekunder: '.e($record->secondaryOutlet->name) : null,
+            'PJ stok: '.e($record->stockOutlets->pluck('name')->implode(', ') ?: '—'),
+        ]);
+
+        return new HtmlString(implode(' · ', $facts).'<br>'.$where);
     }
 }

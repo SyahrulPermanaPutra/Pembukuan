@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\ScheduleSlotStatus;
 use App\Enums\VisibilityMode;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
@@ -128,6 +129,25 @@ class ScheduleOverview extends Page
         }
 
         $this->saveCell(fn (ScheduleEditor $editor) => $editor->apply($slot->date->toDateString(), [$slot->id => $employeeId]));
+    }
+
+    /**
+     * Sel grid Degan yang belum punya slot (kapasitas shift dinaikkan setelah generate): buat slot lalu isi.
+     */
+    public function addSlot(int $outletId, int $shiftId, string $date, ?string $value): void
+    {
+        abort_unless(PanelAccess::canWrite(), 403);
+        if (trim((string) $value) === '') {
+            return;
+        }
+        $outlet = Outlet::query()->forLine(PanelLine::id())->findOrFail($outletId);
+        $shift = $outlet->shifts()->findOrFail($shiftId);
+
+        $slot = ScheduleSlot::create(['outlet_id' => $outlet->id, 'outlet_shift_id' => $shift->id, 'date' => Carbon::parse($date)->toDateString(), 'status' => ScheduleSlotStatus::Empty]);
+        $this->saveSlot($slot->id, $value);
+        if ($slot->fresh()->employee_id === null) {
+            $slot->delete(); // ditolak: jangan tinggalkan slot kosong baru
+        }
     }
 
     /**

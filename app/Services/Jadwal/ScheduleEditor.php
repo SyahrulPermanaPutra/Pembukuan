@@ -20,57 +20,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Edit manual jadwal satu tanggal oleh admin (port dari admin_schedule_edit).
+ * Edit manual jadwal oleh admin (langsung di grid Lihat Jadwal), hapus jadwal sebulan, dan pelepasan slot
+ * karyawan yang dinonaktifkan.
  */
 class ScheduleEditor
 {
-    /**
-     * Pastikan jumlah baris slot sesuai kapasitas terbaru tiap shift outlet
-     * (mis. kapasitas dinaikkan setelah generate). Hanya untuk lini yang tanggal itu sudah digenerate.
-     * Lini berstasiun: kebutuhan per stasiun (hari biasa / akhir pekan).
-     */
-    public function ensureSlots(string $date): int
-    {
-        $generatedLines = ScheduleSlot::query()->where('schedule_slots.date', $date)
-            ->join('outlets', 'outlets.id', '=', 'schedule_slots.outlet_id')
-            ->distinct()->pluck('outlets.business_line_id')->flip();
-        if ($generatedLines->isEmpty()) {
-            return 0;
-        }
-
-        $existing = ScheduleSlot::query()->where('date', $date)
-            ->selectRaw('outlet_shift_id, station_id, COUNT(*) as n')->groupBy('outlet_shift_id', 'station_id')
-            ->get()->mapWithKeys(fn ($r) => [$r->outlet_shift_id.'|'.$r->station_id => (int) $r->n]);
-        $day = CarbonImmutable::parse($date);
-
-        $created = 0;
-        $add = function (Outlet $outlet, $shift, ?int $stationId, int $capacity) use ($existing, $date, &$created) {
-            for ($i = $existing[$shift->id.'|'.$stationId] ?? 0; $i < $capacity; $i++) {
-                ScheduleSlot::create(['outlet_id' => $outlet->id, 'outlet_shift_id' => $shift->id, 'station_id' => $stationId, 'date' => $date, 'status' => ScheduleSlotStatus::Empty]);
-                $created++;
-            }
-        };
-
-        foreach (Outlet::active()->with(['shifts.stationCapacities', 'businessLine'])->get() as $outlet) {
-            if (! $generatedLines->has($outlet->business_line_id)) {
-                continue;
-            }
-            $stationMode = $outlet->businessLine->usesStations();
-            foreach ($outlet->shifts as $shift) {
-                if (! $stationMode) {
-                    $add($outlet, $shift, null, $shift->capacity);
-
-                    continue;
-                }
-                foreach ($shift->stationCapacities as $need) {
-                    $add($outlet, $shift, $need->station_id, $need->capacityOn($day));
-                }
-            }
-        }
-
-        return $created;
-    }
-
     /**
      * Hapus seluruh jadwal + catatan generate satu bulan (mis. tergenerate sebelum request dibuka),
      * lalu sembunyikan dari karyawan. Ditolak bila sudah ada absen / rekap yang terhubung ke slotnya.
@@ -91,7 +45,7 @@ class ScheduleEditor
             $slotIds = (clone $slots)->select('id');
             if (Attendance::query()->whereIn('schedule_slot_id', $slotIds)->exists()
                 || BookkeepingEntryEmployee::query()->whereIn('schedule_slot_id', $slotIds)->exists()) {
-                throw ValidationException::withMessages(['month' => 'Jadwal bulan ini sudah dipakai untuk absen / rekap, jadi tidak bisa dihapus. Ubah per tanggal lewat Edit Jadwal.']);
+                throw ValidationException::withMessages(['month' => 'Jadwal bulan ini sudah dipakai untuk absen / rekap, jadi tidak bisa dihapus. Ubah langsung di grid Lihat Jadwal.']);
             }
 
             $deleted = $slots->delete();

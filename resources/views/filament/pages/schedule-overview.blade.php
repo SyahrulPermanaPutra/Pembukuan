@@ -65,12 +65,12 @@
     @elseif ($roster)
         <div wire:key="roster-{{ $gridVersion }}">
         @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode shift langsung di sel (OP, CL, M4+1 = lembur 1 jam sesudah, 1+OP = sebelum; X / kosong = tidak masuk). Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif
-        <x-schedule-roster :roster="$roster" :editable="$editable" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date]) : null" />
+        <x-schedule-roster :roster="$roster" :editable="$editable" />
         </div>
     @else
         <div wire:key="grid-{{ $gridVersion }}">
         @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode karyawan langsung di sel (saran muncul saat mengetik); kosongkan untuk mengosongkan slot. Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif
-        <x-schedule-grid :grid="$grid" :editable="$editable" :employees="$employeeOptions" :edit-url="\App\Filament\Pages\EditScheduleDay::canAccess() ? fn (string $date) => \App\Filament\Pages\EditScheduleDay::getUrl(['date' => $date]) : null" />
+        <x-schedule-grid :grid="$grid" :editable="$editable" :employees="$employeeOptions" />
         </div>
     @endif
 </x-filament-panels::page>

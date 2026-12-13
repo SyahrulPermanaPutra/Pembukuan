@@ -9,6 +9,7 @@ use App\Models\Outlet;
 use App\Support\PanelAccess;
 use App\Support\PanelLine;
 use BackedEnum;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -21,9 +22,10 @@ use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
- * Role "Penanggung Jawab Stok" (= PIC outlet) per outlet: matriks karyawan aktif × outlet.
- * Satu-satunya tempat utama untuk menunjuk PIC; form Karyawan memakai relasi yang sama.
- * Hanya penanggung jawab yang melihat menu Stok di portal dan boleh mencatat
+ * PIC Outlet: SATU-SATUNYA tempat mengatur semua urusan PIC per outlet (form Karyawan & Outlet hanya menampilkan).
+ *  - kartu per outlet: tunjangan PIC per periode gaji + karyawan penerimanya (outlets.pic_allowance / pic_employee_id);
+ *  - matriks karyawan aktif × outlet: role "Penanggung Jawab Stok" (outlet_employee stock_keeper).
+ * Penerima tunjangan terpisah dari penanggung jawab stok (boleh orang berbeda). Hanya penanggung jawab yang melihat menu Stok di portal dan boleh mencatat
  * pemakaian, barang masuk, transfer, menerima transfer, dan opname outlet tersebut.
  */
 class StockKeepers extends Page implements HasTable
@@ -39,9 +41,9 @@ class StockKeepers extends Page implements HasTable
 
     protected static ?int $navigationSort = 5;
 
-    protected static ?string $navigationLabel = 'Penanggung Jawab Stok';
+    protected static ?string $navigationLabel = 'PIC Outlet';
 
-    protected static ?string $title = 'Penanggung Jawab Stok';
+    protected static ?string $title = 'PIC Outlet';
 
     protected static ?string $slug = 'penanggung-jawab-stok';
 
@@ -81,10 +83,34 @@ class StockKeepers extends Page implements HasTable
             ]);
     }
 
+    public function setPicEmployee(int $outletId, ?string $employeeId): void
+    {
+        abort_unless(PanelAccess::canWrite(), 403);
+        $outlet = Outlet::query()->forLine(PanelLine::id())->findOrFail($outletId);
+        $employee = $employeeId ? Employee::active()->forLine(PanelLine::id())->findOrFail((int) $employeeId) : null;
+
+        $outlet->update(['pic_employee_id' => $employee?->id]);
+        AuditLog::record('pic_allowance_recipient_set', "outlet:{$outlet->id}", $employee?->code ?? '-');
+        Notification::make()->title("Penerima tunjangan PIC {$outlet->shortName()}: ".($employee?->code ?? 'tidak ada'))->success()->send();
+    }
+
+    public function setPicAllowance(int $outletId, mixed $amount): void
+    {
+        abort_unless(PanelAccess::canWrite(), 403);
+        $outlet = Outlet::query()->forLine(PanelLine::id())->findOrFail($outletId);
+        $amount = max(0, min(100_000_000, (int) preg_replace('/\D/', '', (string) $amount)));
+
+        $outlet->update(['pic_allowance' => $amount]);
+        AuditLog::record('pic_allowance_set', "outlet:{$outlet->id}", (string) $amount);
+        Notification::make()->title("Tunjangan PIC {$outlet->shortName()} disimpan")->success()->send();
+    }
+
     protected function getViewData(): array
     {
         return [
-            'outlets' => Outlet::active()->forLine(PanelLine::id())->ordered()->withCount('stockKeepers')->get(['id', 'name', 'code']),
+            'outlets' => Outlet::active()->forLine(PanelLine::id())->ordered()->withCount('stockKeepers')->get(['id', 'name', 'code', 'pic_allowance', 'pic_employee_id']),
+            'employees' => Employee::active()->forLine(PanelLine::id())->orderBy('code')->get(['id', 'code', 'name']),
+            'readOnly' => PanelAccess::isReadOnly(),
         ];
     }
 }

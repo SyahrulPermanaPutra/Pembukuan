@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Employees;
 
+use App\Enums\PinRequestStatus;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\Resources\Employees\Pages\EditEmployee;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Employees\Pages\ViewEmployee;
 use App\Filament\Resources\Employees\Schemas\EmployeeForm;
 use App\Filament\Resources\Employees\Tables\EmployeesTable;
 use App\Models\Employee;
+use App\Models\PinChangeRequest;
 use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -36,6 +38,19 @@ class EmployeeResource extends Resource
     protected static ?string $pluralModelLabel = 'karyawan';
 
     protected static ?string $recordTitleAttribute = 'code';
+
+    /** Jumlah pengajuan ganti PIN yang menunggu (diputuskan di daftar ini). */
+    public static function getNavigationBadge(): ?string
+    {
+        $pending = PinChangeRequest::query()->whereIn('employee_id', PanelLine::employeeIds())->where('status', PinRequestStatus::Pending)->count();
+
+        return $pending ? (string) $pending : null;
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Karyawan minta ganti PIN';
+    }
 
     public static function form(Schema $schema): Schema
     {

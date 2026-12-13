@@ -20,7 +20,8 @@ use Filament\Tables\Table;
 use UnitEnum;
 
 /**
- * Pemetaan tim: tim utama & tim sekunder per karyawan. PIC (penanggung jawab stok) diatur di Stok → Penanggung Jawab Stok.
+ * Pemetaan tim: SATU-SATUNYA tempat mengubah tim utama, tim sekunder, dan stasiun (lini cafe) karyawan;
+ * form Karyawan hanya menampilkannya. PIC (penanggung jawab stok) diatur di Stok → PIC Outlet.
  * Perubahan tersimpan langsung dan berlaku pada generate jadwal berikutnya.
  */
 class TeamMapping extends Page implements HasTable
@@ -45,6 +46,7 @@ class TeamMapping extends Page implements HasTable
     public function table(Table $table): Table
     {
         $outlets = Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id')->all();
+        $stations = PanelLine::current()->stations()->orderBy('sort_order')->pluck('name', 'id')->all();
         $log = fn (string $field) => fn (Employee $record, $state) => AuditLog::record('team_mapping_updated', "employee:{$record->id}", "{$field}=".json_encode($state));
 
         return $table
@@ -54,7 +56,9 @@ class TeamMapping extends Page implements HasTable
             ->columns([
                 TextColumn::make('code')->label('Kode')->weight('bold')->searchable(),
                 TextColumn::make('name')->label('Nama')->searchable(),
-                TextColumn::make('station.name')->label('Stasiun')->placeholder('—')->toggleable(),
+                SelectColumn::make('station_id')->label('Stasiun')->options($stations)->placeholder('— belum —')
+                    ->visible($stations !== [])->disabled(fn (): bool => PanelAccess::isReadOnly())
+                    ->afterStateUpdated($log('station_id')),
                 TextColumn::make('is_fulltime')->label('Tipe')->badge()
                     ->formatStateUsing(fn (bool $state) => $state ? 'Fulltime' : 'Parttime')
                     ->color(fn (bool $state) => $state ? 'primary' : 'info'),
