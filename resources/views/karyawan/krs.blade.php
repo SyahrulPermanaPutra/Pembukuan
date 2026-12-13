@@ -5,7 +5,7 @@
 
 @section('content')
 <h1>Jadwal Kuliah (KRS)</h1>
-<p class="muted">Sistem mempertimbangkan jadwal ini saat menempatkanmu ke shift, supaya tidak bentrok dengan jam kuliah.</p>
+<p class="muted">Sistem mempertimbangkan jadwal ini saat menempatkanmu ke shift, supaya tidak bentrok dengan jam kuliah. Bisa juga untuk magang atau bimbingan rutin.</p>
 
 <div class="card">
   <h3>Tambah mata kuliah</h3>
@@ -28,6 +28,10 @@
     @error('end_time') <p class="err">{{ $message }}</p> @enderror
     <label for="course">Mata kuliah (opsional)</label>
     <input id="course" name="course" value="{{ old('course') }}" placeholder="mis. Pemrograman Web">
+    <label style="display:flex; gap:8px; align-items:flex-start; font-weight:normal">
+      <input type="checkbox" name="is_strict" value="1" style="width:auto; margin-top:3px" @checked(old('is_strict'))>
+      Tidak bisa sama sekali (mis. magang, bimbingan): jangan dijadwalkan di jam ini
+    </label>
     <button class="btn btn-block" type="submit">Tambah</button>
   </form>
 </div>
@@ -44,7 +48,7 @@
           <tr>
             <td>{{ $k->dayName() }}</td>
             <td>{{ $k->startsAt() }}–{{ $k->endsAt() }}</td>
-            <td>{{ $k->course ?: '—' }}</td>
+            <td>{{ $k->course ?: '—' }}@if ($k->is_strict) <span class="badge badge-warn">Tidak bisa</span>@endif</td>
             <td>
               <form method="post" action="{{ route('karyawan.krs.destroy', $k) }}" onsubmit="return confirm('Hapus jadwal kuliah ini?')">
                 @csrf @method('DELETE')

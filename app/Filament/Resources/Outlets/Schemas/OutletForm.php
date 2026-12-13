@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Outlets\Schemas;
 use App\Models\BusinessLine;
 use App\Support\PanelLine;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -76,6 +77,27 @@ class OutletForm
                             ->dehydrated(false)
                             ->visibleOn('create')
                             ->columnSpanFull(),
+                    ]),
+                Section::make('Kebutuhan orang per hari')
+                    ->description('Total orang tiap stasiun per hari. Shift tiap orang mengikuti request-nya; minimal per shift (mis. OP 1, CL 1) diatur di tab Shift.')
+                    ->visible(fn (Get $get) => BusinessLine::find($get('business_line_id'))?->usesStations() ?? false)
+                    ->schema([
+                        Repeater::make('stationNeeds')
+                            ->hiddenLabel()
+                            ->relationship()
+                            ->columns(3)
+                            ->schema([
+                                Select::make('station_id')->label('Stasiun')
+                                    ->options(fn (Get $get) => BusinessLine::find($get('../../business_line_id'))?->stations()->pluck('name', 'id') ?? [])
+                                    ->required()
+                                    ->distinct()
+                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+                                TextInput::make('weekday_need')->label('Senin–Jumat')->numeric()->minValue(0)->maxValue(50)->default(0)->required(),
+                                TextInput::make('weekend_need')->label('Sabtu–Minggu')->numeric()->minValue(0)->maxValue(50)->default(0)->required(),
+                            ])
+                            ->defaultItems(0)
+                            ->addActionLabel('Tambah stasiun')
+                            ->helperText('Mis. Bar 4, Kitchen 4, CS & Server 2. Stasiun yang tidak dicantumkan = hanya minimal per shift. Dipakai Generate Jadwal.'),
                     ]),
                 Section::make('Lokasi')
                     ->description('Dipakai untuk info jarak di portal karyawan dan geofence absensi.')

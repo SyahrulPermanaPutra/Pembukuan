@@ -105,6 +105,14 @@ class Outlet extends Model
     }
 
     /**
+     * Total orang per stasiun per hari (lini berstasiun).
+     */
+    public function stationNeeds(): HasMany
+    {
+        return $this->hasMany(OutletStationNeed::class);
+    }
+
+    /**
      * Karyawan fulltime yang outlet tetapnya di sini.
      */
     public function fulltimeEmployees(): HasMany

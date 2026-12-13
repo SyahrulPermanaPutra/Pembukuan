@@ -45,7 +45,7 @@ class ShiftsRelationManager extends RelationManager
                 TimePicker::make('start_time')->label('Jam masuk')->seconds(false)->required(),
                 TimePicker::make('end_time')->label('Jam pulang')->seconds(false)->required(),
                 TextInput::make('capacity')->label('Kapasitas (orang)')->numeric()->minValue(0)->maxValue(20)->default(2)->required()
-                    ->helperText(fn () => $this->usesStations() ? 'Tidak dipakai di lini berstasiun: isi Kebutuhan per stasiun di bawah.' : null),
+                    ->helperText(fn () => $this->usesStations() ? 'Tidak dipakai di lini berstasiun: isi Minimal orang per stasiun di bawah.' : null),
                 Select::make('fill_mode')->label('Cara pengisian')->options(ShiftFillMode::class)->default(ShiftFillMode::Request)->required(),
                 Toggle::make('requires_recap')->label('Wajib rekap pembukuan sendiri')
                     ->helperText('Matikan untuk shift yang ikut rekap shift lain (mis. middle). Shift boleh melewati tengah malam, mis. 16:00–00:30.')
@@ -58,7 +58,7 @@ class ShiftsRelationManager extends RelationManager
                     ->helperText('Sebelum jam ini shift tampil "Belum dibuka" di HP karyawan. Batas akhir rekap tetap '.((int) config('kasir.recap_grace_minutes') / 60).' jam setelah shift selesai, lalu susulan sampai '.(config('kasir.late_recap_until') ?: '-').' besoknya.')
                     ->visible(fn (Get $get) => (bool) $get('requires_recap')),
                 Repeater::make('stationCapacities')
-                    ->label('Kebutuhan orang per stasiun')
+                    ->label('Minimal orang per stasiun')
                     ->relationship()
                     ->visible(fn () => $this->usesStations())
                     ->columns(3)
@@ -73,7 +73,7 @@ class ShiftsRelationManager extends RelationManager
                     ])
                     ->defaultItems(0)
                     ->addActionLabel('Tambah stasiun')
-                    ->helperText('Berapa orang tiap stasiun di shift ini. Stasiun yang tidak dicantumkan = 0 orang. Dipakai Generate Jadwal.')
+                    ->helperText('Minimal orang tiap stasiun di shift ini, wajib terisi (mis. OP 1, CL 1); diisi dari yang me-request, lalu staf tanpa request. Total per hari diatur di data Outlet. Stasiun yang tidak dicantumkan = 0.')
                     ->columnSpanFull(),
             ]);
     }

@@ -11,11 +11,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class KrsEntry extends Model
 {
-    protected $fillable = ['employee_id', 'day_of_week', 'start_time', 'end_time', 'course'];
+    protected $fillable = ['employee_id', 'day_of_week', 'start_time', 'end_time', 'course', 'is_strict'];
 
     protected function casts(): array
     {
-        return ['day_of_week' => 'integer'];
+        return ['day_of_week' => 'integer', 'is_strict' => 'boolean'];
     }
 
     public function employee(): BelongsTo

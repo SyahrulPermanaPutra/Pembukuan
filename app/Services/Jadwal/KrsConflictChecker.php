@@ -6,11 +6,13 @@ use App\Models\KrsEntry;
 
 /**
  * Mencari jadwal kuliah (KRS) yang bentrok dengan jam shift.
+ * Shift lewat tengah malam (mis. 18:30–03:00) juga dicek terhadap KRS hari berikutnya.
+ * Entri "wajib" (is_strict: magang, bimbingan) = sama sekali tidak bisa; lihat blocks().
  */
 class KrsConflictChecker
 {
     /**
-     * @param  array<int, list<array{day: int, start: int, end: int, course: ?string, label: string}>>  $entriesByEmployee
+     * @param  array<int, list<array{day: int, start: int, end: int, course: ?string, label: string, strict: bool}>>  $entriesByEmployee
      */
     public function __construct(private array $entriesByEmployee) {}
 
@@ -30,6 +32,7 @@ class KrsConflictChecker
                     'end' => self::minutes($k->end_time),
                     'course' => $k->course,
                     'label' => ($k->course ?: 'kuliah').' ('.$k->startsAt().'-'.$k->endsAt().')',
+                    'strict' => $k->is_strict,
                 ];
             });
 
@@ -39,20 +42,54 @@ class KrsConflictChecker
     /**
      * Entri KRS yang bentrok, atau null bila aman.
      *
-     * @return array{day: int, start: int, end: int, course: ?string, label: string}|null
+     * @return array{day: int, start: int, end: int, course: ?string, label: string, strict: bool}|null
      */
     public function conflict(int $employeeId, int $isoDayOfWeek, string $shiftStart, string $shiftEnd): ?array
     {
-        $start = self::minutes($shiftStart);
-        $end = self::minutes($shiftEnd);
+        return $this->conflicts($employeeId, $isoDayOfWeek, $shiftStart, $shiftEnd)[0] ?? null;
+    }
 
-        foreach ($this->entriesByEmployee[$employeeId] ?? [] as $entry) {
-            if ($entry['day'] === $isoDayOfWeek && $start < $entry['end'] && $entry['start'] < $end) {
+    /**
+     * Entri KRS wajib (tidak bisa sama sekali) yang bentrok, atau null bila boleh dijadwalkan.
+     *
+     * @return array{day: int, start: int, end: int, course: ?string, label: string, strict: bool}|null
+     */
+    public function blocks(int $employeeId, int $isoDayOfWeek, string $shiftStart, string $shiftEnd): ?array
+    {
+        foreach ($this->conflicts($employeeId, $isoDayOfWeek, $shiftStart, $shiftEnd) as $entry) {
+            if ($entry['strict']) {
                 return $entry;
             }
         }
 
         return null;
+    }
+
+    /**
+     * @return list<array{day: int, start: int, end: int, course: ?string, label: string, strict: bool}>
+     */
+    private function conflicts(int $employeeId, int $isoDayOfWeek, string $shiftStart, string $shiftEnd): array
+    {
+        $start = self::minutes($shiftStart);
+        $end = self::minutes($shiftEnd);
+        if ($end <= $start) {
+            $end += 1440; // lewat tengah malam
+        }
+        $nextDay = $isoDayOfWeek % 7 + 1;
+
+        $found = [];
+        foreach ($this->entriesByEmployee[$employeeId] ?? [] as $entry) {
+            $offset = match ($entry['day']) {
+                $isoDayOfWeek => 0,
+                $nextDay => 1440,
+                default => null,
+            };
+            if ($offset !== null && $start < $entry['end'] + $offset && $end > $entry['start'] + $offset) {
+                $found[] = $entry;
+            }
+        }
+
+        return $found;
     }
 
     public static function minutes(string $time): int

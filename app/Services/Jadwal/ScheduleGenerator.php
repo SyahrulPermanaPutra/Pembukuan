@@ -24,6 +24,7 @@ use Random\Randomizer;
  *  A. Karyawan fulltime mengisi shift "request" di outlet tetapnya (kecuali libur / minta shift tertentu).
  *  B. Slot sisa diisi karyawan parttime yang me-request shift itu, prioritas:
  *     tidak bentrok KRS > tim sendiri > secondary > tim lain > paling sedikit shift.
+ *     Bentrok KRS "wajib" (magang/bimbingan) = tidak ditempatkan sama sekali (B, B3, D).
  *  B3. Slot yang masih kurang diisi parttime tanpa request (lalu yang libur-nya ditolak).
  *  C. Slot yang tetap kosong dicatat sebagai kekurangan staf.
  *  D. Shift "auto_flex" (mis. middle) diisi dari karyawan yang masih free.
@@ -182,7 +183,7 @@ class ScheduleGenerator
                 foreach ($slots as $slotIndex => $outletId) {
                     foreach ($candidates as $id) {
                         $priority = TeamPriority::for($employees[$id], $outletId);
-                        if ($priority === null) {
+                        if ($priority === null || $krs->blocks($id, $dow, $from, $to)) {
                             continue;
                         }
                         $conflict = $krs->conflict($id, $dow, $from, $to) ? 1 : 0;
@@ -232,7 +233,7 @@ class ScheduleGenerator
                     $candidates = [];
                     foreach ($pool as $id) {
                         $priority = TeamPriority::for($employees[$id], $outletId);
-                        if ($priority === null) {
+                        if ($priority === null || $krs->blocks($id, $dow, $from, $to)) {
                             continue;
                         }
                         $conflict = $krs->conflict($id, $dow, $from, $to) ? 1 : 0;
@@ -284,7 +285,7 @@ class ScheduleGenerator
                     [$from, $to] = [$shift->startsAt(), $shift->endsAt()];
                     $free = [];
                     foreach ($parttimeIds as $id) {
-                        if (isset($assigned[$id]) || isset($onLeave[$id])) {
+                        if (isset($assigned[$id]) || isset($onLeave[$id]) || $krs->blocks($id, $dow, $from, $to)) {
                             continue;
                         }
                         $conflict = $krs->conflict($id, $dow, $from, $to) ? 1 : 0;

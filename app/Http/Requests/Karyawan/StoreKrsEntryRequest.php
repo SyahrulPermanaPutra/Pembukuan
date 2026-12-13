@@ -18,6 +18,7 @@ class StoreKrsEntryRequest extends FormRequest
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'course' => ['nullable', 'string', 'max:100'],
+            'is_strict' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -28,6 +29,7 @@ class StoreKrsEntryRequest extends FormRequest
             'start_time' => 'jam mulai',
             'end_time' => 'jam selesai',
             'course' => 'mata kuliah',
+            'is_strict' => 'tidak bisa sama sekali',
         ];
     }
 }
