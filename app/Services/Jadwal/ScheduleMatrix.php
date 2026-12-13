@@ -29,7 +29,7 @@ class ScheduleMatrix
      * @return array{
      *     outlets: Collection<int, Outlet>,
      *     columns: list<array{outlet: Outlet, shifts: list<array{id: int, name: string, label: string, width: int}>, width: int}>,
-     *     rows: list<array{date: string, day: int, dayName: string, weekend: bool, cells: list<list<list<array{code: ?string, employee_id: ?int, edited: bool, note: ?string}>>>, off: list<array{code: string, employee_id: int, type: string}>}>,
+     *     rows: list<array{date: string, day: int, dayName: string, weekend: bool, cells: list<list<list<array{id: ?int, code: ?string, employee_id: ?int, edited: bool, note: ?string}>>>, off: list<array{code: string, employee_id: int, type: string}>}>,
      *     colors: array<string, string>,
      *     hasData: bool,
      *     from: string,
@@ -57,6 +57,7 @@ class ScheduleMatrix
         $byKey = [];
         foreach ($slots as $slot) {
             $byKey[$slot->outlet_id.'|'.$slot->date->toDateString().'|'.$slot->outlet_shift_id][] = [
+                'id' => $slot->id,
                 'code' => $slot->employee?->code,
                 'employee_id' => $slot->employee_id,
                 'edited' => $slot->adjusted_by !== null,
@@ -79,7 +80,7 @@ class ScheduleMatrix
         }
 
         $offByDate = $this->offEmployees($from, $to, $outletId === null, $line);
-        $empty = ['code' => null, 'employee_id' => null, 'edited' => false, 'note' => null];
+        $empty = ['id' => null, 'code' => null, 'employee_id' => null, 'edited' => false, 'note' => null];
 
         $rows = [];
         for ($d = $startDay; $d <= $endDay; $d++) {

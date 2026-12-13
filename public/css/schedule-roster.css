@@ -19,3 +19,7 @@
 .roster .r-empty th, .roster .r-empty td { background: #f9fafb; color: #b91c1c; font-size: 11px; }
 .roster-legend { margin-top: 8px; font-size: 12px; line-height: 2; }
 .roster-legend span { display: inline-block; padding: 0 6px; border-radius: 4px; margin-right: 4px; font-weight: 700; }
+/* Edit langsung di grid (panel admin) */
+.cell-input { width: 100%; min-width: 3rem; border: 0; padding: 2px 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: center; }
+.cell-input::placeholder { color: #94a3b8; font-weight: 400; }
+.cell-input:focus { outline: 2px solid #2563eb; outline-offset: 1px; background: #fff; color: #111827; }

@@ -7,8 +7,10 @@ use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
 use App\Models\AuditLog;
 use App\Models\BusinessLine;
+use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\ScheduleNote;
+use App\Models\ScheduleSlot;
 use App\Models\ScheduleVisibility;
 use App\Services\Jadwal\ScheduleCsvExporter;
 use App\Services\Jadwal\ScheduleEditor;
@@ -25,6 +27,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -33,6 +36,8 @@ use UnitEnum;
 /**
  * Grid jadwal bulanan semua outlet satu lini bisnis + pengaturan publikasi ke karyawan.
  * Lini berstasiun (cafe) tampil per karyawan × tanggal (ScheduleMatrix::roster).
+ * Admin bisa mengedit langsung di grid ala spreadsheet: ketik kode karyawan di sel slot (Degan) atau
+ * kode shift di sel karyawan × tanggal (cafe), tersimpan saat pindah sel / Enter (ScheduleEditor).
  */
 class ScheduleOverview extends Page
 {
@@ -64,6 +69,9 @@ class ScheduleOverview extends Page
 
     #[Url(as: 'to')]
     public ?string $dateTo = null;
+
+    /** Naik bila simpan sel gagal, supaya grid dirender ulang dari data tersimpan (nilai yang ditolak kembali). */
+    public int $gridVersion = 0;
 
     public function mount(): void
     {
@@ -97,6 +105,61 @@ class ScheduleOverview extends Page
         $this->dateTo = $to;
     }
 
+    /**
+     * Sel grid Degan: kode karyawan (atau nama) untuk satu slot; kosong = kosongkan slot.
+     */
+    public function saveSlot(int $slotId, ?string $value): void
+    {
+        abort_unless(PanelAccess::canWrite(), 403);
+        $slot = ScheduleSlot::query()->whereKey($slotId)
+            ->whereIn('outlet_id', Outlet::query()->select('id')->forLine(PanelLine::id()))->firstOrFail();
+
+        $value = trim((string) $value);
+        $employeeId = null;
+        if ($value !== '' && ! in_array($value, ['-', '–'], true)) {
+            $employeeId = Employee::active()->forLine(PanelLine::id())
+                ->where(fn ($q) => $q->whereRaw('UPPER(code) = ?', [mb_strtoupper($value)])->orWhereRaw('UPPER(name) = ?', [mb_strtoupper($value)]))
+                ->value('id');
+            if ($employeeId === null) {
+                $this->cellFailed("Karyawan \"{$value}\" tidak ditemukan di lini ini.");
+
+                return;
+            }
+        }
+
+        $this->saveCell(fn (ScheduleEditor $editor) => $editor->apply($slot->date->toDateString(), [$slot->id => $employeeId]));
+    }
+
+    /**
+     * Sel grid cafe: kode shift satu karyawan di satu tanggal ("OP", "M4+1", "1+OP"; kosong / X = tidak masuk).
+     */
+    public function saveRosterCell(int $employeeId, string $date, ?string $value): void
+    {
+        abort_unless(PanelAccess::canWrite(), 403);
+        $employee = Employee::query()->forLine(PanelLine::id())->findOrFail($employeeId);
+        $date = Carbon::parse($date)->toDateString();
+
+        $this->saveCell(fn (ScheduleEditor $editor) => $editor->setEmployeeDay($employee, $date, $value));
+    }
+
+    private function saveCell(\Closure $save): void
+    {
+        try {
+            $save(app(ScheduleEditor::class));
+        } catch (ValidationException $e) {
+            $this->cellFailed(collect($e->errors())->flatten()->first() ?? $e->getMessage());
+
+            return;
+        }
+        Notification::make()->title('Jadwal tersimpan')->success()->duration(1500)->send();
+    }
+
+    private function cellFailed(string $message): void
+    {
+        $this->gridVersion++;
+        Notification::make()->title('Tidak tersimpan')->body($message)->danger()->send();
+    }
+
     protected function getViewData(): array
     {
         $line = $this->line();
@@ -112,6 +175,8 @@ class ScheduleOverview extends Page
             'visibility' => ScheduleVisibility::forMonth($this->year, $this->month, $line),
             'noteCount' => ScheduleNote::query()->whereBetween('date', [$grid['from'], $grid['to']])->forLine($line)->count(),
             'notesUrl' => ScheduleNoteResource::getUrl('index'),
+            'editable' => PanelAccess::canWrite(),
+            'employeeOptions' => Employee::active()->forLine($line)->orderBy('code')->pluck('name', 'code'),
         ];
     }
 

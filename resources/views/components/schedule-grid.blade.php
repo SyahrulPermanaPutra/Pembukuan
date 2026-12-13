@@ -2,13 +2,21 @@
   Grid jadwal ala spreadsheet. Data dari App\Services\Jadwal\ScheduleMatrix::build().
   - mine:    employee_id yang selnya disorot (portal karyawan)
   - editUrl: Closure(string $date): string untuk tombol edit per tanggal (panel admin)
+  - editable: sel slot jadi kotak ketik kode karyawan (panel admin; Livewire ScheduleOverview::saveSlot)
+  - employees: kode => nama, saran ketik saat editable
 --}}
-@props(['grid', 'mine' => null, 'editUrl' => null, 'notes' => true])
+@props(['grid', 'mine' => null, 'editUrl' => null, 'notes' => true, 'editable' => false, 'employees' => []])
 
 <link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}?v={{ filemtime(public_path('css/schedule-grid.css')) }}">
 
+@if ($editable)
+  <datalist id="sched-employees">
+    @foreach ($employees as $code => $name)<option value="{{ $code }}">{{ $name }}</option>@endforeach
+  </datalist>
+@endif
 <div class="sched-scroll">
-  <table class="sched-grid">
+  <table class="sched-grid" @if ($editable) x-data="{ go(e, dr) { const t = e.target; if (! t.matches('.cell-input')) return; e.preventDefault(); const n = this.$root.querySelector(`.cell-input[data-r='${+t.dataset.r + dr}'][data-c='${t.dataset.c}']`); (n ?? t).focus(); if (n) n.select(); } }"
+         x-on:keydown.enter="go($event, $event.shiftKey ? -1 : 1)" @endif>
     <thead>
       <tr>
         <th class="col-tgl" rowspan="2">TGL</th>
@@ -30,6 +38,7 @@
       @foreach ($grid['rows'] as $row)
         <tr @class(['weekend' => $row['weekend']])>
           <td class="col-tgl"><strong>{{ $row['day'] }}</strong><span class="hari">{{ $row['dayName'] }}</span></td>
+          @php($col = 0)
           @foreach ($row['cells'] as $shiftCells)
             @php($outletClass = 'o-'.($loop->index % 6))
             @foreach ($shiftCells as $slots)
@@ -37,7 +46,13 @@
               @foreach ($slots as $slot)
                 <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
                     @if ($notes && $slot['note']) title="{{ $slot['note'] }}" @endif>
-                  @if ($slot['code'])
+                  @if ($editable && $slot['id'])
+                    <input class="cell-input" list="sched-employees" value="{{ $slot['code'] }}" placeholder="–" autocomplete="off"
+                           data-r="{{ $loop->parent->parent->parent->index }}" data-c="{{ $col++ }}"
+                           style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}"
+                           aria-label="Tanggal {{ $row['day'] }}, slot {{ $loop->parent->index + 1 }}"
+                           wire:change="saveSlot({{ $slot['id'] }}, $event.target.value)">
+                  @elseif ($slot['code'])
                     <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>
                   @else
                     <span class="empty">–</span>

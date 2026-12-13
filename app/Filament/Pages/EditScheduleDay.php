@@ -21,7 +21,7 @@ use UnitEnum;
 
 /**
  * Edit manual siapa yang mengisi tiap slot pada satu tanggal (port admin_schedule_edit), per lini bisnis,
- * termasuk lembur sebelum/sesudah shift (mis. "1+OP", "M4+1") yang ikut ke absensi.
+ * termasuk lembur sebelum/sesudah shift (mis. "1+OP", "M4+1") yang ikut ke absensi (hanya lini berstasiun/cafe).
  */
 class EditScheduleDay extends Page
 {
@@ -105,9 +105,8 @@ class EditScheduleDay extends Page
             ->sortBy(fn (ScheduleSlot $s) => sprintf('%05d|%05d|%03d|%010d', $s->outlet->sort_order, $s->station?->sort_order ?? 0, $s->outletShift->sort_order, $s->id));
 
         $employees = Employee::active()->forLine($line)->with('station:id,name')->orderBy('code')->get(['id', 'code', 'name', 'is_fulltime', 'station_id']);
-        $requests = ShiftRequest::query()->with('employee:id,code,name,is_fulltime')->where('date', $this->date)
+        $requests = ShiftRequest::query()->where('date', $this->date)
             ->whereIn('employee_id', $employees->modelKeys())->get()->keyBy('employee_id');
-        $scheduledIds = $slots->pluck('employee_id')->filter()->flip();
 
         // Urutan pilihan per slot: stasiun sama di atas (lini berstasiun), lalu yang request shift itu,
         // yang minta libur paling bawah.
@@ -121,8 +120,8 @@ class EditScheduleDay extends Page
 
         return [
             'scheduleSlots' => $slots,
-            'requests' => $requests->sortBy(fn ($r) => $r->employee->code),
-            'scheduledIds' => $scheduledIds,
+            'requests' => $requests,
+            'withOvertime' => $line->usesStations(), // lembur hanya dipakai lini cafe
             'candidatesFor' => $candidatesFor,
         ];
     }

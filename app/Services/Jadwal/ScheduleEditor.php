@@ -135,6 +135,74 @@ class ScheduleEditor
     }
 
     /**
+     * Edit langsung di grid lini berstasiun (cafe): isi satu sel karyawan × tanggal dengan kode shift.
+     * "OP", "M4+1" (lembur 1 jam sesudah), "1+OP" (1 jam sebelum); kosong / "X" = tidak masuk.
+     * Shift lain orang itu di tanggal tsb dilepas (maks. 1 shift per hari). Slot baru dibuat bila tidak ada
+     * slot kosong shift itu di stasiunnya; slot yang ditinggalkan dihapus bila melebihi minimal shift.
+     *
+     * @throws ValidationException kode shift tidak dikenal / outlet karyawan tidak jelas, atau aturan apply()
+     */
+    public function setEmployeeDay(Employee $employee, string $date, ?string $code): void
+    {
+        $code = trim((string) $code);
+        $parsed = null;
+        if ($code !== '' && ! in_array(strtoupper($code), ['X', '-', '–'], true)) {
+            if (! preg_match('/^(?:(\d+(?:[.,]\d+)?)\+)?([^+\s]+)(?:\+(\d+(?:[.,]\d+)?))?$/u', $code, $m)) {
+                throw ValidationException::withMessages(['code' => "Kode \"{$code}\" tidak dikenali. Contoh: OP, M4+1, 1+OP, atau X."]);
+            }
+            $minutes = fn (?string $h) => $h === null || $h === '' ? 0 : max(0, min(720, (int) round((float) str_replace(',', '.', $h) * 60)));
+            $parsed = ['shift' => $m[2], 'before' => $minutes($m[1] ?? null), 'after' => $minutes($m[3] ?? null)];
+        }
+
+        DB::transaction(function () use ($employee, $date, $parsed) {
+            $lineOutlets = Outlet::query()->where('business_line_id', $employee->business_line_id)->with('shifts.stationCapacities')->get()->keyBy('id');
+            $current = ScheduleSlot::query()->where('date', $date)->where('employee_id', $employee->id)
+                ->whereIn('outlet_id', $lineOutlets->modelKeys())->lockForUpdate()->get();
+
+            $assignments = $current->mapWithKeys(fn (ScheduleSlot $s) => [$s->id => null])->all();
+            $overtime = [];
+            if ($parsed !== null) {
+                $outlet = $lineOutlets->get($employee->team_outlet_id ?? $employee->outlet_id ?? $current->first()?->outlet_id)
+                    ?? ($lineOutlets->count() === 1 ? $lineOutlets->first() : null);
+                if ($outlet === null) {
+                    throw ValidationException::withMessages(['code' => "Outlet {$employee->code} belum jelas. Isi tim outlet di data Karyawan."]);
+                }
+                $shift = $outlet->shifts->first(fn ($s) => strcasecmp($s->name, $parsed['shift']) === 0);
+                if ($shift === null) {
+                    throw ValidationException::withMessages(['code' => "Shift \"{$parsed['shift']}\" tidak ada di {$outlet->name}. Pilihan: ".$outlet->shifts->pluck('name')->implode(', ').', X.']);
+                }
+
+                $target = $current->first(fn (ScheduleSlot $s) => $s->outlet_shift_id === $shift->id)
+                    ?? ScheduleSlot::query()->where('date', $date)->where('outlet_shift_id', $shift->id)
+                        ->where('station_id', $employee->station_id)->whereNull('employee_id')->orderBy('id')->lockForUpdate()->first()
+                    ?? ScheduleSlot::create(['outlet_id' => $outlet->id, 'outlet_shift_id' => $shift->id, 'station_id' => $employee->station_id,
+                        'date' => $date, 'status' => ScheduleSlotStatus::Empty]);
+                $assignments[$target->id] = $employee->id;
+                $overtime[$target->id] = ['before' => $parsed['before'], 'after' => $parsed['after']];
+            }
+
+            $this->apply($date, $assignments, $overtime);
+
+            // Slot yang ditinggalkan: hapus bila melebihi minimal shift di stasiun itu (sisa slot tambahan).
+            $day = CarbonImmutable::parse($date);
+            foreach (array_keys(array_filter($assignments, fn ($id) => $id === null)) as $slotId) {
+                $slot = ScheduleSlot::query()->whereKey($slotId)->whereNull('employee_id')
+                    ->whereDoesntHave('attendances')->first();
+                if ($slot === null || BookkeepingEntryEmployee::query()->where('schedule_slot_id', $slot->id)->exists()) {
+                    continue;
+                }
+                $minimum = $lineOutlets->get($slot->outlet_id)?->shifts->firstWhere('id', $slot->outlet_shift_id)
+                    ?->stationCapacities->firstWhere('station_id', $slot->station_id)?->capacityOn($day) ?? 0;
+                $count = ScheduleSlot::query()->where('date', $date)->where('outlet_shift_id', $slot->outlet_shift_id)
+                    ->where('station_id', $slot->station_id)->count();
+                if ($count > $minimum) {
+                    $slot->delete();
+                }
+            }
+        });
+    }
+
+    /**
      * @param  array<int, int|null>  $assignments  slot_id => employee_id (null = kosongkan)
      * @param  array<int, array{before?: int, after?: int}>  $overtime  slot_id => lembur sebelum/sesudah shift (menit)
      * @return int jumlah slot yang berubah

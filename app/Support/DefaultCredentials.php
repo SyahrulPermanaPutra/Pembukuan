@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -22,11 +23,13 @@ final class DefaultCredentials
     }
 
     /**
+     * @param  BusinessLine|int|null  $line  null = semua lini; panel memakai lini aktif (PanelLine)
      * @return Collection<int, Employee>
      */
-    public static function employees(): Collection
+    public static function employees(BusinessLine|int|null $line = null): Collection
     {
         return Employee::query()->active()->where('pin_is_default', true)
+            ->when($line !== null, fn ($q) => $q->forLine($line))
             ->orderBy('code')->get(['id', 'code']);
     }
 }
