@@ -8,8 +8,10 @@ use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\ScheduleSlot;
 use App\Models\ShiftRequest;
 use App\Support\IndonesianCalendar;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Random\Randomizer;
 
@@ -33,13 +35,26 @@ use Random\Randomizer;
  *  B2. Yang me-request ditambahkan sampai total harian, di shift pilihannya yang paling sepi.
  *  B3. Minimal yang masih kurang diisi karyawan stasiun itu tanpa request (lalu yang libur-nya ditolak).
  *  B4. Total harian yang masih kurang diisi karyawan tanpa request, di shift ber-minimal yang paling sepi.
- *  C. Minimal yang tetap kosong dicatat sebagai slot kosong + kekurangan; total harian yang kurang dicatat.
+ *  Jam buka (Outlet → Jam operasional untuk jadwal): tiap stasiun dijaga minimal 1 orang selama buka. Setelah B (dari
+ *  yang me-request) dan B3 (dari yang tanpa request), shift penutup jam kosong ditambahkan (cover), walau melebihi total.
+ *  C. Minimal yang tetap kosong dicatat sebagai slot kosong + kekurangan; total harian yang kurang
+ *     dan jam buka yang tidak dijaga juga dicatat.
+ * Jeda antar shift minimal MIN_REST_MINUTES (mis. CL tidak disambung OP besoknya), juga dari akhir bulan sebelumnya.
  * Bentrok KRS "wajib" (magang/bimbingan) = tidak ditempatkan di shift itu sama sekali.
  * Karyawan tanpa stasiun tidak dijadwalkan dan dicatat. Pemetaan tim tidak wajib di lini ini.
  */
 class StationScheduleGenerator
 {
+    /** 7 jam: M2 (selesai 00:00) masih boleh disambung OP, CL / N tidak. */
+    private const MIN_REST_MINUTES = 420;
+
     private Randomizer $randomizer;
+
+    /** Hari ke-n bulan ini (0 = tanggal 1), untuk menghitung jeda antar shift. */
+    private int $dayIndex = 0;
+
+    /** @var array<int, int> employee_id => selesai shift terakhir, menit sejak tanggal 1 pukul 00:00 */
+    private array $lastEnd = [];
 
     /** @var array<int, int> employee_id => jumlah shift bulan ini */
     private array $shiftCount = [];
@@ -83,6 +98,12 @@ class StationScheduleGenerator
                 "{$e->code} belum punya stasiun — tidak dijadwalkan bulan ini. Isi stasiun di data Karyawan.", null, $e->id);
         }
 
+        $this->lastEnd = ScheduleSlot::query()->with('outletShift')
+            ->whereIn('employee_id', $employees->keys())->where('date', $start->subDay()->toDateString())->get()
+            ->mapWithKeys(fn (ScheduleSlot $s) => [$s->employee_id => $s->outletShift->minutes()[1] - 1440])->all();
+        /** @var array<string, true> $unreachable jam buka yang tidak punya shift sama sekali (dicatat sekali per bulan) */
+        $unreachable = [];
+
         $krs = KrsConflictChecker::load($employees->keys()->all());
         $leaveQuota = new LeaveQuota($line);
 
@@ -109,6 +130,7 @@ class StationScheduleGenerator
             $date = $day->toDateString();
             $dow = $day->dayOfWeekIso;
             $assigned = [];
+            $this->dayIndex = $day->day - 1;
 
             // --- Phase 0: kuota libur harian ---
             [$accepted, $rejected] = $leaveQuota->split($leaveQueue[$date] ?? []);
@@ -125,7 +147,7 @@ class StationScheduleGenerator
             $this->dayCount = $this->dayShiftCount = [];
             /** @var list<array{outlet: Outlet, shift: OutletShift, station: int}> $open */
             $open = [];
-            /** @var array<string, array{outlet: Outlet, station: int, need: int, minShifts: list<OutletShift>}> $groups */
+            /** @var array<string, array{outlet: Outlet, station: int, need: int, minShifts: list<OutletShift>, window: array{0: int, 1: int}|null}> $groups */
             $groups = [];
             foreach ($outlets as $outlet) {
                 foreach ($outlet->shifts as $shift) {
@@ -134,7 +156,7 @@ class StationScheduleGenerator
                             continue;
                         }
                         $group = &$groups[self::key($outlet->id, $need->station_id)];
-                        $group ??= ['outlet' => $outlet, 'station' => $need->station_id, 'need' => 0, 'minShifts' => []];
+                        $group ??= ['outlet' => $outlet, 'station' => $need->station_id, 'need' => 0, 'minShifts' => [], 'window' => null];
                         $group['need'] += $need->capacityOn($day);
                         $group['minShifts'][] = $shift;
                         unset($group);
@@ -148,9 +170,20 @@ class StationScheduleGenerator
                         continue;
                     }
                     $group = &$groups[self::key($outlet->id, $need->station_id)];
-                    $group ??= ['outlet' => $outlet, 'station' => $need->station_id, 'need' => 0, 'minShifts' => []];
+                    $group ??= ['outlet' => $outlet, 'station' => $need->station_id, 'need' => 0, 'minShifts' => [], 'window' => null];
                     $group['need'] = max($group['need'], $need->needOn($day));
                     unset($group);
+                }
+                if ($window = $this->window($outlet, $day)) {
+                    $chain = $this->plan([$window], $outlet->shifts);
+                    foreach ($stations->keys() as $stationId) {
+                        $group = &$groups[self::key($outlet->id, $stationId)];
+                        $group ??= ['outlet' => $outlet, 'station' => $stationId, 'need' => 0, 'minShifts' => [], 'window' => null];
+                        $group['window'] = $window;
+                        $group['need'] = max($group['need'], count($chain));
+                        $group['minShifts'] = collect([...$group['minShifts'], ...$chain])->unique('id')->all();
+                        unset($group);
+                    }
                 }
             }
 
@@ -165,6 +198,7 @@ class StationScheduleGenerator
                 count($wanted[$date][$e->id] ?? []),
             ];
             $open = $this->fill($open, $employees, $isCandidate, $rank, $date, $dow, $krs, assigned: $assigned, auto: false);
+            $this->cover($groups, $employees, $isCandidate, $rank, $date, $dow, $krs, $assigned, auto: false);
 
             // --- Phase B2: yang me-request, sampai total harian, di shift pilihannya ---
             $this->extend($groups, $employees,
@@ -174,7 +208,9 @@ class StationScheduleGenerator
             foreach ($wanted[$date] ?? [] as $id => $shifts) {
                 if (! isset($assigned[$id]) && ! isset($onLeave[$id]) && $employees->has($id)) {
                     $this->note($date, ScheduleNoteType::RequestUnfulfilled,
-                        'Request shift '.implode('/', $shifts)." {$employees[$id]->code} tidak kebagian slot.", null, $id);
+                        'Request shift '.implode('/', $shifts)." {$employees[$id]->code} tidak kebagian slot"
+                        .(array_filter($outlets->flatMap->shifts->all(), fn (OutletShift $s) => in_array($s->name, $shifts, true) && $this->rested($id, $s)) === []
+                            ? ' (jeda dari shift kemarin kurang dari '.intdiv(self::MIN_REST_MINUTES, 60).' jam).' : '.'), null, $id);
                 }
             }
 
@@ -188,6 +224,7 @@ class StationScheduleGenerator
                 $this->shiftCount[$e->id] ?? 0,
             ];
             $open = $this->fill($open, $employees, $isFree, $rankFree, $date, $dow, $krs, assigned: $assigned, auto: true, leaveRejected: $leaveRejected);
+            $this->cover($groups, $employees, $isFree, $rankFree, $date, $dow, $krs, $assigned, auto: true, leaveRejected: $leaveRejected);
 
             // --- Phase B4: tanpa request, sampai total harian, di shift ber-minimal (mis. OP/CL) ---
             $this->extend($groups, $employees,
@@ -206,6 +243,24 @@ class StationScheduleGenerator
                 if ($have + $emptyMinimum < $group['need']) { // slot minimal yang kosong sudah dicatat di atas
                     $this->note($date, ScheduleNoteType::Shortage,
                         "Kekurangan staf {$stations[$group['station']]} di {$group['outlet']->name}: {$have} dari {$group['need']} orang/hari.", $group['outlet']->id);
+                }
+                if ($group['window'] === null) {
+                    continue;
+                }
+                $outlet = $group['outlet'];
+                foreach ($this->gaps([$group['window']], $outlet->shifts) as $gap) {
+                    $range = self::clock($gap);
+                    if (! isset($unreachable["{$outlet->id}:{$range}"])) {
+                        $unreachable["{$outlet->id}:{$range}"] = true;
+                        $this->note($date, ScheduleNoteType::Shortage,
+                            "Jam buka {$outlet->name} {$range} tidak punya shift sama sekali. Sesuaikan jam shift di Outlet → Shift.", $outlet->id);
+                    }
+                }
+                $reachable = $this->gaps([$group['window']], $outlet->shifts, invert: true);
+                $empty = $this->gaps($reachable, $this->placedShifts($key, $outlet));
+                if ($empty !== []) {
+                    $this->note($date, ScheduleNoteType::Shortage,
+                        "{$stations[$group['station']]} di {$outlet->name} tidak ada yang jaga pukul ".implode(', ', array_map(self::clock(...), $empty)).'.', $outlet->id);
                 }
             }
         }
@@ -230,6 +285,7 @@ class StationScheduleGenerator
                 $candidates = [];
                 foreach ($employees as $e) {
                     if (isset($assigned[$e->id]) || ! $isCandidate($e, $slot)
+                        || ! $this->rested($e->id, $slot['shift'])
                         || $krs->blocks($e->id, $dow, $slot['shift']->startsAt(), $slot['shift']->endsAt())) {
                         continue;
                     }
@@ -283,7 +339,7 @@ class StationScheduleGenerator
                     }
                     $choice = null;
                     foreach ($options($e, $group) as $shift) {
-                        if ($krs->blocks($e->id, $dow, $shift->startsAt(), $shift->endsAt())) {
+                        if (! $this->rested($e->id, $shift) || $krs->blocks($e->id, $dow, $shift->startsAt(), $shift->endsAt())) {
                             continue;
                         }
                         $conflict = $krs->conflict($e->id, $dow, $shift->startsAt(), $shift->endsAt());
@@ -333,6 +389,158 @@ class StationScheduleGenerator
         $assigned[$id] = true;
     }
 
+    /**
+     * Tutup jam buka yang belum dijaga di tiap outlet × stasiun: rencanakan shift penutup dari kandidat yang
+     * ada, isi, lalu ulangi (shift yang tidak jadi terisi diganti shift lain) sampai tidak ada kemajuan.
+     *
+     * @param  array<string, array{outlet: Outlet, station: int, need: int, minShifts: list<OutletShift>, window: array{0: int, 1: int}|null}>  $groups
+     * @param  Collection<int, Employee>  $employees
+     * @param  array<int, true>  $assigned
+     * @param  array<int, true>  $leaveRejected
+     */
+    private function cover(array $groups, $employees, callable $isCandidate, callable $rank, string $date, int $dow, KrsConflictChecker $krs, array &$assigned, bool $auto, array $leaveRejected = []): void
+    {
+        do {
+            $before = count($assigned);
+            $open = [];
+            foreach ($groups as $key => $group) {
+                if ($group['window'] === null) {
+                    continue;
+                }
+                $slots = $group['outlet']->shifts->map(fn (OutletShift $s) => ['outlet' => $group['outlet'], 'shift' => $s, 'station' => $group['station']]);
+                $available = $slots->filter(fn (array $slot) => $employees->contains(fn (Employee $e) => ! isset($assigned[$e->id])
+                    && $isCandidate($e, $slot) && $this->rested($e->id, $slot['shift'])
+                    && ! $krs->blocks($e->id, $dow, $slot['shift']->startsAt(), $slot['shift']->endsAt())))->pluck('shift');
+                foreach ($this->plan($this->gaps([$group['window']], $this->placedShifts($key, $group['outlet'])), $available) as $shift) {
+                    $open[] = ['outlet' => $group['outlet'], 'shift' => $shift, 'station' => $group['station']];
+                }
+            }
+            $this->fill($open, $employees, $isCandidate, $rank, $date, $dow, $krs, $assigned, $auto, $leaveRejected);
+        } while (count($assigned) > $before);
+    }
+
+    /**
+     * Jam yang harus dijaga hari itu. Bila besoknya langsung buka lagi (24 jam), cukup sampai shift pembuka besok masuk.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    private function window(Outlet $outlet, CarbonImmutable $day): ?array
+    {
+        $window = $outlet->operatingHoursOn($day);
+        $next = $outlet->operatingHoursOn($day->addDay());
+        if ($window && $next && $window[1] === $next[0] + 1440) {
+            $opening = $outlet->shifts->map(fn (OutletShift $s) => $s->minutes()[0])->filter(fn (int $start) => $start <= $next[0])->max();
+            $window[1] = ($opening ?? $next[0]) + 1440;
+        }
+
+        return $window;
+    }
+
+    /**
+     * Shift sesedikit mungkin untuk menutup jam kosong: dari jam kosong paling awal, ambil shift yang menjaga
+     * paling lama, lalu yang paling sedikit lewat dari kebutuhan. Jam tanpa shift dilewati.
+     *
+     * @param  list<array{0: int, 1: int}>  $gaps
+     * @param  iterable<OutletShift>  $shifts
+     * @return list<OutletShift>
+     */
+    private function plan(array $gaps, iterable $shifts): array
+    {
+        $chain = [];
+        $at = 0;
+        foreach ($gaps as [$from, $to]) {
+            $at = max($at, $from);
+            while ($at < $to) {
+                $best = null;
+                $next = $to;
+                foreach ($shifts as $shift) {
+                    [$start, $end] = $shift->minutes();
+                    if ($start > $at) {
+                        $next = min($next, $start);
+                    } elseif ($end > $at) {
+                        $order = [-min($end, $to), $end, $shift->sort_order];
+                        if ($best === null || $order < $best[0]) {
+                            $best = [$order, $shift, $end];
+                        }
+                    }
+                }
+                if ($best !== null) {
+                    $chain[] = $best[1];
+                }
+                $at = $best[2] ?? $next;
+            }
+        }
+
+        return $chain;
+    }
+
+    /**
+     * Bagian rentang yang tidak dijaga shift mana pun (invert: bagian yang dijaga).
+     *
+     * @param  list<array{0: int, 1: int}>  $ranges
+     * @param  iterable<OutletShift>  $shifts
+     * @return list<array{0: int, 1: int}>
+     */
+    private function gaps(array $ranges, iterable $shifts, bool $invert = false): array
+    {
+        $open = $ranges;
+        foreach ($shifts as $shift) {
+            $open = self::subtract($open, $shift->minutes());
+        }
+        if (! $invert) {
+            return $open;
+        }
+        foreach ($open as $gap) {
+            $ranges = self::subtract($ranges, $gap);
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * @param  list<array{0: int, 1: int}>  $ranges
+     * @param  array{0: int, 1: int}  $cut
+     * @return list<array{0: int, 1: int}>
+     */
+    private static function subtract(array $ranges, array $cut): array
+    {
+        $rest = [];
+        foreach ($ranges as [$from, $to]) {
+            foreach ([[$from, min($to, $cut[0])], [max($from, $cut[1]), $to]] as $part) {
+                if ($part[0] < $part[1]) {
+                    $rest[] = $part;
+                }
+            }
+        }
+
+        return $rest;
+    }
+
+    /**
+     * @return Collection<int, OutletShift> shift yang sudah ada orangnya hari ini di kelompok itu
+     */
+    private function placedShifts(string $key, Outlet $outlet): Collection
+    {
+        return $outlet->shifts->filter(fn (OutletShift $s) => isset($this->dayShiftCount[$key][$s->id]));
+    }
+
+    /**
+     * Jeda dari shift terakhir karyawan itu cukup?
+     */
+    private function rested(int $employeeId, OutletShift $shift): bool
+    {
+        return ! isset($this->lastEnd[$employeeId])
+            || $this->dayIndex * 1440 + $shift->minutes()[0] - $this->lastEnd[$employeeId] >= self::MIN_REST_MINUTES;
+    }
+
+    /**
+     * @param  array{0: int, 1: int}  $range
+     */
+    private static function clock(array $range): string
+    {
+        return implode('–', array_map(fn (int $m) => sprintf('%02d:%02d', intdiv($m, 60) % 24, $m % 60), $range));
+    }
+
     private static function key(int $outletId, int $stationId): string
     {
         return "{$outletId}:{$stationId}";
@@ -359,6 +567,7 @@ class StationScheduleGenerator
 
         if ($employeeId) {
             $this->shiftCount[$employeeId] = ($this->shiftCount[$employeeId] ?? 0) + 1;
+            $this->lastEnd[$employeeId] = $this->dayIndex * 1440 + $slot['shift']->minutes()[1];
             $key = self::key($slot['outlet']->id, $slot['station']);
             $this->dayCount[$key] = ($this->dayCount[$key] ?? 0) + 1;
             $this->dayShiftCount[$key][$slot['shift']->id] = ($this->dayShiftCount[$key][$slot['shift']->id] ?? 0) + 1;

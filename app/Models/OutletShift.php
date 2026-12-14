@@ -111,6 +111,30 @@ class OutletShift extends Model
     }
 
     /**
+     * Rentang jam dalam menit sejak 00:00; selesai <= mulai berarti keesokan harinya (> 1440).
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function minuteRange(string $start, string $end): array
+    {
+        [$from, $to] = array_map(function (string $time) {
+            [$h, $m] = array_map('intval', explode(':', $time));
+
+            return $h * 60 + $m;
+        }, [$start, $end]);
+
+        return [$from, $to <= $from ? $to + 1440 : $to];
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    public function minutes(): array
+    {
+        return self::minuteRange($this->startsAt(), $this->endsAt());
+    }
+
+    /**
      * Waktu mulai & selesai shift untuk tanggal kerja tertentu (tanggal saat shift dimulai).
      *
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}

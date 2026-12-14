@@ -1,8 +1,9 @@
-{{-- Bar outlet + bulan (trait OutletMonthScope), meniru laporan XenPOS. CSS polos: panel tanpa theme Tailwind kustom. --}}
+{{-- Bar outlet + bulan (trait OutletMonthScope), opsional pilihan tanggal dari/sampai ($pickDates), meniru laporan XenPOS. CSS polos: panel tanpa theme Tailwind kustom. --}}
 <div style="display:flex; flex-direction:column; gap:1rem">
     <style>
         .om-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; }
         .om-outlet { display:flex; align-items:center; gap:.5rem; min-width:16rem; }
+        .om-dates { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
         .om-month { display:flex; align-items:center; gap:.5rem; }
         .om-month-label { min-width:9rem; text-align:center; font-weight:600; }
         .om-stats { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit, minmax(12rem, 1fr)); }
@@ -32,10 +33,25 @@
             </x-filament::input.wrapper>
         </label>
 
+        @if ($pickDates ?? false)
+            <div class="om-dates">
+                <x-filament::input.wrapper>
+                    <x-filament::input type="date" wire:model.live.debounce.500ms="dateFrom" max="{{ today()->toDateString() }}" aria-label="Dari tanggal" />
+                </x-filament::input.wrapper>
+                <span>s/d</span>
+                <x-filament::input.wrapper>
+                    <x-filament::input type="date" wire:model.live.debounce.500ms="dateTo" max="{{ today()->toDateString() }}" aria-label="Sampai tanggal" />
+                </x-filament::input.wrapper>
+                @if ($hasRange ?? false)
+                    <x-filament::button size="sm" color="gray" wire:click="clearDates">Sebulan penuh</x-filament::button>
+                @endif
+            </div>
+        @endif
+
         <div class="om-month">
-            <x-filament::icon-button icon="heroicon-m-chevron-left" color="gray" label="Bulan sebelumnya" wire:click="shiftMonth(-1)" />
-            <span class="om-month-label">{{ $monthLabel }}</span>
-            <x-filament::icon-button icon="heroicon-m-chevron-right" color="gray" label="Bulan berikutnya" wire:click="shiftMonth(1)" :disabled="! $canGoNext" />
+            <x-filament::icon-button icon="heroicon-m-chevron-left" color="gray" label="{{ ($hasRange ?? false) ? 'Periode' : 'Bulan' }} sebelumnya" wire:click="shiftMonth(-1)" />
+            <span class="om-month-label">{{ $periodLabel }}</span>
+            <x-filament::icon-button icon="heroicon-m-chevron-right" color="gray" label="{{ ($hasRange ?? false) ? 'Periode' : 'Bulan' }} berikutnya" wire:click="shiftMonth(1)" :disabled="! $canGoNext" />
         </div>
     </div>
 

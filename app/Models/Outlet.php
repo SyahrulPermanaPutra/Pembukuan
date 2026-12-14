@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OutletRole;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +21,7 @@ class Outlet extends Model
     use HasFactory;
 
     protected $fillable = [
-        'business_line_id', 'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours',
+        'business_line_id', 'name', 'code', 'pos_outlet_id', 'is_active', 'address', 'phone', 'opening_hours', 'operating_hours',
         'latitude', 'longitude', 'geofence_radius_m', 'leave_quota_per_day', 'pic_allowance', 'pic_employee_id', 'sort_order',
         'website_visible', 'website_area', 'website_photo_path', 'maps_url',
     ];
@@ -29,6 +30,7 @@ class Outlet extends Model
     {
         return [
             'is_active' => 'boolean',
+            'operating_hours' => 'array',
             'website_visible' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
@@ -110,6 +112,23 @@ class Outlet extends Model
     public function stationNeeds(): HasMany
     {
         return $this->hasMany(OutletStationNeed::class);
+    }
+
+    /**
+     * Jam buka pada tanggal itu dalam menit sejak 00:00 (tutup > 1440 = lewat tengah malam, jam sama = 24 jam).
+     * null = jam operasional hari itu tidak diisi.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public function operatingHoursOn(CarbonInterface $day): ?array
+    {
+        foreach ($this->operating_hours ?? [] as $row) {
+            if (in_array($day->dayOfWeekIso, array_map('intval', $row['days'] ?? []), true)) {
+                return OutletShift::minuteRange($row['open'], $row['close']);
+            }
+        }
+
+        return null;
     }
 
     /**

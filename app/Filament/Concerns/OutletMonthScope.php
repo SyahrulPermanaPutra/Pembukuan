@@ -80,6 +80,25 @@ trait OutletMonthScope
     }
 
     /**
+     * Rentang tanggal yang ditampilkan; bawaan sebulan penuh.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    protected function period(): array
+    {
+        return [$this->monthStart(), $this->monthStart()->endOfMonth()];
+    }
+
+    /** Data bar periode untuk view; halaman boleh menambah pemilihan tanggal ('pickDates'). */
+    protected function periodBar(): array
+    {
+        return [
+            'periodLabel' => $this->monthStart()->translatedFormat('F Y'),
+            'canGoNext' => $this->monthStart()->lessThan(now()->startOfMonth()),
+        ];
+    }
+
+    /**
      * Kartu ringkasan untuk outlet & bulan terpilih.
      *
      * @return list<array{label: string, value: string, color?: string}>
@@ -90,15 +109,15 @@ trait OutletMonthScope
     }
 
     /**
-     * Query dasar halaman (lini aktif) dibatasi outlet & bulan terpilih. Juga dipakai kartu ringkasan.
+     * Query dasar halaman (lini aktif) dibatasi outlet & periode terpilih. Juga dipakai kartu ringkasan.
      */
     protected function scopedQuery(): Builder
     {
-        $start = $this->monthStart();
+        [$start, $end] = $this->period();
 
         return static::getResource()::getEloquentQuery()
             ->when($this->outlet !== self::ALL_OUTLETS, fn (Builder $q) => $q->where($q->qualifyColumn('outlet_id'), (int) $this->outlet))
-            ->whereBetween($this->dateColumn, [$start->toDateString(), $start->endOfMonth()->toDateString()]);
+            ->whereBetween($this->dateColumn, [$start->toDateString(), $end->toDateString()]);
     }
 
     protected function getTableQuery(): Builder
@@ -111,8 +130,7 @@ trait OutletMonthScope
         return $schema->components([
             View::make('filament.components.outlet-month-bar')->viewData(fn () => [
                 'outlets' => $this->outletOptions(),
-                'monthLabel' => $this->monthStart()->translatedFormat('F Y'),
-                'canGoNext' => $this->monthStart()->lessThan(now()->startOfMonth()),
+                ...$this->periodBar(),
                 'stats' => $this->outletMonthStats(),
             ]),
             $this->getTabsContentComponent(),

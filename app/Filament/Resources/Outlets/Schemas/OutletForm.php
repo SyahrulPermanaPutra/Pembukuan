@@ -3,11 +3,14 @@
 namespace App\Filament\Resources\Outlets\Schemas;
 
 use App\Models\BusinessLine;
+use App\Support\IndonesianCalendar;
 use App\Support\PanelLine;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -83,6 +86,22 @@ class OutletForm
                             ->defaultItems(0)
                             ->addActionLabel('Tambah stasiun')
                             ->helperText('Mis. Bar 4, Kitchen 4, CS & Server 2. Stasiun yang tidak dicantumkan = hanya minimal per shift. Dipakai saat generate jadwal.'),
+                    ]),
+                Section::make('Jam operasional untuk jadwal')
+                    ->description('Saat generate, tiap stasiun dijaga minimal 1 orang selama jam buka, dari gabungan shift yang ada.')
+                    ->visible(fn (Get $get) => BusinessLine::find($get('business_line_id'))?->usesStations() ?? false)
+                    ->schema([
+                        Repeater::make('operating_hours')
+                            ->hiddenLabel()
+                            ->columns(2)
+                            ->schema([
+                                CheckboxList::make('days')->label('Hari')->options(IndonesianCalendar::DAYS)->columns(4)->required()->columnSpanFull(),
+                                TimePicker::make('open')->label('Buka')->seconds(false)->required(),
+                                TimePicker::make('close')->label('Tutup')->seconds(false)->required(),
+                            ])
+                            ->defaultItems(0)
+                            ->addActionLabel('Tambah jam')
+                            ->helperText('Tutup lebih awal dari buka = keesokan harinya (08:00–03:00). Jam sama = 24 jam (08:00–08:00). Hari yang tidak dicentang = jam buka tidak dijaga.'),
                     ]),
                 Section::make('Lokasi')
                     ->description('Dipakai untuk info jarak di portal karyawan dan geofence absensi.')
