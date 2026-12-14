@@ -98,11 +98,12 @@ class ScheduleEditor
      */
     public function setEmployeeDay(Employee $employee, string $date, ?string $code): void
     {
-        $code = trim((string) $code);
+        // Lembur bebas di kode shift mana pun; "CL + 1" = CL+1 dan "+ 1 CL" = 1+CL.
+        $code = preg_replace(['/\s*\+\s*/u', '/^\+(\d+(?:[.,]\d+)?)\s*(?=[^\d\s.,+])/u'], ['+', '$1+'], trim((string) $code));
         $parsed = null;
         if ($code !== '' && ! in_array(strtoupper($code), ['X', '-', '–'], true)) {
             if (! preg_match('/^(?:(\d+(?:[.,]\d+)?)\+)?([^+\s]+)(?:\+(\d+(?:[.,]\d+)?))?$/u', $code, $m)) {
-                throw ValidationException::withMessages(['code' => "Kode \"{$code}\" tidak dikenali. Contoh: OP, M4+1, 1+OP, atau X."]);
+                throw ValidationException::withMessages(['code' => "Kode \"{$code}\" tidak dikenali. Contoh: OP, CL+1, 1+CL, atau X."]);
             }
             $minutes = fn (?string $h) => $h === null || $h === '' ? 0 : max(0, min(720, (int) round((float) str_replace(',', '.', $h) * 60)));
             $parsed = ['shift' => $m[2], 'before' => $minutes($m[1] ?? null), 'after' => $minutes($m[3] ?? null)];

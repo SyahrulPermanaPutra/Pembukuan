@@ -40,7 +40,8 @@
               @php($color = $codes ? ($roster['shiftColors'][preg_replace('/^[\d,]+\+|\+[\d,]+$/', '', $codes[0])] ?? ['bg' => '#e5e7eb', 'fg' => '#111827']) : null)
               @if ($editable)
                 <td @class(['r-shift' => $codes, 'r-off' => ! $codes && isset($roster['generated'][$d['date']])]) @if ($color) style="background: {{ $color['bg'] }}; color: {{ $color['fg'] }}" @endif>
-                  <input class="cell-input" list="roster-shifts" value="{{ implode(' ', $codes) }}" autocomplete="off"
+                  {{-- wire:key ikut kode: setelah tersimpan sel menampilkan bentuk baku (ketik "+ 1 CL" -> 1+CL). --}}
+                  <input class="cell-input" wire:key="cell-{{ $row['employee']->id }}-{{ $d['date'] }}-{{ implode(' ', $codes) }}" list="roster-shifts" value="{{ implode(' ', $codes) }}" autocomplete="off"
                          placeholder="{{ isset($roster['generated'][$d['date']]) ? 'X' : '' }}"
                          data-r="{{ $rowIndex }}" data-c="{{ $loop->index }}"
                          aria-label="{{ $row['employee']->name }} {{ $d['date'] }}"
@@ -75,5 +76,5 @@
   @foreach ($roster['shiftColors'] as $name => $color)
     <span style="background: {{ $color['bg'] }}; color: {{ $color['fg'] }}">{{ $name }}</span>
   @endforeach
-  <span class="r-off">X = tidak masuk</span> · "M4+1" = lembur 1 jam sesudah shift, "1+OP" = 1 jam sebelum.
+  <span class="r-off">X = tidak masuk</span> · "CL+1" = lembur 1 jam sesudah shift, "1+CL" = 1 jam sebelum (bebas untuk semua kode shift).
 </p>

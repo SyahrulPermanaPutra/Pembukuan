@@ -61,7 +61,7 @@
             description="Generate jadwal bulan ini dulu di menu Siapkan Jadwal." />
     @elseif ($roster)
         <div wire:key="roster-{{ $gridVersion }}">
-        @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode shift langsung di sel (OP, CL, M4+1 = lembur 1 jam sesudah, 1+OP = sebelum; X / kosong = tidak masuk). Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif
+        @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode shift langsung di sel (OP, CL, M1, …; X / kosong = tidak masuk). Lembur bebas di semua kode: CL+1 = 1 jam sesudah, 1+CL atau +1 CL = 1 jam sebelum, 1+CL+2 = keduanya. Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif
         <x-schedule-roster :roster="$roster" :editable="$editable" />
         </div>
     @else
