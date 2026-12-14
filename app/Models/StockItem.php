@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Master barang stok (bahan baku, kemasan, dll), milik satu lini bisnis: semua outlet lini itu memakai
  * daftar barang yang sama. Saldonya per outlet ada di stock_levels.
- * daily_count = boleh dihitung fisik tiap hari dari form rekap (degan putihan & ijo).
+ * daily_count = boleh dihitung fisik tiap hari dari form rekap (degan putihan & ijo); tidak ikut opname mingguan.
  * can_waste = punya kolom Minus (rusak/susut) di form rekap.
  * recap_usage_required = Terpakai wajib diisi di setiap rekap (mis. Degan Utuh), kecuali barang otomatis POS.
  */
@@ -60,6 +60,15 @@ class StockItem extends Model
     public function scopeOrdered(Builder $query): Builder
     {
         return $query->orderBy('sort_order')->orderBy('name');
+    }
+
+    /**
+     * Barang yang dihitung di opname mingguan: barang hitung fisik harian (degan) tidak ikut,
+     * karena stok fisiknya sudah disetel lewat form rekap pada hari yang tidak tentu.
+     */
+    public function scopeWeeklyCounted(Builder $query): Builder
+    {
+        return $query->where('daily_count', false);
     }
 
     /**

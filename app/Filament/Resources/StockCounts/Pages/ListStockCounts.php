@@ -32,14 +32,14 @@ class ListStockCounts extends ListRecords
                 ->label('Opname oleh admin')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
                 ->modalHeading('Opname oleh admin')
-                ->modalDescription('Isi jumlah fisik semua barang aktif (0 bila habis). Stok outlet disetel ke angka ini dan selisihnya dicatat.')
+                ->modalDescription('Isi jumlah fisik semua barang aktif (0 bila habis), kecuali barang "Hitung harian" seperti degan yang dihitung lewat rekap. Stok outlet disetel ke angka ini dan selisihnya dicatat.')
                 ->schema(fn () => [
                     Grid::make(2)->schema([
                         Select::make('outlet_id')->label('Outlet')->options(Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id'))->required(),
                         DatePicker::make('count_date')->label('Tanggal opname')->default(today())->maxDate(today())->required(),
                     ]),
                     Grid::make(2)->schema(
-                        StockItem::active()->forLine(PanelLine::id())->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
+                        StockItem::active()->weeklyCounted()->forLine(PanelLine::id())->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
                             ->label("{$item->name} ({$item->unit})")->numeric()->minValue(0)->step(0.01)->required())->all()
                     ),
                     TextInput::make('note')->label('Catatan')->maxLength(255),

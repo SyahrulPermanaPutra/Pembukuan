@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Stok opname mingguan: karyawan menghitung fisik semua barang; selisih dengan catatan terlihat langsung.
+ * Stok opname mingguan: karyawan menghitung fisik semua barang (kecuali degan, dihitung di form rekap); selisih dengan catatan terlihat langsung.
  */
 class StockCountController extends Controller
 {
@@ -28,7 +28,8 @@ class StockCountController extends Controller
 
         return view('karyawan.stock.count', [
             'outlet' => $outlet,
-            'items' => StockItem::active()->forLine($outlet)->ordered()->get(),
+            'items' => StockItem::active()->weeklyCounted()->forLine($outlet)->ordered()->get(),
+            'dailyCounted' => StockItem::active()->forLine($outlet)->where('daily_count', true)->ordered()->pluck('name'),
             'isCountDay' => $schedule->isOpen($outlet),
             'isCatchUp' => $schedule->isCatchUp(),
             'lastCountDay' => $schedule->lastCountDay(),

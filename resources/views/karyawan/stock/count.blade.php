@@ -36,6 +36,9 @@
       <div class="flash flash-info">Opname susulan untuk {{ $countDayName }}, {{ $lastCountDay->translatedFormat('d M') }}.</div>
     @endif
     <p class="muted small" style="margin-top:0">Hitung langsung barang yang ada di outlet, lalu isi jumlahnya (isi 0 bila habis). Jumlah catatan sengaja tidak ditampilkan agar hitungan benar-benar dari fisik; selisihnya muncul setelah disimpan.</p>
+    @if ($dailyCounted->isNotEmpty())
+      <p class="muted small">Tidak perlu dihitung di sini: {{ $dailyCounted->implode(', ') }} (lewat hitung fisik di Rekap Pembukuan).</p>
+    @endif
     <form method="post" action="{{ route('karyawan.stock.count.store') }}" onsubmit="return confirm('Simpan hasil opname? Stok outlet akan disetel ke jumlah fisik ini.')">
       @csrf
       <input type="hidden" name="outlet_id" value="{{ $outlet->id }}">

@@ -62,7 +62,7 @@ class StockItemResource extends Resource
                     ->helperText('Dipakai untuk outlet yang belum punya batas minimum sendiri (saat barang/outlet baru dibuat).'),
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
                 Toggle::make('is_active')->label('Aktif (tampil di portal & opname)')->default(true)->inline(false),
-                Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan)')->default(false)->inline(false),
+                Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan; tidak ikut opname mingguan)')->default(false)->inline(false),
                 Toggle::make('can_waste')->label('Bisa minus/rusak/susut (kolom Minus di form rekap)')->default(false)->inline(false),
                 Toggle::make('recap_usage_required')->label('Terpakai wajib diisi di setiap rekap (mis. Degan Utuh)')->default(false)->inline(false),
             ]);

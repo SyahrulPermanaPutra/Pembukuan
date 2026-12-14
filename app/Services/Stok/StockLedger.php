@@ -258,7 +258,7 @@ class StockLedger
      */
     private function reverse(StockMovement $movement, string $auditAction, ?string $reason = null, ?Employee $keeper = null): void
     {
-        if ($this->countedAfter($movement->outlet_id, $movement->created_at)) {
+        if ($this->countedAfter($movement->outlet_id, $movement->stock_item_id, $movement->created_at)) {
             throw ValidationException::withMessages(['stock' => 'Outlet sudah opname setelah catatan ini dibuat.']);
         }
 
@@ -395,7 +395,7 @@ class StockLedger
     }
 
     /**
-     * Simpan hasil stok opname. Semua barang aktif wajib dihitung.
+     * Simpan hasil stok opname. Semua barang aktif wajib dihitung, kecuali barang hitung fisik harian (degan).
      * Opname dilakukan pagi sebelum buka (Jumat pagi = stok akhir Kamis malam); pemakaian shift hari itu
      * baru tercatat sesudahnya lewat rekap, jadi otomatis mengurangi dari hasil hitung fisik.
      *
@@ -404,7 +404,7 @@ class StockLedger
     public function submitCount(Outlet $outlet, CarbonInterface $date, array $physical, Employee|User $actor, ?string $note = null): StockCount
     {
         $this->ensureKeeper($actor, $outlet);
-        $itemIds = StockItem::active()->forLine($outlet)->pluck('id')->all();
+        $itemIds = StockItem::active()->weeklyCounted()->forLine($outlet)->pluck('id')->all();
         $missing = array_filter($itemIds, fn (int $id) => ! isset($physical[$id]) || $physical[$id] === '' || ! is_numeric($physical[$id]) || $physical[$id] < 0);
         if ($missing !== []) {
             throw ValidationException::withMessages(['items' => 'Isi jumlah fisik untuk semua barang (isi 0 bila habis).']);
@@ -662,9 +662,11 @@ class StockLedger
         }
     }
 
-    private function countedAfter(int $outletId, CarbonInterface $moment): bool
+    private function countedAfter(int $outletId, int $itemId, CarbonInterface $moment): bool
     {
-        return StockCount::where('outlet_id', $outletId)->where('created_at', '>=', $moment)->exists()
+        // opname hanya mengunci barang yang ikut dihitung (degan tidak ikut opname)
+        return StockCount::where('outlet_id', $outletId)->where('created_at', '>=', $moment)
+            ->whereHas('items', fn ($query) => $query->where('stock_item_id', $itemId))->exists()
             // hitung fisik harian (tanpa stock_count) juga mengunci catatan sebelumnya
             || StockMovement::where('outlet_id', $outletId)->where('type', StockMovementType::Count)
                 ->whereNull('stock_count_id')->where('created_at', '>=', $moment)->exists();
