@@ -5,12 +5,10 @@ namespace App\Filament\Pages;
 use App\Enums\ScheduleSlotStatus;
 use App\Enums\VisibilityMode;
 use App\Filament\Concerns\ManagerPageAccess;
-use App\Filament\Resources\ScheduleNotes\ScheduleNoteResource;
 use App\Models\AuditLog;
 use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
-use App\Models\ScheduleNote;
 use App\Models\ScheduleSlot;
 use App\Models\ScheduleVisibility;
 use App\Services\Jadwal\ScheduleCsvExporter;
@@ -193,8 +191,6 @@ class ScheduleOverview extends Page
             'outlets' => Outlet::active()->forLine($line)->ordered()->pluck('name', 'id'),
             'presets' => IndonesianCalendar::weekPresets($this->year, $this->month),
             'visibility' => ScheduleVisibility::forMonth($this->year, $this->month, $line),
-            'noteCount' => ScheduleNote::query()->whereBetween('date', [$grid['from'], $grid['to']])->forLine($line)->count(),
-            'notesUrl' => ScheduleNoteResource::getUrl('index'),
             'editable' => PanelAccess::canWrite(),
             'employeeOptions' => Employee::active()->forLine($line)->orderBy('code')->pluck('name', 'code'),
         ];
@@ -253,7 +249,7 @@ class ScheduleOverview extends Page
                 ->color('danger')
                 ->requiresConfirmation()
                 ->modalHeading(fn () => 'Hapus jadwal '.$this->line()->name.' '.IndonesianCalendar::monthName($this->month).' '.$this->year.'?')
-                ->modalDescription('Semua slot & catatan generate bulan ini (termasuk edit manual) dihapus dan jadwal disembunyikan dari karyawan. Request karyawan tetap tersimpan. Setelah itu karyawan bisa mengisi request lagi bila periode request dibuka, dan jadwal digenerate otomatis saat periode ditutup.')
+                ->modalDescription('Semua slot bulan ini (termasuk edit manual) dihapus dan jadwal disembunyikan dari karyawan. Request karyawan tetap tersimpan. Setelah itu karyawan bisa mengisi request lagi bila periode request dibuka, dan jadwal digenerate otomatis saat periode ditutup.')
                 ->modalSubmitActionLabel('Ya, hapus')
                 ->action(function (ScheduleEditor $editor) {
                     try {

@@ -49,12 +49,9 @@
             @if ($visibility->mode === \App\Enums\VisibilityMode::Range)
                 Karyawan hanya melihat {{ $visibility->date_from?->translatedFormat('d M') }} s/d {{ $visibility->date_to?->translatedFormat('d M Y') }}.
             @elseif ($visibility->mode === \App\Enums\VisibilityMode::Hidden)
-                Karyawan melihat pesan "belum dipublikasikan"; jadwal & catatan hanya terlihat di panel.
+                Karyawan melihat pesan "belum dipublikasikan"; jadwal hanya terlihat di panel.
             @else
                 Seluruh bulan terlihat oleh karyawan.
-            @endif
-            @if ($noteCount)
-                · <a href="{{ $notesUrl }}" style="text-decoration:underline">{{ $noteCount }} catatan generate</a> pada periode ini.
             @endif
         </x-slot>
     </x-filament::callout>

@@ -49,9 +49,8 @@
                 <li>Slot sisa diisi parttime yang me-request shift itu: hindari bentrok KRS → tim sendiri → tim sekunder → tim lain → yang paling sedikit dapat shift.</li>
                 <li>Slot yang masih kurang diisi parttime tanpa request, lalu yang libur-nya ditolak kuota.</li>
                 <li>Shift Middle (otomatis) diisi dari karyawan yang masih free.</li>
-                <li>Sisa slot kosong, request tak terpenuhi, dan karyawan belum dipetakan dicatat di Catatan Generate.</li>
             </ol>
-            <p style="margin-top:.75rem"><strong>Lini berstasiun (cafe):</strong> kebutuhan tiap stasiun per shift (Outlet → Shift) diisi dari karyawan stasiun itu yang me-request shift tsb (slot paling sedikit kandidat lebih dulu; hindari bentrok KRS → yang paling sedikit dapat shift), lalu dari karyawan stasiun itu tanpa request. Karyawan tanpa stasiun tidak dijadwalkan. Bila jam operasional outlet diisi, tiap stasiun dijaga minimal 1 orang selama buka: dari yang me-request dulu, lalu dari karyawan tanpa request. Jeda antar shift minimal 7 jam (mis. CL tidak disambung OP besoknya). Jam buka yang tetap kosong dicatat di Catatan Generate.</p>
+            <p style="margin-top:.75rem"><strong>Lini berstasiun (cafe):</strong> kebutuhan tiap stasiun per shift (Outlet → Shift) diisi dari karyawan stasiun itu yang me-request shift tsb (slot paling sedikit kandidat lebih dulu; hindari bentrok KRS → yang paling sedikit dapat shift), lalu dari karyawan stasiun itu tanpa request. Karyawan tanpa stasiun tidak dijadwalkan. Bila jam operasional outlet diisi, tiap stasiun dijaga minimal 1 orang selama buka: dari yang me-request dulu, lalu dari karyawan tanpa request. Jeda antar shift minimal 7 jam (mis. CL tidak disambung OP besoknya).</p>
         </x-filament::section>
 
             <div style="display:flex; flex-wrap:wrap; gap:.75rem; align-items:center">

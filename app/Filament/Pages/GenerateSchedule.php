@@ -211,7 +211,7 @@ class GenerateSchedule extends Page
             ->requiresConfirmation()
             ->modalHeading('Generate jadwal?')
             ->modalDescription(fn () => ($this->period()?->isOpenAt(now()) ? 'Jendela request bulan ini MASIH DIBUKA: request yang masuk setelah ini tidak ikut. ' : '').($this->existingSlots() > 0
-                ? 'Jadwal & catatan bulan ini yang sudah ada (termasuk edit manual & request dadakan) akan DIHAPUS dan disusun ulang.'
+                ? 'Jadwal bulan ini yang sudah ada (termasuk edit manual & request dadakan) akan DIHAPUS dan disusun ulang.'
                 : 'Jadwal akan disusun dari request karyawan dan pemetaan tim.'))
             ->action(function (ScheduleGenerator $generator) {
                 $data = $this->form->getState();
@@ -223,7 +223,7 @@ class GenerateSchedule extends Page
 
                 Notification::make()
                     ->title('Jadwal '.IndonesianCalendar::monthName((int) $data['month'])." {$data['year']} berhasil digenerate")
-                    ->body("{$result['slots']} slot terisi/kosong, {$result['notes']} catatan (cek menu Catatan Generate).")
+                    ->body("{$result['slots']} slot terisi/kosong.")
                     ->success()
                     ->send();
 

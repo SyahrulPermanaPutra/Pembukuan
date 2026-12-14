@@ -19,7 +19,7 @@ use Throwable;
  * - Hanya bulan yang jendelanya sudah tutup, belum lewat, dan lini itu belum punya jadwal sama sekali
  *   (jadwal yang sudah digenerate/diedit admin tidak pernah ditimpa).
  * - Hasilnya disembunyikan dari karyawan (visibilitas "Sembunyikan") sampai admin meninjau
- *   Catatan Generate dan mempublikasikannya di Lihat Jadwal.
+ *   dan mempublikasikannya di Lihat Jadwal.
  * Di hosting cPanel jalankan dari Cron Jobs tiap jam:
  *   php ~/ops/artisan jadwal:auto-generate
  */
