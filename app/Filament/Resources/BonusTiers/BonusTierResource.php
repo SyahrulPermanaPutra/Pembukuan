@@ -49,7 +49,10 @@ class BonusTierResource extends Resource
         return $schema
             ->columns(2)
             ->components([
-                Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id()))->placeholder('Semua outlet')
+                Select::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id()))
+                    // Tingkat "Semua outlet" berlaku ke semua lini: hanya owner.
+                    ->required(fn (): bool => ! PanelAccess::isOwner())
+                    ->placeholder(fn (): string => PanelAccess::isOwner() ? 'Semua outlet' : 'Pilih outlet')
                     ->helperText('Bila sebuah outlet punya tingkat sendiri, tingkat "semua outlet" tidak dipakai untuk outlet itu.'),
                 Toggle::make('is_active')->label('Aktif')->default(true)->inline(false),
                 TextInput::make('min_sales')->label('Total transaksi shift minimal')->numeric()->minValue(0)->prefix('Rp')->required(),
@@ -67,7 +70,7 @@ class BonusTierResource extends Resource
                 TextColumn::make('outlet.name')->label('Outlet')->placeholder('Semua outlet'),
                 TextColumn::make('min_sales')->label('Transaksi ≥')->money('IDR', decimalPlaces: 0),
                 TextColumn::make('amount')->label('Bonus / orang')->money('IDR', decimalPlaces: 0),
-                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (BonusTier $record): bool => ! auth()->user()->can('update', $record))->label('Aktif'),
             ])
             ->filters([
                 SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),

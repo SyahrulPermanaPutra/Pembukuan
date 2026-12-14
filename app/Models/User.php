@@ -83,7 +83,7 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * Admin / owner (akses penuh) atau manajer (lihat saja).
+     * Admin / owner (akses penuh) atau manajer (dibatasi halaman & lini).
      */
     public function canViewPanel(): bool
     {

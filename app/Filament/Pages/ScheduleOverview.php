@@ -241,7 +241,7 @@ class ScheduleOverview extends Page
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->action(fn (ScheduleCsvExporter $exporter): StreamedResponse => $exporter->download($this->year, $this->month, $this->outletFilter(), $this->dateFrom, $this->dateTo, $this->line())),
             Action::make('generate')
-                ->authorize(fn (): bool => PanelAccess::canWrite())
+                ->authorize(fn (): bool => GenerateSchedule::canAccess())
                 ->label('Generate')
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')

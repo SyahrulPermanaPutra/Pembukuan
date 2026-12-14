@@ -5,6 +5,7 @@ namespace App\Filament\Resources\BusinessLines;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\BusinessLines\Pages\ManageBusinessLines;
 use App\Models\BusinessLine;
+use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,6 +18,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
@@ -89,6 +91,14 @@ class BusinessLineResource extends Resource
                     ->disabled(fn (BusinessLine $record) => $record->isDefault() || $record->outlets()->exists() || $record->employees()->exists())
                     ->tooltip('Lini bawaan, atau masih punya outlet / karyawan, tidak bisa dihapus.'),
             ]);
+    }
+
+    /**
+     * Manajer hanya melihat & mengubah lini yang diizinkan admin.
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereKey(array_keys(PanelLine::options()));
     }
 
     public static function getPages(): array

@@ -81,7 +81,7 @@ Satu instalasi dan satu database melayani beberapa lini bisnis dengan aturan ker
 ### Lainnya
 - **Keamanan akun**: login karyawan dengan kode + PIN (minimal 6 digit, penguncian saat percobaan gagal, ganti PIN lewat persetujuan admin),
   peringatan selama kredensial bawaan belum diganti, log login, dan **audit log** semua aksi admin & karyawan.
-- **Akses manajer granular**: admin memilih halaman dan lini bisnis yang boleh dilihat tiap manajer. Manajer hanya bisa membaca.
+- **Akses manajer granular**: admin memilih halaman dan lini bisnis yang boleh diakses tiap manajer. Manajer bisa mengubah data di sana, kecuali pembukuan (hanya krosscek), akun login, dan pengaturan gaji yang berlaku ke semua lini.
 - **Website publik** (opsional) berisi daftar outlet, jam buka, dan status buka/tutup yang dikelola dari panel.
 
 ---
@@ -91,7 +91,7 @@ Satu instalasi dan satu database melayani beberapa lini bisnis dengan aturan ker
 | Peran | Akses |
 | --- | --- |
 | **Owner / Admin** | Panel admin penuh untuk semua lini |
-| **Manajer** | Panel hanya-baca (halaman & lini yang diizinkan) + krosscek rekap |
+| **Manajer** | Ubah data di halaman & lini yang diizinkan; pembukuan hanya krosscek; akun login hanya lihat |
 | **Karyawan** | Portal mobile: absen, rekap, request & lihat jadwal, KRS, slip gaji |
 | **Penanggung jawab stok** | Karyawan dengan menu Stok untuk outlet tanggung jawabnya |
 

@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Pengajuan perubahan jadwal di luar jendela request (pengganti request dadakan otomatis).
  * Tukar shift sehari-hari diatur sendiri lewat WhatsApp; pengajuan ini adalah informasi resmi ke admin
- * untuk menyesuaikan jadwal. Hanya admin yang memutuskan; pengganti diusulkan dengan aturan yang sama
+ * untuk menyesuaikan jadwal. Admin atau manajer yang memutuskan; pengganti diusulkan dengan aturan yang sama
  * seperti generator dan bisa diganti admin.
  */
 class ShiftChangeService
@@ -60,11 +60,11 @@ class ShiftChangeService
     }
 
     /**
-     * Hanya admin yang memutuskan pengajuan perubahan.
+     * Akun panel (admin / manajer) yang memutuskan pengajuan perubahan.
      */
     public function canDecide(User $decider, ShiftChangeRequest $request): bool
     {
-        return $decider->isAdmin();
+        return $decider->canViewPanel();
     }
 
     /**

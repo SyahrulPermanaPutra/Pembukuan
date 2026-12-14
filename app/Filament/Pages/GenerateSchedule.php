@@ -27,7 +27,7 @@ use UnitEnum;
  * Siapkan Jadwal: satu halaman untuk menyiapkan jadwal sebulan satu lini bisnis, berurutan:
  *  1. jendela request karyawan (request_periods), 2. kuota libur per hari, 3. generate, lalu buka Lihat Jadwal.
  * Generate memakai request karyawan + pemetaan tim (lini berstasiun: kebutuhan per stasiun).
- * Manajer hanya melihat; semua tombol dan isian hanya untuk admin.
+ * Tombol dan isian untuk admin dan manajer yang boleh membuka halaman ini.
  */
 class GenerateSchedule extends Page
 {

@@ -24,7 +24,7 @@ class UserForm
         return $schema
             ->components([
                 Section::make('Akun')
-                    ->description('Akun username/password untuk panel ini: admin / owner (akses penuh) atau manajer (hanya melihat). Karyawan memakai kode + PIN (menu Karyawan).')
+                    ->description('Akun username/password untuk panel ini: admin / owner (akses penuh) atau manajer (sesuai halaman yang dicentang). Karyawan memakai kode + PIN (menu Karyawan).')
                     ->columns(2)
                     ->schema([
                         TextInput::make('name')->label('Nama')->required()->maxLength(100),
@@ -40,7 +40,7 @@ class UserForm
                         Select::make('role')->label('Peran')->options(UserRole::class)->default(UserRole::Admin->value)->required()->live()
                             // Akun sendiri tidak bisa diturunkan perannya (cegah owner terkunci dari panel).
                             ->disabled(fn (?User $record) => $record?->is(auth()->user()) ?? false)
-                            ->helperText('Manajer hanya bisa melihat (tidak bisa mengubah data), sebatas halaman & lini bisnis yang dicentang di bawah.'),
+                            ->helperText('Manajer bisa mengubah data di halaman & lini bisnis yang dicentang di bawah. Pembukuan: hanya krosscek & catatan. Akun Login, upah per shift, potongan telat, dan bonus "Semua outlet": hanya melihat.'),
                         Toggle::make('is_active')->label('Aktif')->default(true)
                             // Akun sendiri tidak bisa dinonaktifkan (cegah owner terkunci dari panel).
                             ->disabled(fn (?User $record) => $record?->is(auth()->user()) ?? false),
@@ -50,7 +50,7 @@ class UserForm
                     ->visible($isManager)
                     ->schema([
                         CheckboxList::make('business_line_ids')
-                            ->label('Lini bisnis yang boleh dilihat')
+                            ->label('Lini bisnis yang boleh diakses')
                             ->options(fn () => BusinessLine::options())
                             ->default(fn () => array_map('strval', array_keys(BusinessLine::options())))
                             // Kolom null (akun lama) = semua lini. Filament sudah mengubah null jadi [], jadi baca dari record.

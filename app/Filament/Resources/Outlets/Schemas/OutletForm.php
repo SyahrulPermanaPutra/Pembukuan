@@ -24,7 +24,7 @@ class OutletForm
                     ->schema([
                         Select::make('business_line_id')
                             ->label('Lini bisnis')
-                            ->options(fn () => BusinessLine::options())
+                            ->options(fn () => PanelLine::options())
                             ->default(fn () => PanelLine::id())
                             ->required()
                             ->live()

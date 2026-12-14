@@ -67,7 +67,7 @@ class LatePenaltyRuleResource extends Resource
                 TextColumn::make('min_minutes')->label('Telat ≥')->suffix(' menit'),
                 TextColumn::make('amount')->label('Potongan')->money('IDR', decimalPlaces: 0)
                     ->suffix(fn (LatePenaltyRule $r) => $r->per_minute ? ' / menit' : ' / kejadian'),
-                ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
+                ToggleColumn::make('is_active')->disabled(fn (): bool => ! PanelAccess::isOwner())->label('Aktif'),
             ])
             ->recordActions([
                 EditAction::make(),

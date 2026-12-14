@@ -19,7 +19,7 @@ class SyncPosAction
     public static function make(): Action
     {
         return Action::make('syncPos')
-            ->authorize(fn (BookkeepingEntry $record): bool => PanelAccess::canWrite() && ! $record->isPayrollLocked())
+            ->authorize(fn (BookkeepingEntry $record): bool => PanelAccess::isOwner() && ! $record->isPayrollLocked())
             ->visible(fn (BookkeepingEntry $record): bool => PosSales::isEnabledFor($record->outlet))
             ->label('Ambil dari POS')
             ->icon(Heroicon::OutlinedArrowPath)

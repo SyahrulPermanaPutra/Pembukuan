@@ -4,7 +4,6 @@ namespace App\Filament\Resources\Employees\Schemas;
 
 use App\Filament\Pages\StockKeepers;
 use App\Filament\Pages\TeamMapping;
-use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Station;
 use App\Rules\SecurePin;
@@ -42,7 +41,7 @@ class EmployeeForm
                         TextInput::make('name')->label('Nama')->required()->maxLength(100),
                         Select::make('business_line_id')
                             ->label('Lini bisnis')
-                            ->options(fn () => BusinessLine::options())
+                            ->options(fn () => PanelLine::options())
                             ->default(fn () => PanelLine::id())
                             ->required()
                             ->live()

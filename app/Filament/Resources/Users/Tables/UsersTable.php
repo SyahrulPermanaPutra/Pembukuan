@@ -29,7 +29,7 @@ class UsersTable
                 EditAction::make(),
                 // Sama dengan `php artisan session:revoke`: mis. perangkat admin hilang.
                 Action::make('revokeSessions')
-                    ->authorize(fn (): bool => PanelAccess::canWrite())
+                    ->authorize(fn (): bool => PanelAccess::isOwner())
                     ->label('Putus sesi')
                     ->icon(Heroicon::OutlinedArrowPath)
                     ->color('danger')

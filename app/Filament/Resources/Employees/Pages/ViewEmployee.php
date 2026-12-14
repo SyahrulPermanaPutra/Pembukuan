@@ -6,7 +6,7 @@ use App\Filament\Resources\Employees\EmployeeResource;
 use Filament\Resources\Pages\ViewRecord;
 
 /**
- * Detail karyawan (lihat saja) untuk manajer.
+ * Detail karyawan (lihat saja).
  */
 class ViewEmployee extends ViewRecord
 {

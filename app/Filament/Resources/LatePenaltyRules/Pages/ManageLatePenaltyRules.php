@@ -22,7 +22,7 @@ class ManageLatePenaltyRules extends ManageRecords
     {
         return [
             Action::make('since')
-                ->authorize(fn (): bool => PanelAccess::canWrite())
+                ->authorize(fn (): bool => PanelAccess::isOwner())
                 ->label(fn () => Setting::lateFromAttendanceSince() ? 'Absen dihitung mulai '.Carbon::parse(Setting::lateFromAttendanceSince())->translatedFormat('d M Y') : 'Absen dihitung: semua')
                 ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                 ->color('gray')

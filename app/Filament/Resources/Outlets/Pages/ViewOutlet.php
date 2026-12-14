@@ -6,7 +6,7 @@ use App\Filament\Resources\Outlets\OutletResource;
 use Filament\Resources\Pages\ViewRecord;
 
 /**
- * Detail outlet & shift-nya (lihat saja) untuk manajer.
+ * Detail outlet & shift-nya (lihat saja).
  */
 class ViewOutlet extends ViewRecord
 {

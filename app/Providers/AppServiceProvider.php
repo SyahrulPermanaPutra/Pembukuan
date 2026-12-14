@@ -26,6 +26,8 @@ use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\Policies\BonusTierPolicy;
+use App\Policies\OwnerRecordPolicy;
 use App\Policies\PanelRecordPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -55,18 +57,25 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Semua model yang tampil di panel admin: admin boleh semuanya, manajer hanya melihat.
+     * Semua model yang tampil di panel admin: admin & manajer boleh mengubah,
+     * kecuali pembukuan, akun login, potongan telat, dan log (hanya admin; manajer melihat).
      */
     private function configurePanelPolicies(): void
     {
         foreach ([
-            Attendance::class, AuditLog::class, BonusTier::class, BookkeepingEntry::class, BookkeepingEntryEmployee::class, BusinessLine::class,
-            Employee::class, LatePenaltyRule::class, LoginLog::class, Outlet::class, OutletShift::class, OutletShiftStation::class, PayrollAdjustment::class, PinChangeRequest::class,
+            Attendance::class, BusinessLine::class,
+            Employee::class, Outlet::class, OutletShift::class, OutletShiftStation::class, PayrollAdjustment::class, PinChangeRequest::class,
             RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
-            StockLevel::class, StockMovement::class, StockTransfer::class, Station::class, User::class,
+            StockLevel::class, StockMovement::class, StockTransfer::class, Station::class,
         ] as $model) {
             Gate::policy($model, PanelRecordPolicy::class);
         }
+
+        foreach ([BookkeepingEntry::class, BookkeepingEntryEmployee::class, User::class, LatePenaltyRule::class, AuditLog::class, LoginLog::class] as $model) {
+            Gate::policy($model, OwnerRecordPolicy::class);
+        }
+
+        Gate::policy(BonusTier::class, BonusTierPolicy::class);
 
         // Komentar: owner & manajer sama-sama boleh menulis.
     }

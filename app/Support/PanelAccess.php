@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 /**
- * Hak akses panel admin. Manajer hanya bisa melihat (semua aksi yang mengubah data hanya untuk admin / owner),
- * dan hanya membuka halaman yang dicentang admin di Akun Login (canOpen).
+ * Hak akses panel admin. Manajer bisa mengubah data seperti owner, sebatas halaman yang dicentang admin
+ * di Akun Login (canOpen). Pengecualian isOwner(): pembukuan (manajer hanya krosscek), akun login,
+ * dan pengaturan gaji yang berlaku ke semua lini (upah per shift, potongan telat, bonus "Semua outlet").
  */
 final class PanelAccess
 {
@@ -27,6 +28,16 @@ final class PanelAccess
     ];
 
     public static function canWrite(): bool
+    {
+        $user = Auth::guard('web')->user();
+
+        return $user instanceof User && $user->canViewPanel();
+    }
+
+    /**
+     * Khusus admin / owner: mengubah pembukuan, akun login, dan pengaturan gaji semua lini.
+     */
+    public static function isOwner(): bool
     {
         $user = Auth::guard('web')->user();
 

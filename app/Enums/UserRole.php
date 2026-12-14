@@ -7,7 +7,8 @@ use Filament\Support\Contracts\HasLabel;
 /**
  * Peran akun login berbasis username/password (tabel users):
  *  - Admin   : owner, akses penuh panel.
- *  - Manager : dashboard & menu sama dengan owner, tetapi hanya melihat (tanpa hak ubah).
+ *  - Manager : bisa mengubah seperti owner di halaman & lini yang dicentang admin, kecuali pembukuan (hanya krosscek)
+ *              dan akun login (hanya melihat).
  * Karyawan TIDAK memakai tabel ini: mereka login dengan kode + PIN (guard "employee").
  */
 enum UserRole: string implements HasLabel
@@ -20,7 +21,7 @@ enum UserRole: string implements HasLabel
     {
         return match ($this) {
             self::Admin => 'Admin / Owner',
-            self::Manager => 'Manajer (lihat saja)',
+            self::Manager => 'Manajer',
         };
     }
 

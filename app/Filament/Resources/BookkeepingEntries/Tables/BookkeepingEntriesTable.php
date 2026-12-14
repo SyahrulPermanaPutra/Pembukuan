@@ -97,7 +97,7 @@ class BookkeepingEntriesTable
                 SyncPosAction::make(),
                 // Rekap pada tanggal yang gajinya sudah dibayar terkunci.
                 EditAction::make()->hidden(fn (BookkeepingEntry $record) => $record->isPayrollLocked()),
-                ViewAction::make()->visible(fn (BookkeepingEntry $record) => PanelAccess::isReadOnly() || $record->isPayrollLocked()),
+                ViewAction::make()->visible(fn (BookkeepingEntry $record) => ! PanelAccess::isOwner() || $record->isPayrollLocked()),
             ])
             ->toolbarActions([
                 ApproveAction::bulk(),

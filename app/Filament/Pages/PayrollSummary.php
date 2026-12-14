@@ -154,7 +154,7 @@ class PayrollSummary extends Page
     {
         return [
             Action::make('shiftRate')
-                ->authorize(fn (): bool => PanelAccess::canWrite())
+                ->authorize(fn (): bool => PanelAccess::isOwner())
                 ->label('Atur upah per shift')
                 ->icon(Heroicon::OutlinedBanknotes)
                 ->color('gray')
