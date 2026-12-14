@@ -6,6 +6,7 @@ use App\Enums\StockMovementType;
 use App\Enums\StockTransferStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Karyawan\Concerns\SelectsStockOutlet;
+use App\Http\Requests\Karyawan\AdjustStockRequest;
 use App\Http\Requests\Karyawan\StoreStockMovementRequest;
 use App\Models\Outlet;
 use App\Models\StockItem;
@@ -22,7 +23,7 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Stok outlet di portal karyawan (PIC): ringkasan dan barang masuk. Pemakaian diisi petugas di form rekap shift.
+ * Stok outlet di portal karyawan (PIC): ringkasan, barang masuk, atur stok, dan riwayat. Pemakaian diisi petugas di form rekap shift.
  */
 class StockController extends Controller
 {
@@ -68,6 +69,48 @@ class StockController extends Controller
 
         return redirect()->route('karyawan.stock.index', ['outlet' => $outlet->id])
             ->with('status', "{$type->label()} {$count} barang tersimpan.");
+    }
+
+    /**
+     * Form atur stok satu barang (koreksi oleh PIC).
+     */
+    public function edit(Request $request, StockItem $stockItem): View
+    {
+        $outlet = $this->stockOutlet($request);
+        abort_unless($stockItem->is_active && $stockItem->business_line_id === $outlet->business_line_id, 404);
+
+        return view('karyawan.stock.edit', [
+            'outlet' => $outlet,
+            'item' => $stockItem,
+            'quantity' => StockLevel::where('outlet_id', $outlet->id)->where('stock_item_id', $stockItem->id)->value('quantity') ?? 0,
+        ]);
+    }
+
+    public function update(AdjustStockRequest $request, StockItem $stockItem, StockLedger $ledger): RedirectResponse
+    {
+        $outlet = Outlet::findOrFail($request->integer('outlet_id'));
+        $ledger->adjustByKeeper($outlet, $stockItem, (float) $request->validated('quantity'), $request->user('employee'), $request->validated('reason'));
+
+        return redirect()->route('karyawan.stock.index', ['outlet' => $outlet->id])
+            ->with('status', "Stok {$stockItem->name} diperbarui dan dilaporkan ke admin.");
+    }
+
+    /**
+     * Buku stok outlet: semua pergerakan, terbaru dulu, bisa disaring per jenis.
+     */
+    public function history(Request $request): View
+    {
+        $outlet = $this->stockOutlet($request);
+        $type = StockMovementType::tryFrom($request->string('type')->value());
+
+        return view('karyawan.stock.history', [
+            'outlet' => $outlet,
+            'type' => $type,
+            'movements' => StockMovement::with(['item', 'employee', 'user', 'outletShift'])
+                ->where('outlet_id', $outlet->id)
+                ->when($type, fn ($query) => $query->where('type', $type))
+                ->latest()->latest('id')->simplePaginate(30)->withQueryString(),
+        ]);
     }
 
     /**

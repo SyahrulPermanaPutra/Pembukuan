@@ -41,7 +41,7 @@
     <p class="muted">Belum ada barang stok. Hubungi admin.</p>
   @else
     <table class="data-table">
-      <thead><tr><th>Barang</th><th class="num">Stok</th><th></th></tr></thead>
+      <thead><tr><th>Barang</th><th class="num">Stok</th><th></th><th></th></tr></thead>
       <tbody>
         @foreach ($levels as $row)
           @php($level = $row['level'])
@@ -50,6 +50,7 @@
             <td class="num">{{ $q($level?->quantity ?? 0) }} {{ $row['item']->unit }}</td>
             <td>@if ($level?->isLow())<span class="badge badge-danger">Menipis</span>@endif
               @if (\App\Services\Stok\AutoUsage::covers($row['item'], $outlet))<span class="badge badge-muted">Otomatis POS</span>@endif</td>
+            <td class="num"><a class="btn btn-outline btn-sm" href="{{ route('karyawan.stock.edit', [$row['item'], 'outlet' => $outlet->id]) }}" aria-label="Atur stok {{ $row['item']->name }}">Atur</a></td>
           </tr>
         @endforeach
       </tbody>
@@ -73,7 +74,7 @@
             <td>{{ $m->actorLabel() }}</td>
             <td>
               @if ($m->employee_id === $employee->id)
-                <form method="post" action="{{ route('karyawan.stock.destroy', $m) }}" onsubmit="return confirm('Batalkan catatan ini?')">
+                <form method="post" action="{{ route('karyawan.stock.destroy', $m) }}" onsubmit="return confirm('Batalkan catatan ini? Pembatalan dilaporkan ke admin.')">
                   @csrf @method('DELETE')
                   <button class="btn btn-danger btn-sm" type="submit">Batal</button>
                 </form>

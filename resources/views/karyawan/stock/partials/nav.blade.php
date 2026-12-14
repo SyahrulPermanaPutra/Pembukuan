@@ -12,6 +12,7 @@
 <nav class="subnav" aria-label="Menu stok">
   <a href="{{ route('karyawan.stock.index') }}" @class(['active' => request()->routeIs('karyawan.stock.index')])>Ringkasan</a>
   <a href="{{ route('karyawan.stock.in') }}" @class(['active' => request()->routeIs('karyawan.stock.in')])>Barang masuk</a>
+  <a href="{{ route('karyawan.stock.history') }}" @class(['active' => request()->routeIs('karyawan.stock.history')])>Riwayat</a>
   <a href="{{ route('karyawan.stock.transfers') }}" @class(['active' => request()->routeIs('karyawan.stock.transfers')])>Transfer</a>
   <a href="{{ route('karyawan.stock.count') }}" @class(['active' => request()->routeIs('karyawan.stock.count')])>Opname</a>
   @if (app(\App\Services\Stok\DeganDailyRecap::class)->allowedFor(auth('employee')->user()))

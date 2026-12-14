@@ -2,6 +2,7 @@
 
 namespace App\Services\Stok;
 
+use App\Enums\StockEditAction;
 use App\Enums\StockMovementType;
 use App\Enums\StockTransferStatus;
 use App\Models\AuditLog;
@@ -10,6 +11,7 @@ use App\Models\Outlet;
 use App\Models\OutletShift;
 use App\Models\ScheduleSlot;
 use App\Models\StockCount;
+use App\Models\StockEdit;
 use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
@@ -35,6 +37,8 @@ use Illuminate\Validation\ValidationException;
  *  - Barang pemakaian otomatis (config stok.auto_usage) hanya dicatat sistem dari penjualan POS
  *    per shift saat rekap dikirim (recordShiftAutomaticUsage), bukan oleh PIC; boleh membuat saldo minus
  *    (tanda barang masuk belum dicatat).
+ *  - PIC boleh menyetel stok (adjustByKeeper) dan membatalkan catatannya (cancel); keduanya selalu
+ *    membuat StockEdit agar admin diberi tahu.
  */
 class StockLedger
 {
@@ -233,7 +237,7 @@ class StockLedger
         if (! $allowed) {
             throw ValidationException::withMessages(['stock' => 'Catatan ini tidak bisa dibatalkan.']);
         }
-        $this->reverse($movement, 'stock_cancelled');
+        $this->reverse($movement, 'stock_cancelled', keeper: $employee);
     }
 
     /**
@@ -252,13 +256,13 @@ class StockLedger
     /**
      * Hapus catatan dan kembalikan saldonya, dalam satu transaksi.
      */
-    private function reverse(StockMovement $movement, string $auditAction, ?string $reason = null): void
+    private function reverse(StockMovement $movement, string $auditAction, ?string $reason = null, ?Employee $keeper = null): void
     {
         if ($this->countedAfter($movement->outlet_id, $movement->created_at)) {
             throw ValidationException::withMessages(['stock' => 'Outlet sudah opname setelah catatan ini dibuat.']);
         }
 
-        DB::transaction(function () use ($movement, $auditAction, $reason) {
+        DB::transaction(function () use ($movement, $auditAction, $reason, $keeper) {
             // Kunci & baca ulang: dua permintaan bersamaan (double tap) tidak boleh mengembalikan stok dua kali.
             $movement = StockMovement::whereKey($movement->id)->lockForUpdate()->first();
             if ($movement === null) {
@@ -268,7 +272,12 @@ class StockLedger
             if ($level->quantity - $movement->quantity < 0) {
                 throw ValidationException::withMessages(['stock' => 'Stok sudah terpakai, catatan barang masuk ini tidak bisa dibatalkan.']);
             }
-            $level->update(['quantity' => round($level->quantity - $movement->quantity, 2)]);
+            $before = $level->quantity;
+            $level->update(['quantity' => round($before - $movement->quantity, 2)]);
+            if ($keeper !== null) {
+                $this->reportEdit($level, StockEditAction::Cancelled, $before, $keeper,
+                    "{$movement->type->label()} ".Quantity::signed($movement->quantity)." {$level->item->unit} dicatat {$movement->created_at->format('H:i')}");
+            }
             AuditLog::record($auditAction, "stock_movement:{$movement->id}", trim("{$movement->type->value} {$movement->quantity} {$reason}"));
             $movement->delete();
         });
@@ -343,6 +352,46 @@ class StockLedger
             }
             AuditLog::record('stock_adjusted', "stock_level:{$level->id}", "{$before} → {$quantity}");
         });
+    }
+
+    /**
+     * PIC menyetel stok satu barang outletnya ke jumlah sebenarnya, seperti adjust() milik admin,
+     * tetapi wajib beralasan dan selalu dilaporkan ke admin.
+     */
+    public function adjustByKeeper(Outlet $outlet, StockItem $item, float $quantity, Employee $keeper, string $reason): void
+    {
+        $this->ensureKeeper($keeper, $outlet);
+        if (! $item->is_active || $item->business_line_id !== $outlet->business_line_id) {
+            throw ValidationException::withMessages(['stock' => 'Barang tidak dikenal atau sudah nonaktif.']);
+        }
+        if ($quantity < 0) {
+            throw ValidationException::withMessages(['quantity' => 'Stok tidak boleh minus.']);
+        }
+
+        DB::transaction(function () use ($outlet, $item, $quantity, $keeper, $reason) {
+            $level = $this->lockLevels($outlet, [$item->id])[$item->id];
+            $before = $level->quantity;
+            $diff = round($quantity - $before, 2);
+            if ($diff == 0) {
+                throw ValidationException::withMessages(['quantity' => 'Jumlah sama dengan stok tercatat, tidak ada yang diubah.']);
+            }
+            $this->move($level, StockMovementType::Adjustment, $diff, today(), $keeper, [
+                'note' => $reason, 'outlet_shift_id' => $this->shiftFor($outlet, $keeper, today()),
+            ]);
+            $this->reportEdit($level, StockEditAction::Adjusted, $before, $keeper, $reason);
+            AuditLog::record('stock_adjusted', "stock_level:{$level->id}", "{$before} → {$level->quantity}");
+        });
+    }
+
+    /**
+     * Pemberitahuan ke admin (menu Edit Stok PIC). Dipanggil sesudah saldo diubah, dalam transaksi yang sama.
+     */
+    private function reportEdit(StockLevel $level, StockEditAction $action, float $before, Employee $keeper, string $reason): void
+    {
+        StockEdit::create([
+            'outlet_id' => $level->outlet_id, 'stock_item_id' => $level->stock_item_id, 'employee_id' => $keeper->id,
+            'action' => $action, 'quantity_before' => $before, 'quantity_after' => $level->quantity, 'reason' => $reason,
+        ]);
     }
 
     /**

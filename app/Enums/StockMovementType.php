@@ -27,7 +27,7 @@ enum StockMovementType: string implements HasColor, HasLabel
             self::TransferOut => 'Transfer keluar',
             self::TransferIn => 'Transfer masuk',
             self::Count => 'Selisih opname',
-            self::Adjustment => 'Penyesuaian admin',
+            self::Adjustment => 'Penyesuaian',
         };
     }
 

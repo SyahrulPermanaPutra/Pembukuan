@@ -113,7 +113,7 @@ class StockLevelResource extends Resource
                     ->label('Atur stok')
                     ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                     ->modalHeading(fn (StockLevel $r) => "Atur stok {$r->item->name} · {$r->outlet->name}")
-                    ->modalDescription('Untuk stok awal atau koreksi. Selisihnya tercatat di Riwayat Stok sebagai penyesuaian admin.')
+                    ->modalDescription('Untuk stok awal atau koreksi. Selisihnya tercatat di Riwayat Stok sebagai penyesuaian.')
                     ->fillForm(fn (StockLevel $r) => ['quantity' => $r->quantity])
                     ->schema([
                         TextInput::make('quantity')->label(fn (StockLevel $r) => "Stok sebenarnya ({$r->item->unit})")->numeric()->minValue(0)->step(0.01)->required(),

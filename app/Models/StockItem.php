@@ -75,12 +75,13 @@ class StockItem extends Model
     }
 
     /**
-     * Belum pernah tercatat di buku stok, transfer, atau opname: boleh dihapus (mis. salah tambah).
+     * Belum pernah tercatat di buku stok, transfer, opname, atau edit PIC: boleh dihapus (mis. salah tambah).
      * Yang sudah punya riwayat cukup dinonaktifkan agar catatan lama tetap utuh.
      */
     public function isUnused(): bool
     {
         return ! $this->movements()->exists()
+            && ! StockEdit::where('stock_item_id', $this->id)->exists()
             && ! StockTransferItem::where('stock_item_id', $this->id)->exists()
             && ! StockCountItem::where('stock_item_id', $this->id)->exists();
     }

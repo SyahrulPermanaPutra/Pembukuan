@@ -21,6 +21,7 @@ use App\Models\ScheduleNote;
 use App\Models\ShiftChangeRequest;
 use App\Models\Station;
 use App\Models\StockCount;
+use App\Models\StockEdit;
 use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
@@ -58,7 +59,7 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Semua model yang tampil di panel admin: admin & manajer boleh mengubah,
-     * kecuali pembukuan, akun login, potongan telat, dan log (hanya admin; manajer melihat).
+     * kecuali pembukuan, akun login, potongan telat, log, dan edit stok PIC (hanya admin; manajer melihat).
      */
     private function configurePanelPolicies(): void
     {
@@ -71,7 +72,7 @@ class AppServiceProvider extends ServiceProvider
             Gate::policy($model, PanelRecordPolicy::class);
         }
 
-        foreach ([BookkeepingEntry::class, BookkeepingEntryEmployee::class, User::class, LatePenaltyRule::class, AuditLog::class, LoginLog::class] as $model) {
+        foreach ([BookkeepingEntry::class, BookkeepingEntryEmployee::class, User::class, LatePenaltyRule::class, AuditLog::class, LoginLog::class, StockEdit::class] as $model) {
             Gate::policy($model, OwnerRecordPolicy::class);
         }
 
