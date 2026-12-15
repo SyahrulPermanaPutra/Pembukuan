@@ -98,7 +98,7 @@ class StockEditResource extends Resource
             ])
             ->filters([
                 Filter::make('not_reviewed')->label('Belum ditinjau')->query(fn (Builder $query) => $query->notReviewed()),
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
+                // Outlet & tanggal dipilih lewat bar di atas tabel (OutletDateScope).
                 SelectFilter::make('employee_id')->label('PIC')->relationship('employee', 'name', fn ($query) => $query->whereIn('employees.id', PanelLine::employeeIds()))->searchable()->preload(),
                 SelectFilter::make('action')->label('Aksi')->options(StockEditAction::class),
             ])

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\StockCounts\Pages;
 
+use App\Filament\Concerns\OutletDateScope;
 use App\Filament\Resources\StockCounts\StockCountResource;
 use App\Models\Outlet;
 use App\Models\StockItem;
@@ -19,9 +20,16 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Hasil opname per outlet & bulan/tanggal.
+ */
 class ListStockCounts extends ListRecords
 {
+    use OutletDateScope;
+
     protected static string $resource = StockCountResource::class;
+
+    protected string $dateColumn = 'count_date';
 
     protected function getHeaderActions(): array
     {

@@ -116,8 +116,16 @@ trait OutletMonthScope
         [$start, $end] = $this->period();
 
         return static::getResource()::getEloquentQuery()
-            ->when($this->outlet !== self::ALL_OUTLETS, fn (Builder $q) => $q->where($q->qualifyColumn('outlet_id'), (int) $this->outlet))
-            ->whereBetween($this->dateColumn, [$start->toDateString(), $end->toDateString()]);
+            ->when($this->outlet !== self::ALL_OUTLETS, fn (Builder $q) => $this->whereOutlet($q, (int) $this->outlet))
+            // Batas atas = sebelum hari berikutnya, supaya kolom tanggal+jam di hari terakhir ikut terhitung.
+            ->where($this->dateColumn, '>=', $start->toDateString())
+            ->where($this->dateColumn, '<', $end->addDay()->toDateString());
+    }
+
+    /** Batasi ke satu outlet; ditimpa halaman yang datanya punya lebih dari satu kolom outlet. */
+    protected function whereOutlet(Builder $query, int $outletId): Builder
+    {
+        return $query->where($query->qualifyColumn('outlet_id'), $outletId);
     }
 
     protected function getTableQuery(): Builder

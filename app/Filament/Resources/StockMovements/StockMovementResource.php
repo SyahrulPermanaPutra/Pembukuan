@@ -12,13 +12,11 @@ use App\Support\PanelAccess;
 use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -70,17 +68,9 @@ class StockMovementResource extends Resource
                 TextColumn::make('created_at')->label('Dicatat')->dateTime('d M H:i')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
+                // Outlet & tanggal dipilih lewat bar di atas tabel (OutletDateScope).
                 SelectFilter::make('stock_item_id')->label('Barang')->relationship('item', 'name')->searchable()->preload(),
                 SelectFilter::make('type')->label('Jenis')->options(StockMovementType::class)->multiple(),
-                Filter::make('date')
-                    ->schema([
-                        DatePicker::make('from')->label('Dari'),
-                        DatePicker::make('until')->label('Sampai'),
-                    ])
-                    ->query(fn (Builder $query, array $data) => $query
-                        ->when($data['from'] ?? null, fn ($q, $d) => $q->where('movement_date', '>=', $d))
-                        ->when($data['until'] ?? null, fn ($q, $d) => $q->where('movement_date', '<=', $d))),
             ])
             ->recordActions([
                 Action::make('delete')

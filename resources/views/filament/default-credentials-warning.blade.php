@@ -1,6 +1,8 @@
 @php
-    $users = \App\Support\DefaultCredentials::users();
-    $employees = \App\Support\DefaultCredentials::employees(\App\Support\PanelLine::id());
+    // Info kredensial bawaan hanya untuk owner; manajer tidak perlu melihatnya.
+    $isOwner = auth()->user()?->isAdmin() ?? false;
+    $users = $isOwner ? \App\Support\DefaultCredentials::users() : collect();
+    $employees = $isOwner ? \App\Support\DefaultCredentials::employees(\App\Support\PanelLine::id()) : collect();
 @endphp
 
 @if ($users->isNotEmpty() || $employees->isNotEmpty())

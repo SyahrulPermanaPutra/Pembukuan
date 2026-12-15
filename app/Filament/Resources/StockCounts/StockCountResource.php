@@ -12,7 +12,6 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
@@ -62,7 +61,7 @@ class StockCountResource extends Resource
                 TextColumn::make('note')->label('Catatan')->placeholder('—')->limit(40)->toggleable(),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
+                // Outlet & tanggal dipilih lewat bar di atas tabel (OutletDateScope).
                 Filter::make('mismatched')->label('Hanya yang ada selisih')
                     ->query(fn (Builder $query) => $query->whereHas('items', fn ($q) => $q->where('difference', '!=', 0))),
             ])
