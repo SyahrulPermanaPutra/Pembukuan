@@ -11,8 +11,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Alur tinjau rekap pembukuan:
  *  1. Rekap dari portal karyawan masuk berstatus "perlu ditinjau" (is_flagged) -> belum masuk gaji.
- *  2. Manajer krosscek cash, QRIS & online food (lihat BookkeepingEntry::checkSections()): centang yang cocok,
- *     tulis selisih nominal di catatan {bagian}_note, lalu nyatakan "Selesai ditinjau".
+ *  2. Manajer mencocokkan total per hari (Pembukuan > Per hari) dengan aplikasi/mutasi. Cocok -> reviewDay()
+ *     menandai semua shift hari itu selesai ditinjau. Tidak cocok -> buka shift yang berbeda, krosscek
+ *     (centang yang cocok + catatan {bagian}_note untuk owner), lalu tetap reviewDay() untuk hari itu.
  *  3. Owner/admin "Setujui": tanda tinjau dimatikan, shift petugas masuk slip gaji.
  * Manajer tidak pernah mengubah angka rekap; koreksi nominal dilakukan owner berdasarkan catatan manajer.
  */
@@ -75,6 +76,33 @@ class BookkeepingCrossCheck
         });
 
         $entry->unsetRelation('checks');
+    }
+
+    /**
+     * Tinjauan manajer per hari (satu outlet, satu tanggal): total harian dicocokkan dengan aplikasi/mutasi, lalu
+     * semua rekap shift hari itu dinyatakan selesai ditinjau. Bagian yang punya catatan (selisih yang ditulis di
+     * krosscek per shift) tidak ikut dicentang. Rekap yang gajinya sudah dibayar dilewati.
+     *
+     * @return int jumlah rekap yang diubah
+     *
+     * @throws ValidationException
+     */
+    public function reviewDay(int $outletId, string $date, User $manager, bool $reviewed = true): int
+    {
+        if (! self::canCheck($manager)) {
+            throw ValidationException::withMessages(['sections' => 'Hanya manajer yang bisa meninjau rekap.']);
+        }
+
+        $entries = BookkeepingEntry::query()->with('checks')->where('outlet_id', $outletId)->where('entry_date', $date)->get()
+            ->reject(fn (BookkeepingEntry $entry) => $entry->isPayrollLocked() || $entry->isReviewed() === $reviewed);
+        foreach ($entries as $entry) {
+            $sections = $reviewed
+                ? array_keys(array_filter(BookkeepingEntry::checkSections(), fn ($label, string $section) => blank($entry->{"{$section}_note"}), ARRAY_FILTER_USE_BOTH))
+                : $entry->checks->pluck('section')->all();
+            $this->sync($entry, $manager, $sections, [], $reviewed);
+        }
+
+        return $entries->count();
     }
 
     /**

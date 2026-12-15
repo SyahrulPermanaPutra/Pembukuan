@@ -52,6 +52,19 @@ class BookkeepingEntry extends Model
         return ['cash' => 'Cash'] + self::NON_CASH_FIELDS;
     }
 
+    /**
+     * Catatan krosscek manajer yang terisi (selisih untuk dibaca owner).
+     *
+     * @return array<string, string> label bagian => catatan
+     */
+    public function managerNotes(): array
+    {
+        return collect(self::checkSections())
+            ->mapWithKeys(fn (string $label, string $section) => [$label => $this->{"{$section}_note"}])
+            ->filter(fn (?string $note) => filled($note))
+            ->all();
+    }
+
     protected $fillable = [
         'outlet_id', 'entry_date', 'outlet_shift_id', 'employee_id', 'start_time', 'end_time',
         'transaksi', 'cash', 'qris', 'gofood', 'grabfood', 'spfood', 'tf_pesanan',

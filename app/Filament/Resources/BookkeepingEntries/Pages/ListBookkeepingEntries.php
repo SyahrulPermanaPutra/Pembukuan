@@ -5,19 +5,25 @@ namespace App\Filament\Resources\BookkeepingEntries\Pages;
 use App\Filament\Concerns\OutletDateScope;
 use App\Filament\Resources\BookkeepingEntries\BookkeepingEntryResource;
 use App\Models\BookkeepingEntry;
+use App\Services\Kasir\BookkeepingCrossCheck;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
+use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Url;
 
 /**
  * Daftar rekap per outlet & bulan/tanggal (bar outlet + dari/sampai + ‹ bulan ›) dengan ringkasan tinjauan.
  * Dua tampilan: 'hari' = total per tanggal (per outlet) seperti sheet REKAP ONLINE, untuk dicocokkan dengan
  * aplikasi GoFood/Grab/Shopee; klik satu tanggal -> tampilan 'shift' (tabel rekap per shift) tanggal itu.
+ * Manajer menandai ditinjau per hari (reviewDay); catatan selisih ditulis lewat krosscek per shift.
  */
 class ListBookkeepingEntries extends ListRecords
 {
@@ -69,6 +75,41 @@ class ListBookkeepingEntries extends ListRecords
         $this->resetPage();
     }
 
+    /** Manajer: tandai semua rekap shift satu hari + outlet selesai ditinjau (atau batalkan). */
+    public function reviewDayAction(): Action
+    {
+        $day = fn (array $arguments) => BookkeepingEntryResource::getEloquentQuery()
+            ->where('outlet_id', (int) ($arguments['outlet'] ?? 0))->where('entry_date', (string) ($arguments['date'] ?? ''))->get();
+        $allReviewed = fn (array $arguments) => $day($arguments)->every(fn (BookkeepingEntry $e) => $e->isReviewed());
+
+        return Action::make('reviewDay')
+            ->authorize(fn () => BookkeepingCrossCheck::canCheck(Filament::auth()->user()))
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-check-badge')
+            ->color(fn (array $arguments) => $allReviewed($arguments) ? 'gray' : 'success')
+            ->modalHeading(fn (array $arguments) => ($allReviewed($arguments) ? 'Batalkan tinjauan ' : 'Tandai ditinjau ')
+                .($this->outletOptions()[(int) ($arguments['outlet'] ?? 0)] ?? '').' · '
+                .\Carbon\CarbonImmutable::parse($arguments['date'] ?? 'today')->translatedFormat('l, j M Y'))
+            ->modalDescription(function (array $arguments) use ($day, $allReviewed) {
+                $entries = $day($arguments);
+                $rp = fn (int $v) => 'Rp'.number_format($v, 0, ',', '.');
+                $lines = collect(BookkeepingEntry::checkSections())
+                    ->map(fn (string $label, string $field) => e($label).': <b>'.$rp((int) $entries->sum($field)).'</b>')->implode(' · ');
+                $noted = $entries->filter(fn (BookkeepingEntry $e) => $e->managerNotes() !== [])->count();
+
+                return new HtmlString($allReviewed($arguments)
+                    ? 'Semua shift hari ini kembali berstatus belum ditinjau.'
+                    : "Total {$entries->count()} shift: {$lines}.<br>Cocok dengan aplikasi/mutasi? Semua shift hari ini ditandai ditinjau"
+                        .($noted ? "; {$noted} shift dengan catatan tetap tampil untuk owner." : '.'));
+            })
+            ->modalSubmitActionLabel(fn (array $arguments) => $allReviewed($arguments) ? 'Batalkan tinjauan' : 'Tandai ditinjau')
+            ->action(function (array $arguments, BookkeepingCrossCheck $crossCheck) use ($allReviewed) {
+                $reviewed = ! $allReviewed($arguments);
+                $crossCheck->reviewDay((int) $arguments['outlet'], (string) $arguments['date'], Filament::auth()->user(), $reviewed);
+                Notification::make()->title($reviewed ? 'Hari ini selesai ditinjau' : 'Tinjauan dibatalkan')->success()->send();
+            });
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
@@ -83,6 +124,7 @@ class ListBookkeepingEntries extends ListRecords
                 'rows' => $this->mode === self::MODE_DAY ? $this->dailyRows() : [],
                 'showOutlet' => $this->outlet === self::ALL_OUTLETS,
                 'outletNames' => $this->outletOptions(),
+                'canReview' => BookkeepingCrossCheck::canCheck(Filament::auth()->user()),
             ]),
             $this->getTabsContentComponent()->hidden(fn () => $this->mode === self::MODE_DAY),
             RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE)->hidden(fn () => $this->mode === self::MODE_DAY),
@@ -101,6 +143,7 @@ class ListBookkeepingEntries extends ListRecords
         $query = $this->scopedQuery()->toBase()
             ->selectRaw('entry_date, outlet_id, COUNT(*) as shifts')
             ->selectRaw('SUM(CASE WHEN manager_reviewed_at IS NOT NULL THEN 1 ELSE 0 END) as reviewed')
+            ->selectRaw('SUM(CASE WHEN '.collect(BookkeepingEntry::checkSections())->keys()->map(fn ($s) => "{$s}_note IS NOT NULL")->implode(' OR ').' THEN 1 ELSE 0 END) as noted')
             ->groupBy('entry_date', 'outlet_id')
             ->orderBy('entry_date')
             ->orderBy('outlet_id');

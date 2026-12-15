@@ -69,6 +69,9 @@ class BookkeepingEntriesTable
                     ->description(fn (BookkeepingEntry $record) => $record->isReviewed()
                         ? "{$record->managerReviewer?->name} · {$record->manager_reviewed_at->translatedFormat('d M H:i')}"
                         : null),
+                TextColumn::make('manager_notes')->label('Catatan manajer')->color('danger')->wrap()
+                    ->state(fn (BookkeepingEntry $record) => collect($record->managerNotes())->map(fn (string $note, string $label) => "{$label}: {$note}")->values()->all() ?: null)
+                    ->listWithLineBreaks()->placeholder('—'),
                 TextColumn::make('start_time')->label('Jam')->formatStateUsing(fn (BookkeepingEntry $record) => substr((string) $record->start_time, 0, 5).'–'.substr((string) $record->end_time, 0, 5))->toggleable(),
                 $money('transaksi', 'Transaksi')
                     ->description(fn (BookkeepingEntry $record) => $record->pos_synced_at ? "POS · {$record->pos_transaction_count} trx" : 'manual')
