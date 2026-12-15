@@ -14,7 +14,7 @@ class StockMovement extends Model
 {
     protected $fillable = [
         'outlet_id', 'stock_item_id', 'type', 'quantity', 'movement_date', 'outlet_shift_id',
-        'employee_id', 'user_id', 'stock_transfer_id', 'stock_count_id', 'note', 'is_automatic',
+        'employee_id', 'user_id', 'stock_transfer_id', 'stock_count_id', 'station_id', 'stock_request_id', 'note', 'is_automatic',
     ];
 
     protected function casts(): array
@@ -55,6 +55,16 @@ class StockMovement extends Model
     public function transfer(): BelongsTo
     {
         return $this->belongsTo(StockTransfer::class, 'stock_transfer_id');
+    }
+
+    public function station(): BelongsTo
+    {
+        return $this->belongsTo(Station::class);
+    }
+
+    public function stockRequest(): BelongsTo
+    {
+        return $this->belongsTo(StockRequest::class);
     }
 
     public function stockCount(): BelongsTo

@@ -31,14 +31,19 @@
         'jadwal' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
         'akun' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
     ];
+    $hasRecap = \App\Models\OutletShift::query()->where('requires_recap', true)
+        ->whereHas('outlet', fn ($q) => $q->where('business_line_id', $me->business_line_id))->exists();
     $sections = [
         'home' => ['Beranda', [['Beranda', 'karyawan.home', 'karyawan.home']]],
         'absen' => ['Absen', [['Absensi', 'karyawan.attendance.index', 'karyawan.attendance.*']]],
         // Lini tanpa shift wajib rekap (mis. cafe tahap awal): menu Rekap disembunyikan.
-        'rekap' => ['Rekap', array_values(array_filter([
-            ...(\App\Models\OutletShift::query()->where('requires_recap', true)
-                ->whereHas('outlet', fn ($q) => $q->where('business_line_id', $me->business_line_id))->exists()
+        // Karyawan stasiun (cafe/Rubana): Minta Barang ke gudang; tab berlabel "Barang" bila tidak ada rekap.
+        'rekap' => [$hasRecap || $me->station_id === null ? 'Rekap' : 'Barang', array_values(array_filter([
+            ...($hasRecap
                 ? [['Rekap Pembukuan', 'karyawan.recap.create', 'karyawan.recap.create'], ['Riwayat Shift', 'karyawan.recap.history', ['karyawan.recap.history', 'karyawan.recap.show']]]
+                : []),
+            ...($me->station_id !== null
+                ? [['Minta Barang', 'karyawan.supply.create', 'karyawan.supply.create'], ['Permintaan Saya', 'karyawan.supply.index', 'karyawan.supply.index'], ['Lapor Rusak/Buang', 'karyawan.supply.loss', 'karyawan.supply.loss'], ['Hitung Sisa', 'karyawan.supply.count', 'karyawan.supply.count']]
                 : []),
             $me->stockOutlets()->exists() ? ['Stok', 'karyawan.stock.index', 'karyawan.stock.*'] : null,
         ]))],

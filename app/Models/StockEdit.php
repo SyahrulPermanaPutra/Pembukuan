@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Satu edit stok oleh PIC, ditampilkan ke admin sampai ditandai ditinjau. Hanya dibuat oleh StockLedger;
+ * Satu edit stok oleh PIC (atau staff gudang = manajer di lini berstasiun), ditampilkan ke admin sampai ditandai ditinjau. Hanya dibuat oleh StockLedger;
  * tetap tersimpan walau catatan stoknya sudah dihapus (batal).
  */
 class StockEdit extends Model
 {
-    protected $fillable = ['outlet_id', 'stock_item_id', 'employee_id', 'action', 'quantity_before', 'quantity_after', 'reason'];
+    protected $fillable = ['outlet_id', 'stock_item_id', 'employee_id', 'user_id', 'action', 'quantity_before', 'quantity_after', 'reason'];
 
     protected function casts(): array
     {
@@ -57,6 +57,22 @@ class StockEdit extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * Staff gudang (akun manajer) yang mengoreksi stok di lini berstasiun; null = edit oleh PIC (employee).
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Nama yang mengedit: PIC (karyawan) atau staff gudang (akun panel).
+     */
+    public function editorName(): string
+    {
+        return $this->employee?->name ?? $this->user?->name ?? '—';
     }
 
     public function reviewer(): BelongsTo

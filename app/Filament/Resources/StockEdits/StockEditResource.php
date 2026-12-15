@@ -77,12 +77,12 @@ class StockEditResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'item', 'employee', 'reviewer']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['outlet', 'item', 'employee', 'user', 'reviewer']))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderByRaw('CASE WHEN reviewed_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('created_at')->label('Waktu')->dateTime('d M H:i')->sortable(),
-                TextColumn::make('employee.name')->label('PIC')->placeholder('—')->weight('bold')->searchable()
+                TextColumn::make('employee.name')->label('PIC')->state(fn (StockEdit $r) => $r->editorName())->weight('bold')->searchable()
                     ->description(fn (StockEdit $r) => $r->outlet->name),
                 TextColumn::make('item.name')->label('Barang')->searchable()
                     ->description(fn (StockEdit $r) => $r->action->getLabel()),

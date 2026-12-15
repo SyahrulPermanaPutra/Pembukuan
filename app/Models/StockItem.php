@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -92,12 +93,23 @@ class StockItem extends Model
         return ! $this->movements()->exists()
             && ! StockEdit::where('stock_item_id', $this->id)->exists()
             && ! StockTransferItem::where('stock_item_id', $this->id)->exists()
-            && ! StockCountItem::where('stock_item_id', $this->id)->exists();
+            && ! StockCountItem::where('stock_item_id', $this->id)->exists()
+            && ! StockRequestItem::where('stock_item_id', $this->id)->exists()
+            && ! StockLoss::where('stock_item_id', $this->id)->exists()
+            && ! StationCountItem::where('stock_item_id', $this->id)->exists();
     }
 
     public function businessLine(): BelongsTo
     {
         return $this->belongsTo(BusinessLine::class);
+    }
+
+    /**
+     * Stasiun yang boleh meminta barang ini ke gudang (lini berstasiun); satu barang bisa untuk beberapa stasiun.
+     */
+    public function stations(): BelongsToMany
+    {
+        return $this->belongsToMany(Station::class, 'station_stock_item');
     }
 
     public function levels(): HasMany

@@ -42,10 +42,13 @@
 </div>
 
 {{-- Pengingat --}}
-@if ($countDue->isNotEmpty() || $pendingChanges || $pendingPin || $nextPeriod?->isOpenAt(now()))
+@if ($countDue->isNotEmpty() || $stationCountDue || $pendingChanges || $pendingPin || $nextPeriod?->isOpenAt(now()))
   <div class="card">
     <h3>Perlu perhatian</h3>
     <ul class="small" style="margin:0;padding-left:18px">
+      @if ($stationCountDue)
+        <li>Kamu shift CL: hitung sisa barang stasiun saat tutup. <a href="{{ route('karyawan.supply.count') }}">Hitung sisa →</a></li>
+      @endif
       @foreach ($countDue as $outlet)
         <li>Opname stok <strong>{{ $outlet->name }}</strong> belum dilakukan. <a href="{{ route('karyawan.stock.count', ['outlet' => $outlet->id]) }}">Opname sekarang →</a></li>
       @endforeach

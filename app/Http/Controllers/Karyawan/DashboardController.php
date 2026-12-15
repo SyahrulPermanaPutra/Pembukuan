@@ -9,6 +9,7 @@ use App\Models\Outlet;
 use App\Models\RequestPeriod;
 use App\Models\ScheduleSlot;
 use App\Models\ScheduleVisibility;
+use App\Models\StationCount;
 use App\Services\Absensi\AttendanceRecorder;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Stok\CountSchedule;
@@ -61,6 +62,9 @@ class DashboardController extends Controller
             'pendingPin' => $employee->pinChangeRequests()->where('status', PinRequestStatus::Pending)->exists(),
             'countDue' => $employee->stockOutlets()->get()
                 ->filter(fn (Outlet $o) => $counts->isOpen($o) && ! $counts->isDone($o))->values(),
+            // Karyawan stasiun yang shift CL hari ini: ingatkan hitung sisa bila stasiunnya belum dihitung.
+            'stationCountDue' => $employee->station_id !== null && collect($shifts)->contains(fn (array $s) => $s['shift']->name === 'CL'
+                && ! StationCount::where('station_id', $employee->station_id)->where('count_date', $s['date'])->exists()),
         ]);
     }
 }

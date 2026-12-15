@@ -31,7 +31,17 @@ use UnitEnum;
 class StockKeepers extends Page implements HasTable
 {
     use InteractsWithTable;
-    use ManagerPageAccess;
+    use ManagerPageAccess {
+        canAccess as managerCanAccess;
+    }
+
+    /**
+     * Khusus lini tanpa stasiun (Degan): lini cafe punya 1 outlet = 1 gudang, tanpa PIC outlet & transfer.
+     */
+    public static function canAccess(): bool
+    {
+        return static::managerCanAccess() && ! PanelLine::current()->usesStations();
+    }
 
     protected string $view = 'filament.pages.stock-keepers';
 

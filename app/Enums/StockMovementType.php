@@ -17,10 +17,12 @@ enum StockMovementType: string implements HasColor, HasLabel
     case Count = 'count';
     case Adjustment = 'adjustment';
     case Waste = 'waste'; // rusak/busuk/menyusut karena penyimpanan, dicatat petugas dari form rekap
+    case Issue = 'issue'; // keluar dari gudang ke stasiun (permintaan barang, lini berstasiun)
 
     public function label(): string
     {
         return match ($this) {
+            self::Issue => 'Ke stasiun',
             self::In => 'Barang masuk',
             self::Usage => 'Pemakaian',
             self::Waste => 'Rusak/Susut',
@@ -36,7 +38,7 @@ enum StockMovementType: string implements HasColor, HasLabel
         return match ($this) {
             self::In, self::TransferIn => 'success',
             self::Usage => 'info',
-            self::TransferOut => 'warning',
+            self::TransferOut, self::Issue => 'warning',
             self::Count, self::Waste => 'danger',
             self::Adjustment => 'gray',
         };

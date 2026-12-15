@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -27,5 +28,13 @@ class Station extends Model
     public function employees(): HasMany
     {
         return $this->hasMany(Employee::class);
+    }
+
+    /**
+     * Barang yang boleh diminta stasiun ini ke gudang (diatur di form Barang).
+     */
+    public function stockItems(): BelongsToMany
+    {
+        return $this->belongsToMany(StockItem::class, 'station_stock_item');
     }
 }

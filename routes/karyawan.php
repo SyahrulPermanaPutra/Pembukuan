@@ -14,6 +14,7 @@ use App\Http\Controllers\Karyawan\ShiftRequestController;
 use App\Http\Controllers\Karyawan\StockController;
 use App\Http\Controllers\Karyawan\StockCountController;
 use App\Http\Controllers\Karyawan\StockTransferController;
+use App\Http\Controllers\Karyawan\SupplyController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -77,6 +78,18 @@ Route::prefix('karyawan')->name('karyawan.')->group(function () {
             Route::get('/rekap-degan', [StockController::class, 'deganRecap'])->name('degan-recap');
             Route::get('/opname', [StockCountController::class, 'create'])->name('count');
             Route::post('/opname', [StockCountController::class, 'store'])->middleware('throttle:stock-count')->name('count.store');
+        });
+
+        // Barang stasiun (lini berstasiun: cafe/Rubana): permintaan ke gudang + lapor rusak/terbuang.
+        Route::prefix('barang')->name('supply.')->group(function () {
+            Route::get('/', [SupplyController::class, 'index'])->name('index');
+            Route::get('/minta', [SupplyController::class, 'create'])->name('create');
+            Route::post('/minta', [SupplyController::class, 'store'])->middleware('throttle:stock')->name('store');
+            Route::post('/{stockRequest}/batal', [SupplyController::class, 'cancel'])->name('cancel');
+            Route::get('/lapor', [SupplyController::class, 'loss'])->name('loss');
+            Route::post('/lapor', [SupplyController::class, 'storeLoss'])->middleware('throttle:stock')->name('loss.store');
+            Route::get('/sisa', [SupplyController::class, 'count'])->name('count');
+            Route::post('/sisa', [SupplyController::class, 'storeCount'])->middleware('throttle:stock')->name('count.store');
         });
 
         Route::get('/krs', [KrsController::class, 'index'])->name('krs.index');

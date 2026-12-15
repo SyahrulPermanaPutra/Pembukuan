@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AttendancePhotoController;
+use App\Http\Controllers\Admin\StockLossPhotoController;
 use App\Http\Controllers\Admin\SwitchPanelLineController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\HomeController;
@@ -35,6 +36,9 @@ Route::post('/panel/lini', SwitchPanelLineController::class)->middleware('auth:w
 
 // Foto bukti absen: hanya akun panel (admin / manajer).
 Route::get('/absensi/foto/{attendance}', AttendancePhotoController::class)->middleware('auth:web')->name('attendances.photo');
+
+// Foto bukti laporan rusak/terbuang stasiun: hanya akun panel.
+Route::get('/stok/foto-rusak/{stockLoss}', StockLossPhotoController::class)->middleware('auth:web')->name('stock-losses.photo');
 
 // Slip gaji siap cetak (?from=&to=): admin, atau karyawan pemilik slip.
 Route::get('/slip-gaji/{employee}', PayslipPrintController::class)->name('payslips.print');

@@ -20,11 +20,15 @@ use App\Models\RequestPeriod;
 use App\Models\ScheduleNote;
 use App\Models\ShiftChangeRequest;
 use App\Models\Station;
+use App\Models\StationCount;
+use App\Models\StationCountItem;
 use App\Models\StockCount;
 use App\Models\StockEdit;
 use App\Models\StockItem;
 use App\Models\StockLevel;
+use App\Models\StockLoss;
 use App\Models\StockMovement;
+use App\Models\StockRequest;
 use App\Models\StockTransfer;
 use App\Models\User;
 use App\Policies\BonusTierPolicy;
@@ -67,7 +71,7 @@ class AppServiceProvider extends ServiceProvider
             Attendance::class, BusinessLine::class,
             Employee::class, Outlet::class, OutletShift::class, OutletShiftStation::class, PayrollAdjustment::class, PinChangeRequest::class,
             RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
-            StockLevel::class, StockMovement::class, StockTransfer::class, Station::class,
+            StockLevel::class, StockMovement::class, StockTransfer::class, Station::class, StockLoss::class, StockRequest::class, StationCount::class, StationCountItem::class,
         ] as $model) {
             Gate::policy($model, PanelRecordPolicy::class);
         }

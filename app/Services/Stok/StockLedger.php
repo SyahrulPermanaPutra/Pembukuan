@@ -15,6 +15,7 @@ use App\Models\StockEdit;
 use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
+use App\Models\StockRequest;
 use App\Models\StockTransfer;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -335,7 +336,35 @@ class StockLedger
     }
 
     /**
-     * Admin menyetel stok ke jumlah tertentu (stok awal / koreksi).
+     * Gudang menyerahkan barang permintaan stasiun: stok gudang (outlet) berkurang, tidak boleh melebihi stok tercatat.
+     * Dipanggil StationSupply::handOver di dalam transaksinya.
+     *
+     * @param  array<int, float>  $given  stock_item_id => jumlah diberikan (0 dilewati)
+     */
+    public function issueToStation(StockRequest $request, array $given, User $handler): void
+    {
+        $given = array_filter($given, fn (float $qty) => $qty > 0);
+        if ($given === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($request, $given, $handler) {
+            $levels = $this->lockLevels($request->outlet, array_keys($given));
+            $this->ensureEnough($levels, $given);
+            foreach ($given as $itemId => $qty) {
+                $this->move($levels[$itemId], StockMovementType::Issue, -$qty, today(), $handler, [
+                    'note' => "Ke {$request->station->name} · {$request->employee->name}",
+                    'outlet_shift_id' => $request->outlet_shift_id,
+                    'station_id' => $request->station_id,
+                    'stock_request_id' => $request->id,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Admin menyetel stok ke jumlah tertentu (stok awal / koreksi). Di lini berstasiun, koreksi oleh manajer
+     * (staff gudang) dilaporkan ke owner lewat Edit Stok PIC, seperti edit oleh PIC di Degan.
      */
     public function adjust(StockLevel $level, float $quantity, User $admin, ?string $note = null): void
     {
@@ -349,6 +378,9 @@ class StockLedger
             $diff = round($quantity - $before, 2);
             if ($diff != 0) {
                 $this->move($locked, StockMovementType::Adjustment, $diff, today(), $admin, ['note' => $note]);
+                if (! $admin->isAdmin() && $locked->outlet->businessLine?->usesStations()) {
+                    $this->reportEdit($locked, StockEditAction::Adjusted, $before, $admin, $note ?? '');
+                }
             }
             AuditLog::record('stock_adjusted', "stock_level:{$level->id}", "{$before} → {$quantity}");
         });
@@ -386,10 +418,11 @@ class StockLedger
     /**
      * Pemberitahuan ke admin (menu Edit Stok PIC). Dipanggil sesudah saldo diubah, dalam transaksi yang sama.
      */
-    private function reportEdit(StockLevel $level, StockEditAction $action, float $before, Employee $keeper, string $reason): void
+    private function reportEdit(StockLevel $level, StockEditAction $action, float $before, Employee|User $keeper, string $reason): void
     {
         StockEdit::create([
-            'outlet_id' => $level->outlet_id, 'stock_item_id' => $level->stock_item_id, 'employee_id' => $keeper->id,
+            'outlet_id' => $level->outlet_id, 'stock_item_id' => $level->stock_item_id,
+            'employee_id' => $keeper instanceof Employee ? $keeper->id : null, 'user_id' => $keeper instanceof User ? $keeper->id : null,
             'action' => $action, 'quantity_before' => $before, 'quantity_after' => $level->quantity, 'reason' => $reason,
         ]);
     }

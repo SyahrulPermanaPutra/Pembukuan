@@ -37,9 +37,10 @@ class ListStockCounts extends ListRecords
             // Opname oleh admin kapan saja (mis. susulan yang terlewat atau audit mendadak).
             Action::make('adminCount')
                 ->authorize(fn (): bool => PanelAccess::canWrite())
-                ->label('Opname oleh admin')
+                // Lini berstasiun: opname gudang dilakukan staff gudang (manajer) dari sini.
+                ->label(fn (): string => PanelLine::current()->usesStations() ? 'Opname gudang' : 'Opname oleh admin')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
-                ->modalHeading('Opname oleh admin')
+                ->modalHeading(fn (): string => PanelLine::current()->usesStations() ? 'Opname gudang' : 'Opname oleh admin')
                 ->modalDescription('Isi jumlah fisik semua barang aktif (0 bila habis), kecuali barang "Hitung harian" seperti degan yang dihitung lewat rekap. Stok outlet disetel ke angka ini dan selisihnya dicatat.')
                 ->schema(fn () => [
                     Grid::make(2)->schema([

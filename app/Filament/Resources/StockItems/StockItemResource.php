@@ -11,6 +11,7 @@ use App\Support\PanelLine;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -65,6 +66,11 @@ class StockItemResource extends Resource
                 Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan; tidak ikut opname mingguan)')->default(false)->inline(false),
                 Toggle::make('can_waste')->label('Bisa minus/rusak/susut (kolom Minus di form rekap)')->default(false)->inline(false),
                 Toggle::make('recap_usage_required')->label('Terpakai wajib diisi di setiap rekap (mis. Degan Utuh)')->default(false)->inline(false),
+                CheckboxList::make('stations')->label('Boleh diminta oleh stasiun')
+                    ->relationship('stations', 'name', fn (Builder $query) => $query->where('business_line_id', PanelLine::id())->orderBy('sort_order'))
+                    ->helperText('Karyawan hanya bisa meminta barang stasiunnya sendiri ke gudang. Satu barang boleh untuk beberapa stasiun.')
+                    ->columns(3)->columnSpanFull()
+                    ->visible(fn (): bool => PanelLine::current()->usesStations()),
             ]);
     }
 
@@ -81,6 +87,8 @@ class StockItemResource extends Resource
                 ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian'),
                 ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minus'),
                 ToggleColumn::make('recap_usage_required')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Wajib di rekap'),
+                TextColumn::make('stations.name')->label('Stasiun')->badge()->placeholder('—')
+                    ->visible(fn (): bool => PanelLine::current()->usesStations()),
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),
