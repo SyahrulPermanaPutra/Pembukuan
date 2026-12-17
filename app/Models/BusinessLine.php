@@ -86,14 +86,27 @@ class BusinessLine extends Model
         return $this->code === self::DEFAULT_CODE;
     }
 
+    /** Kode lini => tema (class body `theme-...` di portal.css, favicon `images/{tema}/favicon.svg`). */
+    private const THEMES = ['cafe' => 'tiadatara', 'rubana' => 'rubana'];
+
+    /** Warna brand per tema: biru logo Toko Kopi Tiada Tara, merah bata logo Rubana Coffee & Space. */
+    private const THEME_COLORS = ['tiadatara' => '#23487F', 'rubana' => '#943023'];
+
+    /** Hijau Degan Ndhul (sama dengan portal & website): lini tanpa tema sendiri. */
+    public const DEFAULT_COLOR = '#1F5C3A';
+
     /**
-     * Tema tampilan lini ini di portal karyawan (class body `theme-...` di portal.css) dan panel admin saat lini
-     * ini aktif (warna primary, brand, favicon); null = tema hijau Degan. Hanya Toko Kopi Tiada Tara (kode `cafe`)
-     * yang punya tema sendiri; Rubana belum.
+     * Tema tampilan lini ini di portal karyawan dan panel admin saat lini ini aktif (warna primary, brand,
+     * favicon); null = tema hijau Degan.
      */
     public function theme(): ?string
     {
-        return $this->code === 'cafe' ? 'tiadatara' : null;
+        return self::THEMES[$this->code] ?? null;
+    }
+
+    public function brandColor(): string
+    {
+        return self::THEME_COLORS[$this->theme()] ?? self::DEFAULT_COLOR;
     }
 
     public function outlets(): HasMany

@@ -215,3 +215,26 @@ a.history-row:hover strong { text-decoration: underline; }
 .theme-tiadatara .tabbar { box-shadow: 0 -2px 12px rgba(22,33,58,.08); }
 .theme-tiadatara :is(input, select, button, .sidenav-group summary):focus-visible,
 .theme-tiadatara .recap-shift input:focus-visible + span { outline-color: #7FA3DC; }
+
+/* Tema Rubana Coffee & Space (body.theme-rubana, lini `rubana`): merah bata logo #943023 + wordmark serif miring
+   putih, latar krem hangat. Sumber: logo Instagram @rubana.space. */
+.theme-rubana {
+  --bg: #F6F0EA; --ink: #2B1B17; --muted: #6E5A53; --line: #E3D3C9;
+  --green: #943023; --green-d: #74241A; --ok-bg: #F5E2DA;
+}
+.theme-rubana .topbar { background: linear-gradient(180deg, #943023, #7E2819); }
+.theme-rubana .brand-text small { font-size: .78rem; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.35); }
+.rb-wordmark { display: inline-flex; white-space: nowrap; flex-direction: column; align-items: center; line-height: 1; color: #fff;
+  font-family: Georgia, "Times New Roman", serif; }
+.rb-wordmark b { font-style: italic; font-weight: 800; font-size: 1.4rem; letter-spacing: -.01em; }
+.rb-wordmark small { font-size: .6rem; font-weight: 600; letter-spacing: .06em; margin-top: 1px; }
+.rb-logo { display: grid; place-items: center; width: 128px; height: 128px; margin: 0 auto 12px; border-radius: 50%; background: #943023; }
+.rb-logo .rb-wordmark b { font-size: 1.7rem; }
+.theme-rubana h1 { font-family: Georgia, "Times New Roman", serif; }
+.theme-rubana .section-tabs { background: #EBDDD3; }
+.theme-rubana .badge { background: #F1E4DC; }
+.theme-rubana .flash-ok { border-color: #D9A898; }
+.theme-rubana input[readonly] { background: #FAF5F1; }
+.theme-rubana .tabbar { box-shadow: 0 -2px 12px rgba(43,27,23,.08); }
+.theme-rubana :is(input, select, button, .sidenav-group summary):focus-visible,
+.theme-rubana .recap-shift input:focus-visible + span { outline-color: #D98B76; }

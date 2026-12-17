@@ -1,12 +1,13 @@
 <x-filament-panels::page.simple>
     {{-- Seperti pilih bisnis XenPOS: dropdown lini + tombol Masuk. --}}
-    <form wire:submit="submit" style="display:flex; flex-direction:column; gap:1.25rem">
+    <form wire:submit="submit" data-line-switch style="display:flex; flex-direction:column; gap:1.25rem">
         <div style="display:flex; flex-direction:column; gap:.5rem">
             <label for="lineId" style="font-size:.875rem; font-weight:500">Lini bisnis</label>
             <x-filament::input.wrapper :valid="! $errors->has('lineId')">
                 <x-filament::input.select id="lineId" wire:model="lineId">
-                    @foreach ($lines as $id => $name)
-                        <option value="{{ $id }}">{{ $name }}</option>
+                    @foreach ($lines as $line)
+                        <option value="{{ $line->id }}" data-line-name="{{ $line->name }}" data-line-theme="{{ $line->theme() }}"
+                            data-line-color="{{ $line->brandColor() }}">{{ $line->name }}</option>
                     @endforeach
                 </x-filament::input.select>
             </x-filament::input.wrapper>

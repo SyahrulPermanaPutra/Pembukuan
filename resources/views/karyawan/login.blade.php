@@ -5,8 +5,11 @@
 
 @section('content')
 <div class="card">
-  @if (\App\Support\PortalDomains::portalLine()?->theme() === 'tiadatara')
+  @php($loginTheme = \App\Support\PortalDomains::portalLine()?->theme())
+  @if ($loginTheme === 'tiadatara')
     <div class="tt-logo" role="img" aria-label="Toko Kopi Tiada Tara"><span class="tt-wordmark"><small>TOKO KOPI</small>TIADA TARA</span></div>
+  @elseif ($loginTheme === 'rubana')
+    <div class="rb-logo" role="img" aria-label="Rubana Coffee &amp; Space"><span class="rb-wordmark"><b>Rubana</b><small>Coffee &bull; Space</small></span></div>
   @else
     <img class="login-logo" src="{{ asset('images/website/logo.png') }}" alt="{{ config('app.name') }}" width="120" height="119">
   @endif

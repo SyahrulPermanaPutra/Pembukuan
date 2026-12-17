@@ -10,7 +10,8 @@ use Filament\Widgets\Widget;
 
 /**
  * Dashboard owner: peringatan bila ada shift POS XenPOS yang tertinggal terbuka (31 hari terakhir, semua outlet
- * akun POS), dengan tautan ke halaman Shift POS Terbuka. Dimuat lazy dan di-cache 15 menit (PosOpenShifts::counts).
+ * akun POS), dengan tautan ke halaman Shift POS Terbuka. Dimuat lazy; angka dari cache dan diperbarui di latar
+ * (PosOpenShifts::counts), jadi dashboard tidak menunggu POS. Tombol Cek ulang = cek langsung ke POS.
  * Tidak masuk daftar widget manajer (PanelAccess::WIDGETS) karena khusus owner.
  */
 class PosOpenShiftsAlert extends Widget

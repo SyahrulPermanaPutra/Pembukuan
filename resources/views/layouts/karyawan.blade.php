@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 @php
-  // Tema per lini (mis. Toko Kopi Tiada Tara = biru); null = hijau Degan Ndhul.
+  // Tema per lini (Toko Kopi Tiada Tara = biru, Rubana = merah bata); null = hijau Degan Ndhul.
   $portalLine = \App\Support\PortalDomains::portalLine();
   $theme = $portalLine?->theme();
   $brandName = $theme ? $portalLine->name : config('app.name');
 @endphp
 <title>@yield('title', 'Portal Karyawan') · {{ $brandName }}</title>
-@if ($theme === 'tiadatara')
-<meta name="theme-color" content="#23487F">
-<link rel="icon" href="{{ asset('images/tiadatara/favicon.svg') }}" type="image/svg+xml">
+@if ($theme)
+<meta name="theme-color" content="{{ $portalLine->brandColor() }}">
+<link rel="icon" href="{{ asset("images/{$theme}/favicon.svg") }}" type="image/svg+xml">
 @else
 <link rel="icon" href="{{ asset('images/website/logo-mark.png') }}">
 @endif
@@ -27,6 +27,10 @@
     @if ($theme === 'tiadatara')
       {{-- Wordmark seperti logo Toko Kopi Tiada Tara (teks serif putih di atas biru). --}}
       <span class="tt-wordmark" aria-label="{{ $brandName }}"><small>TOKO KOPI</small>TIADA TARA</span>
+      <span class="brand-text"><small>Portal Karyawan</small></span>
+    @elseif ($theme === 'rubana')
+      {{-- Wordmark seperti logo Rubana Coffee & Space (serif miring putih di atas merah bata). --}}
+      <span class="rb-wordmark" aria-label="{{ $brandName }}"><b>Rubana</b><small>Coffee &bull; Space</small></span>
       <span class="brand-text"><small>Portal Karyawan</small></span>
     @else
       <span class="brand-mark"><img src="{{ asset('images/website/logo-mark.png') }}" alt="" width="20" height="29"></span>

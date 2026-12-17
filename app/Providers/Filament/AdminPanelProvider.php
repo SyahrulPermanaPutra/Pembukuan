@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Http\Middleware\AdminIdleTimeout;
 use App\Http\Middleware\EnsurePanelLine;
 use App\Http\Middleware\SecurityHeaders;
+use App\Models\BusinessLine;
 use App\Support\BrandAvatar;
 use App\Support\PanelLine;
 use App\Support\PortalDomains;
@@ -33,10 +34,6 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
  */
 class AdminPanelProvider extends PanelProvider
 {
-    private const GREEN = '#1F5C3A'; // hijau Degan Ndhul, sama dengan portal & website
-
-    private const TIADA_TARA_BLUE = '#23487F'; // biru logo Toko Kopi Tiada Tara
-
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -44,14 +41,14 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path(config('app.admin_path'))
             ->domains(array_filter([PortalDomains::domain(PortalDomains::ADMIN)]))
-            // Lini aktif bertema (Toko Kopi Tiada Tara): nama, logo teks, favicon, dan warna primary ikut lini.
-            ->brandName(fn () => self::theme() ? PanelLine::current()->name : config('app.name'))
+            // Lini aktif bertema (Toko Kopi Tiada Tara, Rubana): nama, logo teks, favicon, dan warna primary ikut lini.
+            ->brandName(fn () => self::theme() ? self::line()->name : config('app.name'))
             ->brandLogo(fn () => view('filament.brand', ['theme' => self::theme()]))
             ->brandLogoHeight('2.5rem')
-            ->favicon(fn () => asset(self::theme() === 'tiadatara' ? 'images/tiadatara/favicon.svg' : 'images/website/logo-mark.png'))
+            ->favicon(fn () => asset(($theme = self::theme()) ? "images/{$theme}/favicon.svg" : 'images/website/logo-mark.png'))
             ->defaultAvatarProvider(BrandAvatar::class)
             ->colors([
-                'primary' => self::GREEN,
+                'primary' => BusinessLine::DEFAULT_COLOR,
             ])
             ->navigationGroups([
                 NavigationGroup::make('Kasir'),
@@ -76,6 +73,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.default-credentials-warning'))
             // Lini bisnis aktif (semua data panel disaring ke lini ini); klik untuk ganti.
             ->renderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => view('filament.business-line-switcher'))
+            // Layar tunggu berlogo lini tujuan selama pindah lini (memuat ulang dashboard terasa lama tanpa ini).
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.line-switch-overlay'))
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -99,20 +98,28 @@ class AdminPanelProvider extends PanelProvider
     {
         // Warna panel didaftarkan sebelum sesi dibaca; daftar ulang setelah sesi ada agar ikut lini aktif.
         Filament::serving(fn () => FilamentColor::register([
-            'primary' => self::theme() === 'tiadatara' ? self::TIADA_TARA_BLUE : self::GREEN,
+            'primary' => self::line()->brandColor(),
         ]));
     }
 
     /**
-     * Tema lini aktif di panel (null = hijau Degan Ndhul). Dihitung sekali per request.
+     * Tema lini aktif di panel (null = hijau Degan Ndhul).
      */
     private static function theme(): ?string
     {
+        return self::line()->theme();
+    }
+
+    /**
+     * Lini aktif panel, diambil sekali per request (dipakai warna, brand, dan favicon).
+     */
+    private static function line(): BusinessLine
+    {
         $attributes = request()->attributes;
-        if (! $attributes->has('panel_theme')) {
-            $attributes->set('panel_theme', PanelLine::current()->theme());
+        if (! $attributes->has('panel_line')) {
+            $attributes->set('panel_line', PanelLine::current());
         }
 
-        return $attributes->get('panel_theme');
+        return $attributes->get('panel_line');
     }
 }

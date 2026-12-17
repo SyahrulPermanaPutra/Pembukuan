@@ -24,6 +24,10 @@ class PosOpenShifts
 
     private const MAX_PAGES = 10;
 
+    private const COUNTS_KEY = 'xenpos.open_shift_counts';
+
+    private const COUNTS_ERROR_KEY = 'xenpos.open_shift_counts.error';
+
     public function __construct(private XenPosClient $client) {}
 
     public static function isEnabled(): bool
@@ -129,7 +133,12 @@ class PosOpenShifts
     }
 
     /**
-     * Jumlah shift tertinggal (tidak termasuk shift aktif) per outlet POS, untuk dashboard. Cache 15 menit.
+     * Jumlah shift tertinggal (tidak termasuk shift aktif) per outlet POS, untuk dashboard.
+     *
+     * Mengecek semua outlet ke POS makan 15-45 detik, jadi dashboard tidak boleh menunggunya: angka segar 15 menit;
+     * sesudahnya (sampai 1 hari) angka lama langsung tampil dan pengecekan ulang ke POS berjalan sesudah respons
+     * terkirim (Cache::flexible). POS gagal dihubungi: galatnya diingat 5 menit agar tiap buka dashboard tidak
+     * menunggu timeout lagi (angka lama tetap tampil bila ada). $fresh (tombol Cek ulang) = cek langsung ke POS.
      *
      * @return array<int, int> pos_outlet_id => jumlah (hanya yang > 0)
      *
@@ -138,20 +147,30 @@ class PosOpenShifts
     public function counts(bool $fresh = false): array
     {
         if ($fresh) {
-            Cache::forget('xenpos.open_shift_counts');
+            Cache::forget(self::COUNTS_KEY);
+            Cache::forget(self::COUNTS_ERROR_KEY);
+        } elseif (is_string($error = Cache::get(self::COUNTS_ERROR_KEY))) {
+            return Cache::get(self::COUNTS_KEY) ?? throw new PosUnavailableException($error);
         }
 
-        return Cache::remember('xenpos.open_shift_counts', now()->addMinutes(15), function () {
-            $counts = [];
-            foreach (array_keys($this->outlets()) as $outletId) {
-                $n = collect($this->forOutlet($outletId, 31))->where('active', false)->count();
-                if ($n > 0) {
-                    $counts[$outletId] = $n;
+        // Kunci pengecekan latar 5 menit: proses yang mati di tengah jalan tidak mengunci pembaruan selamanya.
+        return Cache::flexible(self::COUNTS_KEY, [now()->addMinutes(15), now()->addDay()], function () {
+            try {
+                $counts = [];
+                foreach (array_keys($this->outlets()) as $outletId) {
+                    $n = collect($this->forOutlet($outletId, 31))->where('active', false)->count();
+                    if ($n > 0) {
+                        $counts[$outletId] = $n;
+                    }
                 }
-            }
 
-            return $counts;
-        });
+                return $counts;
+            } catch (PosUnavailableException $e) {
+                Cache::put(self::COUNTS_ERROR_KEY, $e->getMessage(), now()->addMinutes(5));
+
+                throw $e;
+            }
+        }, ['seconds' => 300]);
     }
 
     /**
@@ -181,7 +200,11 @@ class PosOpenShifts
         $start = $this->time($detail['starting_date'] ?? null)?->format('d M Y H:i');
         AuditLog::record('pos_shift_closed', "pos_shift:{$shiftId}",
             "Tutup shift POS outlet {$posOutletId} mulai {$start}, uang akhir Rp".number_format($actualEndingCash, 0, ',', '.'));
-        Cache::forget('xenpos.open_shift_counts');
+        // Kurangi angka dashboard di tempat (bukan dihapus): menghapus memaksa dashboard berikutnya menunggu cek penuh ke POS.
+        if (is_array($counts = Cache::get(self::COUNTS_KEY)) && isset($counts[$posOutletId])) {
+            $counts[$posOutletId]--;
+            Cache::put(self::COUNTS_KEY, array_filter($counts), now()->addDay());
+        }
         $key = self::outletCacheKey($posOutletId);
         if (is_array($rows = Cache::get($key))) {
             Cache::put($key, array_values(array_filter($rows, fn (array $r) => $r['id'] !== $shiftId)), now()->addMinutes(5));

@@ -48,7 +48,7 @@ class SelectBusinessLine extends Page
     protected function getViewData(): array
     {
         return [
-            'lines' => BusinessLine::query()->whereKey(array_keys(PanelLine::options()))->ordered()->pluck('name', 'id'),
+            'lines' => BusinessLine::query()->whereKey(array_keys(PanelLine::options()))->ordered()->get(),
         ];
     }
 
