@@ -131,4 +131,13 @@ class BusinessLine extends Model
     {
         return $this->stations()->exists();
     }
+
+    /**
+     * Absen pulang (+ lembur dadakan) hanya untuk lini berstasiun, sama seperti alur stok gudang → stasiun.
+     * Lini tanpa stasiun (Degan) cukup absen masuk.
+     */
+    public static function usesCheckOut(?int $lineId): bool
+    {
+        return $lineId !== null && Station::query()->where('business_line_id', $lineId)->exists();
+    }
 }

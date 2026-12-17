@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Lembur dadakan di lokasi (owner 17 Des 2026):
- * - Karyawan lini dengan absen pulang (Rubana, Tiada Tara) mencentang "Saya lembur" saat absen pulang, memilih
+ * - Karyawan lini berstasiun / dengan absen pulang (Rubana, Tiada Tara) mencentang "Saya lembur" saat absen pulang, memilih
  *   owner/manajer yang menyuruh (ordererOptions) dan menulis alasan. Foto pulang tetap wajib seperti biasa.
  * - Menit lembur = jam absen pulang − jam selesai shift (termasuk lembur terjadwal di jadwal).
  * - Owner (admin) menyetujui (menit boleh dikurangi) atau menolak dengan catatan; manajer hanya melihat.

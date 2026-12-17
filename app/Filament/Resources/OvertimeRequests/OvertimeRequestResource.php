@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
- * Approval lembur dadakan yang diajukan karyawan saat absen pulang (lini dengan absen pulang: Rubana, Tiada Tara).
+ * Approval lembur dadakan yang diajukan karyawan saat absen pulang (lini berstasiun: Rubana, Tiada Tara).
  * Owner menyetujui (menit boleh dikurangi) atau menolak; manajer hanya melihat. Lihat OvertimeReview.
  */
 class OvertimeRequestResource extends Resource
@@ -33,11 +33,11 @@ class OvertimeRequestResource extends Resource
     }
 
     /**
-     * Lini Degan tidak memakai absen pulang, jadi tidak ada lembur dadakan.
+     * Hanya lini berstasiun yang memakai absen pulang (dan lembur dadakan).
      */
     public static function canAccess(): bool
     {
-        return static::managerCanAccess() && ! PanelLine::current()->isDefault();
+        return static::managerCanAccess() && PanelLine::current()->usesStations();
     }
 
     protected static ?string $model = OvertimeRequest::class;

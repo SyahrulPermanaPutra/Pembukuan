@@ -198,9 +198,9 @@ class AttendanceResource extends Resource
                         ->authorize(fn (): bool => PanelAccess::canWrite())
                         ->label('Isi absen pulang')
                         ->icon(Heroicon::OutlinedArrowRightOnRectangle)
-                        // Lini Degan tidak memakai absen pulang.
+                        // Hanya lini berstasiun yang memakai absen pulang.
                         ->visible(fn (Attendance $r) => $r->type === AttendanceType::CheckIn && ! $r->has_check_out && ! $r->isCancelled()
-                            && $r->outlet->business_line_id !== BusinessLine::defaultId())
+                            && BusinessLine::usesCheckOut($r->outlet->business_line_id))
                         ->fillForm(fn (Attendance $r) => ['recorded_at' => $r->outletShift->windowOn($r->work_date)[1]])
                         ->schema([
                             DateTimePicker::make('recorded_at')->label('Jam pulang')->seconds(false)->required(),

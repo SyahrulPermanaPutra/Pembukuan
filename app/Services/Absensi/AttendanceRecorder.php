@@ -39,8 +39,8 @@ use Illuminate\Validation\ValidationException;
  *   yang sudah diabsen (mis. Sore Keputih lalu Sore Ketintang). Pindah outlet di tengah shift lewat admin.
  * - Absen masuk bisa dibatalkan karyawan dalam `cancel_window_minutes` (salah pilih outlet); absen yang
  *   dibatalkan tetap tersimpan tetapi diabaikan, dan shift itu boleh diabsen lagi.
- * - Lini Degan (lini bawaan) hanya absen masuk: slip gaji hanya memakai absen masuk, jadi tidak ada
- *   absen pulang dan absen masuk tidak menahan absen shift lain (bentrok jam tetap dicek). Lini lain tetap absen pulang.
+ * - Lini tanpa stasiun (Degan) hanya absen masuk: slip gaji hanya memakai absen masuk, jadi tidak ada
+ *   absen pulang dan absen masuk tidak menahan absen shift lain (bentrok jam tetap dicek). Lini berstasiun tetap absen pulang.
  * - Lembur dadakan (OvertimeReview): absen pulang boleh membawa "Saya lembur" + siapa yang menyuruh + alasan;
  *   hanya setelah jam selesai shift, menit = jam pulang − jam selesai. Menunggu persetujuan owner.
  */
@@ -298,11 +298,11 @@ class AttendanceRecorder
     }
 
     /**
-     * Lini Degan (lini bawaan) tidak memakai absen pulang; slip gajinya hanya dari absen masuk.
+     * Absen pulang hanya untuk lini berstasiun (BusinessLine::usesCheckOut); Degan cukup absen masuk.
      */
     public function requiresCheckOut(Employee $employee): bool
     {
-        return $employee->business_line_id !== BusinessLine::defaultId();
+        return BusinessLine::usesCheckOut($employee->business_line_id);
     }
 
     /**
