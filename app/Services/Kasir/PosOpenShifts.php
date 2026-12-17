@@ -96,6 +96,39 @@ class PosOpenShifts
     }
 
     /**
+     * forOutlet() dengan cache 5 menit: riwayat 90 hari butuh beberapa panggilan POS (±3 detik per halaman).
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws PosUnavailableException
+     */
+    public function cachedForOutlet(int $posOutletId, bool $fresh = false): array
+    {
+        $key = self::outletCacheKey($posOutletId);
+        if ($fresh) {
+            Cache::forget($key);
+        }
+
+        // Cache tidak boleh berisi objek (cache.serializable_classes = false): tanggal disimpan sebagai string ISO.
+        $dates = ['start', 'last_transaction', 'next_start'];
+        $rows = Cache::remember($key, now()->addMinutes(5), fn () => array_map(function (array $r) use ($dates) {
+            foreach ($dates as $d) {
+                $r[$d] = $r[$d]?->toIso8601String();
+            }
+
+            return $r;
+        }, $this->forOutlet($posOutletId)));
+
+        return array_map(function (array $r) use ($dates) {
+            foreach ($dates as $d) {
+                $r[$d] = $this->time($r[$d]);
+            }
+
+            return $r;
+        }, $rows);
+    }
+
+    /**
      * Jumlah shift tertinggal (tidak termasuk shift aktif) per outlet POS, untuk dashboard. Cache 15 menit.
      *
      * @return array<int, int> pos_outlet_id => jumlah (hanya yang > 0)
@@ -149,6 +182,15 @@ class PosOpenShifts
         AuditLog::record('pos_shift_closed', "pos_shift:{$shiftId}",
             "Tutup shift POS outlet {$posOutletId} mulai {$start}, uang akhir Rp".number_format($actualEndingCash, 0, ',', '.'));
         Cache::forget('xenpos.open_shift_counts');
+        $key = self::outletCacheKey($posOutletId);
+        if (is_array($rows = Cache::get($key))) {
+            Cache::put($key, array_values(array_filter($rows, fn (array $r) => $r['id'] !== $shiftId)), now()->addMinutes(5));
+        }
+    }
+
+    private static function outletCacheKey(int $posOutletId): string
+    {
+        return "xenpos.open_shifts.{$posOutletId}";
     }
 
     /**

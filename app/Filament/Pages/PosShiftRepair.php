@@ -55,6 +55,9 @@ class PosShiftRepair extends Page
 
     public ?string $error = null;
 
+    /** Data shift baru diambil setelah halaman tampil (wire:init), supaya menu tidak terasa macet. */
+    public bool $loaded = false;
+
     public static function canAccess(): bool
     {
         return PanelAccess::isOwner() && PosOpenShifts::isEnabled();
@@ -72,7 +75,13 @@ class PosShiftRepair extends Page
         if (! isset($this->outlets[$this->outlet])) {
             $this->outlet = array_key_first($this->outlets);
         }
-        $this->load($service);
+    }
+
+    public function loadRows(PosOpenShifts $service): void
+    {
+        if (! $this->loaded) {
+            $this->load($service);
+        }
     }
 
     public function updatedOutlet(PosOpenShifts $service): void
@@ -84,7 +93,7 @@ class PosShiftRepair extends Page
     public function reload(PosOpenShifts $service): void
     {
         $this->results = [];
-        $this->load($service);
+        $this->load($service, fresh: true);
     }
 
     public function pickEmpty(): void
@@ -139,8 +148,9 @@ class PosShiftRepair extends Page
         $this->results = $results;
     }
 
-    private function load(PosOpenShifts $service): void
+    private function load(PosOpenShifts $service, bool $fresh = false): void
     {
+        $this->loaded = true;
         $this->error = null;
         $this->selected = [];
         $this->rows = [];
@@ -148,7 +158,7 @@ class PosShiftRepair extends Page
             return;
         }
         try {
-            $this->rows = collect($service->forOutlet($this->outlet))->map(fn (array $r) => [
+            $this->rows = collect($service->cachedForOutlet($this->outlet, $fresh))->map(fn (array $r) => [
                 'id' => $r['id'],
                 'start' => $r['start']->translatedFormat('d M Y, H.i'),
                 'cashiers' => implode(', ', $r['cashiers']),
