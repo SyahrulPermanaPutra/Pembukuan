@@ -54,7 +54,7 @@ class BusinessLineResource extends Resource
                     ->dehydrated(fn (?BusinessLine $record) => ! $record?->isDefault())
                     ->helperText('Huruf kecil tanpa spasi, mis. cafe. Kode lini Degan tidak bisa diubah.'),
                 TextInput::make('portal_domain')->label('Domain portal karyawan')->maxLength(100)->unique(ignoreRecord: true)
-                    ->placeholder('cafe.deganndhul.com')
+                    ->placeholder('tiadatara.deganndhul.com')
                     ->regex('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i')
                     ->helperText('Tanpa https://. Karyawan lini ini hanya bisa login di domain ini. Subdomain harus dibuat dulu di cPanel (docroot sama dengan portal karyawan). Lini Degan: kosongkan bila memakai KARYAWAN_DOMAIN di .env.')
                     ->columnSpanFull(),

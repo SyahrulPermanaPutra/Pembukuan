@@ -345,7 +345,7 @@
     form.querySelectorAll('input.stock-calc').forEach(el => el.addEventListener('input', () => showSisa(el.dataset.item)));
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu (isi 0 bila memang tidak ada).
     // Online food tidak ada di form karyawan, jadi tidak ditanyakan.
-    const mustFill = @json(collect(array_keys(array_diff_key(\App\Models\BookkeepingEntry::NON_CASH_FIELDS, $onlineFields)))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
+    const mustFill = @json(collect(array_keys(array_diff_key(\App\Models\BookkeepingEntry::NON_CASH_FIELDS, \App\Models\BookkeepingEntry::ONLINE_FIELDS)))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
     function confirmEmpty() {
       const empty = Object.keys(mustFill).filter(id => !document.getElementById(id).readOnly && document.getElementById(id).value.trim() === '');
       if (empty.length === 0) return true;

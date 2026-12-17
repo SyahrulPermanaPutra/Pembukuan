@@ -193,3 +193,25 @@ input[readonly] { background: #F3F6F3; color: var(--muted); }
 a.history-row { color: inherit; text-decoration: none; }
 a.history-row:hover strong { text-decoration: underline; }
 .history-go { flex: none; color: var(--muted, #888); font-size: 1.3rem; line-height: 1; }
+
+/* Tema Toko Kopi Tiada Tara (body.theme-tiadatara, lini `cafe`): biru logo #23487F + wordmark serif putih.
+   Sumber: logo & feed Instagram @tokokopitiadatara. Variabel --green tetap namanya, isinya warna brand lini. */
+.theme-tiadatara {
+  --bg: #EDF1F7; --ink: #16213A; --muted: #56627A; --line: #C7D1E2;
+  --green: #23487F; --green-d: #1A3763; --ok-bg: #DCE6F5;
+}
+.theme-tiadatara .topbar { background: linear-gradient(180deg, #23487F, #1C3C6C); }
+.theme-tiadatara .brand-text small { font-size: .78rem; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.35); }
+.tt-wordmark { display: inline-flex; white-space: nowrap; flex-direction: column; align-items: center; line-height: .95; color: #fff;
+  font-family: "Times New Roman", Times, Georgia, serif; font-weight: 700; font-size: 1.15rem; letter-spacing: .01em; }
+.tt-wordmark small { font-size: .5em; letter-spacing: .08em; margin-bottom: 2px; font-weight: 700; }
+.tt-logo { display: grid; place-items: center; width: 128px; height: 128px; margin: 0 auto 12px; border-radius: 50%; background: #23487F; }
+.tt-logo .tt-wordmark { font-size: 1.05rem; }
+.theme-tiadatara h1 { font-family: "Times New Roman", Times, Georgia, serif; letter-spacing: .01em; }
+.theme-tiadatara .section-tabs { background: #D6DFEE; }
+.theme-tiadatara .badge { background: #E3EAF6; }
+.theme-tiadatara .flash-ok { border-color: #9DB4DA; }
+.theme-tiadatara input[readonly] { background: #F2F5FA; }
+.theme-tiadatara .tabbar { box-shadow: 0 -2px 12px rgba(22,33,58,.08); }
+.theme-tiadatara :is(input, select, button, .sidenav-group summary):focus-visible,
+.theme-tiadatara .recap-shift input:focus-visible + span { outline-color: #7FA3DC; }

@@ -5,7 +5,11 @@
 
 @section('content')
 <div class="card">
-  <img class="login-logo" src="{{ asset('images/website/logo.png') }}" alt="{{ config('app.name') }}" width="120" height="119">
+  @if (\App\Support\PortalDomains::portalLine()?->theme() === 'tiadatara')
+    <div class="tt-logo" role="img" aria-label="Toko Kopi Tiada Tara"><span class="tt-wordmark"><small>TOKO KOPI</small>TIADA TARA</span></div>
+  @else
+    <img class="login-logo" src="{{ asset('images/website/logo.png') }}" alt="{{ config('app.name') }}" width="120" height="119">
+  @endif
   <h1>Masuk Karyawan</h1>
   <p class="muted small">Gunakan kode karyawan (mis. <strong>SGH</strong>) dan PIN dari admin.</p>
   <form method="post" action="{{ route('karyawan.login') }}" autocomplete="off">

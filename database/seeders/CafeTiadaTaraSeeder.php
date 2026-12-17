@@ -15,7 +15,7 @@ use Illuminate\Database\Seeder;
  *   php artisan db:seed --class=CafeTiadaTaraSeeder --force
  *
  * Setelah itu admin melengkapi di panel:
- *  - Lini Bisnis → Cafe: domain portal (mis. cafe.deganndhul.com)
+ *  - Lini Bisnis → Cafe: domain portal (mis. tiadatara.deganndhul.com)
  *  - Outlet → Toko Kopi Tiada Tara: koordinat & radius absensi, lalu tab Shift → kebutuhan orang per stasiun
  *    (diisi 0 di sini; generator tidak membuat slot sampai angkanya diisi)
  *  - Karyawan: PIN awal = SEED_EMPLOYEE_PIN (wajib diganti), stasiun sudah terisi

@@ -12,7 +12,7 @@ use Throwable;
  * Alamat terpisah per portal (opsional, lewat .env):
  *   ADMIN_DOMAIN    → panel owner/admin (mis. admin.deganndhul.com)
  *   KARYAWAN_DOMAIN → portal karyawan lini bawaan/Degan (mis. tim.deganndhul.com)
- * Ditambah domain portal per lini bisnis (Lini Bisnis → Domain portal, mis. cafe.deganndhul.com):
+ * Ditambah domain portal per lini bisnis (Lini Bisnis → Domain portal, mis. tiadatara.deganndhul.com):
  * juga portal karyawan, tetapi hanya karyawan lini itu yang bisa login (lineForHost).
  * Portal yang domainnya diisi hanya bisa dibuka dari domain itu; yang kosong tetap di alamat utama.
  * Sesi tiap subdomain terpisah (SESSION_DOMAIN dibiarkan kosong), jadi login admin tidak ikut
@@ -64,6 +64,15 @@ final class PortalDomains
 
         return BusinessLine::forPortalDomain($host)
             ?? (self::domain(self::KARYAWAN) === $host ? BusinessLine::default() : null);
+    }
+
+    /**
+     * Lini yang tampilannya dipakai portal: lini karyawan yang login, atau lini pemilik domain ini
+     * (halaman login tiadatara.deganndhul.com sudah bertema Tiada Tara sebelum login).
+     */
+    public static function portalLine(?Request $request = null): ?BusinessLine
+    {
+        return auth('employee')->user()?->businessLine ?? self::lineForHost($request);
     }
 
     public static function allowsEmployee(Employee $employee, ?Request $request = null): bool

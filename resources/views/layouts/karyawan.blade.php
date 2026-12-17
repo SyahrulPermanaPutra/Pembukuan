@@ -4,17 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>@yield('title', 'Portal Karyawan') · {{ config('app.name') }}</title>
+@php
+  // Tema per lini (mis. Toko Kopi Tiada Tara = biru); null = hijau Degan Ndhul.
+  $portalLine = \App\Support\PortalDomains::portalLine();
+  $theme = $portalLine?->theme();
+  $brandName = $theme ? $portalLine->name : config('app.name');
+@endphp
+<title>@yield('title', 'Portal Karyawan') · {{ $brandName }}</title>
+@if ($theme === 'tiadatara')
+<meta name="theme-color" content="#23487F">
+<link rel="icon" href="{{ asset('images/tiadatara/favicon.svg') }}" type="image/svg+xml">
+@else
 <link rel="icon" href="{{ asset('images/website/logo-mark.png') }}">
+@endif
 {{-- ?v= berubah tiap file diubah, jadi HP karyawan tidak memakai CSS lama dari cache. --}}
 <link rel="stylesheet" href="{{ asset('css/portal.css') }}?v={{ filemtime(public_path('css/portal.css')) }}">
 </head>
-<body>
+<body @class(["theme-{$theme}" => $theme])>
 @php $me = auth('employee')->user(); @endphp
 <header class="topbar">
   <a class="brand" href="{{ $me ? route('karyawan.home') : route('karyawan.login') }}">
-    <span class="brand-mark"><img src="{{ asset('images/website/logo-mark.png') }}" alt="" width="20" height="29"></span>
-    <span class="brand-text">{{ config('app.name') }}<small>Portal Karyawan</small></span>
+    @if ($theme === 'tiadatara')
+      {{-- Wordmark seperti logo Toko Kopi Tiada Tara (teks serif putih di atas biru). --}}
+      <span class="tt-wordmark" aria-label="{{ $brandName }}"><small>TOKO KOPI</small>TIADA TARA</span>
+      <span class="brand-text"><small>Portal Karyawan</small></span>
+    @else
+      <span class="brand-mark"><img src="{{ asset('images/website/logo-mark.png') }}" alt="" width="20" height="29"></span>
+      <span class="brand-text">{{ config('app.name') }}<small>Portal Karyawan</small></span>
+    @endif
   </a>
   @if ($me)
     <form class="topbar-logout" method="post" action="{{ route('karyawan.logout') }}">@csrf<button type="submit">Keluar</button></form>

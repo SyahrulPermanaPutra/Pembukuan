@@ -141,3 +141,12 @@ SESSION_DOMAIN=null                  # biarkan kosong: sesi tiap subdomain terpi
 - Akun admin/manajer hanya bisa login di domain admin; membuka domain karyawan langsung menuju login kode + PIN.
 - Arahkan kedua subdomain ke folder `public` aplikasi yang sama, lalu `php artisan optimize`.
 - Domain utama `deganndhul.com` (`public_html`) dicadangkan untuk website usaha.
+
+### Domain portal per lini (Toko Kopi Tiada Tara = `tiadatara.deganndhul.com`)
+
+1. cPanel → *Domains* → buat `tiadatara.deganndhul.com`, document root = folder `public` aplikasi (sama dengan `tim.`).
+2. *SSL/TLS Status* → centang subdomain itu → **Run AutoSSL**.
+3. Panel → Master Data → Lini Bisnis → Toko Kopi Tiada Tara → *Domain portal* = `tiadatara.deganndhul.com`.
+4. Alamat lama `cafe.deganndhul.com`: ubah document root-nya ke folder kosong sendiri (mis. `cafe-redirect`), lalu
+   cPanel → *Redirects* → Permanent (301) ke `https://tiadatara.deganndhul.com/`. Jangan pasang redirect di
+   `.htaccess` folder `public` aplikasi (dipakai bersama subdomain lain dan tertimpa saat deploy).

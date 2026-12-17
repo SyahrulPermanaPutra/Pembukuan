@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Lini bisnis (Degan Ndhul, Cafe, ...). Outlet & karyawan milik satu lini; jadwal, kuota libur,
  * periode request, dan visibilitas jadwal berjalan per lini, jadi karyawan antar lini tidak tercampur.
  *
- * portal_domain = subdomain portal karyawan lini ini (mis. cafe.deganndhul.com): karyawan lini ini
+ * portal_domain = subdomain portal karyawan lini ini (mis. tiadatara.deganndhul.com): karyawan lini ini
  * hanya bisa login di sana. Lini Degan juga memakai KARYAWAN_DOMAIN dari .env.
  *
  * Lini yang punya stasiun (Bar, Kitchen, ...) memakai jadwal berstasiun: kebutuhan orang per stasiun
@@ -84,6 +84,16 @@ class BusinessLine extends Model
     public function isDefault(): bool
     {
         return $this->code === self::DEFAULT_CODE;
+    }
+
+    /**
+     * Tema tampilan lini ini di portal karyawan (class body `theme-...` di portal.css) dan panel admin saat lini
+     * ini aktif (warna primary, brand, favicon); null = tema hijau Degan. Hanya Toko Kopi Tiada Tara (kode `cafe`)
+     * yang punya tema sendiri; Rubana belum.
+     */
+    public function theme(): ?string
+    {
+        return $this->code === 'cafe' ? 'tiadatara' : null;
     }
 
     public function outlets(): HasMany
