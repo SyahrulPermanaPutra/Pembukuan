@@ -7,7 +7,7 @@
 @php($time = fn ($t) => $t->format('H:i'))
 <h1>Absensi</h1>
 
-@foreach (['type', 'shift_key', 'latitude', 'photo', 'attendance'] as $key)
+@foreach (['type', 'shift_key', 'latitude', 'photo', 'attendance', 'overtime_ordered_by', 'overtime_reason'] as $key)
   @error($key) <div class="flash flash-error" role="alert">{{ $message }}</div> @enderror
 @endforeach
 
@@ -50,6 +50,7 @@
                 <strong>{{ $time($rec->recorded_at) }}</strong>
                 @if ($rec->timingLabel())<span class="badge badge-warn">{{ $rec->timingLabel() }}</span>@endif
                 @include('karyawan.partials.attendance-review', ['attendance' => $rec])
+                @include('karyawan.partials.overtime-status', ['attendance' => $rec])
               @else
                 <span class="muted">belum</span>
               @endif
@@ -69,6 +70,26 @@
         <input type="hidden" name="shift_key" value="{{ $key }}">
         <input type="hidden" name="type" value="{{ $s['can_check_in'] ? 'check_in' : 'check_out' }}">
         <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy"><input type="file" name="photo" accept="image/*" capture="user" class="photo-input" hidden>
+        @if ($s['can_check_out'] && $overtimeOrderers !== [])
+          {{-- Lembur dadakan di lokasi: wajib pilih siapa yang menyuruh + alasan, lalu ditinjau owner. --}}
+          @php($old = old('shift_key') === $key)
+          <label style="display:flex; gap:8px; align-items:flex-start; font-weight:normal; margin-bottom:8px">
+            <input type="checkbox" name="overtime" value="1" class="overtime-toggle" style="width:auto; margin-top:3px" @checked($old && old('overtime'))>
+            Saya lembur (disuruh owner/manajer di lokasi)
+          </label>
+          <div class="overtime-fields" @unless ($old && old('overtime')) hidden @endunless>
+            <label for="ot-by-{{ $loop->index }}">Yang menyuruh lembur</label>
+            <select id="ot-by-{{ $loop->index }}" name="overtime_ordered_by">
+              <option value="">Pilih owner/manajer</option>
+              @foreach ($overtimeOrderers as $id => $name)
+                <option value="{{ $id }}" @selected($old && (int) old('overtime_ordered_by') === $id)>{{ $name }}</option>
+              @endforeach
+            </select>
+            <label for="ot-reason-{{ $loop->index }}">Alasan lembur</label>
+            <textarea id="ot-reason-{{ $loop->index }}" name="overtime_reason" rows="3" minlength="10" maxlength="500" style="width:100%; padding:11px 12px; font:inherit; border:1.5px solid var(--line); border-radius:10px; box-sizing:border-box" placeholder="mis. ramai pengunjung, diminta bantu closing bar">{{ $old ? old('overtime_reason') : '' }}</textarea>
+            <p class="small muted" style="margin:4px 0 10px">Lembur dihitung dari jam selesai shift ({{ $time($s['ends_at']) }}) sampai kamu absen pulang, lalu ditinjau owner. Foto pulang tetap wajib.</p>
+          </div>
+        @endif
         <button class="btn btn-block" type="submit" disabled data-label="{{ $s['can_check_in'] ? 'Absen masuk' : 'Absen pulang' }}">Menunggu lokasi HP…</button>
       </form>
     @endif
@@ -124,6 +145,7 @@
             <td>
               @if ($h->timingLabel())<span class="badge badge-warn">{{ $h->timingLabel() }}</span>@endif
               @include('karyawan.partials.attendance-review', ['attendance' => $h])
+              @include('karyawan.partials.overtime-status', ['attendance' => $h])
               @if (! $h->isCancelled() && ! $h->timingLabel() && ! $h->is_flagged && ! $h->review_status && ! $h->isCorrected())<span class="badge">Tepat waktu</span>@endif
             </td>
           </tr>
@@ -192,6 +214,16 @@
       const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.75));
       return blob ? new File([blob], 'selfie.jpg', { type: 'image/jpeg' }) : file;
     };
+    // "Saya lembur": tampilkan isian, dan wajibkan yang menyuruh + alasan hanya bila dicentang.
+    document.querySelectorAll('.overtime-toggle').forEach(box => {
+      const fields = box.closest('form').querySelector('.overtime-fields');
+      const sync = () => {
+        fields.hidden = !box.checked;
+        fields.querySelectorAll('select, textarea').forEach(el => { el.required = box.checked; });
+      };
+      box.addEventListener('change', sync);
+      sync();
+    });
     document.querySelectorAll('.attendance-form').forEach(form => {
       const input = form.querySelector('.photo-input');
       const button = form.querySelector('button[type=submit]');

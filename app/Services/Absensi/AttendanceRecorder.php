@@ -9,6 +9,7 @@ use App\Models\BusinessLine;
 use App\Models\Employee;
 use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\OvertimeRequest;
 use App\Models\ScheduleSlot;
 use App\Support\Geo;
 use Carbon\CarbonImmutable;
@@ -16,6 +17,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -39,6 +41,8 @@ use Illuminate\Validation\ValidationException;
  *   dibatalkan tetap tersimpan tetapi diabaikan, dan shift itu boleh diabsen lagi.
  * - Lini Degan (lini bawaan) hanya absen masuk: slip gaji hanya memakai absen masuk, jadi tidak ada
  *   absen pulang dan absen masuk tidak menahan absen shift lain (bentrok jam tetap dicek). Lini lain tetap absen pulang.
+ * - Lembur dadakan (OvertimeReview): absen pulang boleh membawa "Saya lembur" + siapa yang menyuruh + alasan;
+ *   hanya setelah jam selesai shift, menit = jam pulang − jam selesai. Menunggu persetujuan owner.
  */
 class AttendanceRecorder
 {
@@ -152,10 +156,11 @@ class AttendanceRecorder
 
     /**
      * @param  array{latitude: ?float, longitude: ?float, accuracy: ?float}|null  $location
+     * @param  array{ordered_by: int, reason: string}|null  $overtime  lembur dadakan (hanya absen pulang)
      *
      * @throws ValidationException
      */
-    public function record(Employee $employee, AttendanceType $type, OutletShift $shift, string $date, ?array $location, ?string $ip = null, ?string $userAgent = null, ?CarbonInterface $now = null, ?UploadedFile $photo = null): Attendance
+    public function record(Employee $employee, AttendanceType $type, OutletShift $shift, string $date, ?array $location, ?string $ip = null, ?string $userAgent = null, ?CarbonInterface $now = null, ?UploadedFile $photo = null, ?array $overtime = null): Attendance
     {
         $now = CarbonImmutable::instance($now ?? now());
         $outlet = $shift->outlet;
@@ -182,6 +187,8 @@ class AttendanceRecorder
         $cancelled = $records->whereNotNull('cancelled_at');
         $existing = $records->whereNull('cancelled_at')->keyBy(fn (Attendance $a) => $a->type->value);
         $durationReason = null;
+        $overtime = $type === AttendanceType::CheckOut ? $overtime : null;
+        $overtimeMinutes = null;
 
         if ($type === AttendanceType::CheckIn) {
             if ($existing->has(AttendanceType::CheckIn->value)) {
@@ -209,6 +216,15 @@ class AttendanceRecorder
             if (! $this->checkOutOpen($start, $end, $now)) {
                 $fail('Absen pulang shift ini sudah ditutup (batas '.$end->addMinutes((int) config('absensi.check_out_grace_minutes'))->format('d M H:i').'). Hubungi admin.');
             }
+            if ($overtime !== null) {
+                $overtimeMinutes = (int) floor($end->diffInMinutes($now, false));
+                if ($overtimeMinutes < 1) {
+                    $fail('Lembur hanya bisa diajukan setelah jam selesai shift ('.$end->format('H:i').'). Hilangkan centang "Saya lembur".');
+                }
+                if (! array_key_exists($overtime['ordered_by'], app(OvertimeReview::class)->ordererOptions($employee))) {
+                    $fail('Pilih owner/manajer yang menyuruh lembur dari daftar.');
+                }
+            }
             $worked = (int) floor($existing->get(AttendanceType::CheckIn->value)->recorded_at->diffInMinutes($now, false));
             if ($worked < (int) config('absensi.min_work_minutes')) {
                 $durationReason = "Durasi kerja hanya {$worked} menit";
@@ -233,20 +249,31 @@ class AttendanceRecorder
             // Absen masuk yang dibatalkan memakai kunci unik yang sama; jejaknya sudah ada di audit log.
             $cancelled->each->delete();
 
-            return Attendance::create($timing + $position + [
-                'photo_path' => $photoPath,
-                'employee_id' => $employee->id,
-                'outlet_id' => $outlet->id,
-                'outlet_shift_id' => $shift->id,
-                'work_date' => $date,
-                'schedule_slot_id' => $slot?->id,
-                'type' => $type,
-                'recorded_at' => $now,
-                'is_flagged' => $reasons !== [],
-                'flag_reason' => $reasons ? mb_substr(implode(' · ', $reasons), 0, 255) : null,
-                'ip' => $ip,
-                'user_agent' => $userAgent !== null ? substr($userAgent, 0, 255) : null,
-            ]);
+            return DB::transaction(function () use ($timing, $position, $photoPath, $employee, $outlet, $shift, $date, $slot, $type, $now, $reasons, $ip, $userAgent, $overtime, $overtimeMinutes) {
+                $attendance = Attendance::create($timing + $position + [
+                    'photo_path' => $photoPath,
+                    'employee_id' => $employee->id,
+                    'outlet_id' => $outlet->id,
+                    'outlet_shift_id' => $shift->id,
+                    'work_date' => $date,
+                    'schedule_slot_id' => $slot?->id,
+                    'type' => $type,
+                    'recorded_at' => $now,
+                    'is_flagged' => $reasons !== [],
+                    'flag_reason' => $reasons ? mb_substr(implode(' · ', $reasons), 0, 255) : null,
+                    'ip' => $ip,
+                    'user_agent' => $userAgent !== null ? substr($userAgent, 0, 255) : null,
+                ]);
+                if ($overtime !== null) {
+                    OvertimeRequest::create([
+                        'attendance_id' => $attendance->id, 'employee_id' => $employee->id, 'outlet_id' => $outlet->id,
+                        'outlet_shift_id' => $shift->id, 'work_date' => $date, 'minutes' => $overtimeMinutes,
+                        'ordered_by' => $overtime['ordered_by'], 'reason' => $overtime['reason'],
+                    ]);
+                }
+
+                return $attendance;
+            });
         } catch (UniqueConstraintViolationException) {
             Attendance::deletePhoto($photoPath);
             $fail($type === AttendanceType::CheckIn ? 'Kamu sudah absen masuk di shift ini.' : 'Kamu sudah absen pulang di shift ini.');

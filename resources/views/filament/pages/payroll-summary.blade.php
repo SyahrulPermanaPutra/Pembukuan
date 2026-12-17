@@ -77,6 +77,7 @@
                             <th style="padding:.5rem; text-align:right">Shift capai target</th>
                             <th style="padding:.5rem; text-align:right">Bonus</th>
                             <th style="padding:.5rem; text-align:right">Tunjangan PIC</th>
+                            <th style="padding:.5rem; text-align:right">Lembur</th>
                             <th style="padding:.5rem; text-align:right">Potongan telat{{ $lateDeducts ? '' : ' (info)' }}</th>
                             <th style="padding:.5rem; text-align:right">Bonus/potongan lain</th>
                             <th style="padding:.5rem; text-align:right">Total gaji</th>
@@ -93,6 +94,7 @@
                                 <td style="padding:.5rem; text-align:right">{{ $s->bonusShiftCount() }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($s->bonusTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->picLines)->map(fn ($l) => $l['label'] ?? $l['outlet'])->implode(', ') }}">{{ $rp($s->picTotal()) }}</td>
+                                <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ \App\Models\OvertimeRequest::duration($s->overtimeMinutes()) }} disetujui">{{ $rp($s->overtimeTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ count($s->lateLines) }}× telat">@if ($s->lateDeducts){{ $s->lateTotal() > 0 ? '−'.$rp($s->lateTotal()) : $rp(0) }}@else<span style="opacity:.6">{{ $rp($s->lateTotal()) }}</span>@endif</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap" title="{{ collect($s->adjustmentLines)->pluck('note')->implode('; ') }}">{{ $s->adjustmentTotal() < 0 ? '−'.$rp(-$s->adjustmentTotal()) : $rp($s->adjustmentTotal()) }}</td>
                                 <td style="padding:.5rem; text-align:right; white-space:nowrap; font-weight:700">{{ $rp($s->total()) }}</td>
@@ -111,6 +113,7 @@
                             <td style="padding:.5rem"></td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['bonus']) }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['pic']) }}</td>
+                            <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['overtime']) }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">@if ($lateDeducts){{ $totals['late'] > 0 ? '−'.$rp($totals['late']) : $rp(0) }}@else<span style="opacity:.6">{{ $rp($totals['late']) }}</span>@endif</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $totals['adjustment'] < 0 ? '−'.$rp(-$totals['adjustment']) : $rp($totals['adjustment']) }}</td>
                             <td style="padding:.5rem; text-align:right; white-space:nowrap">{{ $rp($totals['total']) }}</td>

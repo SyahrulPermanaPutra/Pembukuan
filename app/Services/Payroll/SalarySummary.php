@@ -7,7 +7,7 @@ use Carbon\CarbonInterface;
 
 /**
  * Rekap gaji satu karyawan pada satu rentang tanggal:
- * upah shift + bonus omset + tunjangan PIC − potongan telat ± penyesuaian manual.
+ * upah shift + bonus omset + tunjangan PIC + lembur disetujui − potongan telat ± penyesuaian manual.
  * Bila $paidAt terisi, angka diambil dari snapshot pembayaran (bukan dihitung ulang).
  */
 final readonly class SalarySummary
@@ -22,6 +22,7 @@ final readonly class SalarySummary
      * @param  int  $mealPerShift  bagian tiap upah shift yang berupa uang makan/transport (sisanya gaji)
      * @param  array{salary: int, days: int, days_off: int, min_shifts: int, extra_shifts: int, extra_rate: int}|null  $monthly
      *                                                                                                                           gaji bulanan yang berlaku (null = upah per shift)
+     * @param  list<array{date: string, outlet: string, shift: string, minutes: int, amount: int}>  $overtimeLines  lembur dadakan disetujui owner
      */
     public function __construct(
         public Employee $employee,
@@ -35,6 +36,7 @@ final readonly class SalarySummary
         public bool $lateDeducts = true,
         public int $mealPerShift = 0,
         public ?array $monthly = null,
+        public array $overtimeLines = [],
     ) {}
 
     /**
@@ -102,6 +104,16 @@ final readonly class SalarySummary
         return array_sum(array_column($this->picLines, 'amount'));
     }
 
+    public function overtimeTotal(): int
+    {
+        return array_sum(array_column($this->overtimeLines, 'amount'));
+    }
+
+    public function overtimeMinutes(): int
+    {
+        return array_sum(array_column($this->overtimeLines, 'minutes'));
+    }
+
     public function lateTotal(): int
     {
         return array_sum(array_column($this->lateLines, 'amount'));
@@ -141,7 +153,7 @@ final readonly class SalarySummary
 
     public function earnings(): int
     {
-        return $this->shiftPay() + $this->bonusTotal() + $this->picTotal()
+        return $this->shiftPay() + $this->bonusTotal() + $this->picTotal() + $this->overtimeTotal()
             + array_sum(array_column($this->adjustmentBonuses(), 'amount'));
     }
 
@@ -157,7 +169,8 @@ final readonly class SalarySummary
 
     public function isEmpty(): bool
     {
-        return $this->shiftCount === 0 && $this->picLines === [] && $this->lateLines === [] && $this->adjustmentLines === [];
+        return $this->shiftCount === 0 && $this->picLines === [] && $this->lateLines === [] && $this->adjustmentLines === []
+            && $this->overtimeLines === [];
     }
 
     public function isPaid(): bool

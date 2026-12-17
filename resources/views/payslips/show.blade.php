@@ -116,6 +116,9 @@
         @php($perPeriod = intdiv($line['amount'], max($line['periods'], 1)))
         <tr><td class="hide-m">{{ $no++ }}</td><td>{{ $line['label'] ?? 'Tunjangan PIC '.$line['outlet'] }}{!! $calc($perPeriod, $line['periods']) !!}</td><td class="num hide-m">{{ $rp($perPeriod) }}</td><td class="num hide-m">{{ $line['periods'] }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
       @endforeach
+      @foreach ($summary->overtimeLines as $line)
+        <tr><td class="hide-m">{{ $no++ }}</td><td>Lembur {{ \Illuminate\Support\Carbon::parse($line['date'])->translatedFormat('d M') }}<br><small>({{ $line['shift'] }} {{ $line['outlet'] }})</small></td><td class="num hide-m">—</td><td class="num hide-m">{{ \App\Models\OvertimeRequest::duration($line['minutes']) }}</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
+      @endforeach
       @foreach ($summary->adjustmentBonuses() as $line)
         <tr><td class="hide-m">{{ $no++ }}</td><td>{{ $line['note'] }}</td><td class="num hide-m">{{ $rp($line['amount']) }}</td><td class="num hide-m">1</td><td class="num">{{ $rp($line['amount']) }}</td></tr>
       @endforeach

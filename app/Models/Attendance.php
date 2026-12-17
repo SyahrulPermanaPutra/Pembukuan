@@ -8,6 +8,7 @@ use App\Enums\AttendanceType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -91,6 +92,14 @@ class Attendance extends Model
     public function scheduleSlot(): BelongsTo
     {
         return $this->belongsTo(ScheduleSlot::class);
+    }
+
+    /**
+     * Lembur dadakan yang diajukan bersama absen pulang ini (bila ada).
+     */
+    public function overtime(): HasOne
+    {
+        return $this->hasOne(OvertimeRequest::class);
     }
 
     public function reviewer(): BelongsTo

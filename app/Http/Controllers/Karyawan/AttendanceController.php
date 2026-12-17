@@ -8,7 +8,9 @@ use App\Http\Requests\Karyawan\StoreAttendanceRequest;
 use App\Models\Attendance;
 use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\OvertimeRequest;
 use App\Services\Absensi\AttendanceRecorder;
+use App\Services\Absensi\OvertimeReview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,7 +21,7 @@ use Illuminate\View\View;
  */
 class AttendanceController extends Controller
 {
-    public function index(Request $request, AttendanceRecorder $recorder): View
+    public function index(Request $request, AttendanceRecorder $recorder, OvertimeReview $overtime): View
     {
         $employee = $request->user('employee');
         $outlets = Outlet::active()->forLine($employee->business_line_id)->ordered()->get(['id', 'name']);
@@ -31,12 +33,13 @@ class AttendanceController extends Controller
             'employee' => $employee,
             'photoRequired' => (bool) config('absensi.photo_required'),
             'needsCheckOut' => $recorder->requiresCheckOut($employee),
+            'overtimeOrderers' => $recorder->requiresCheckOut($employee) ? $overtime->ordererOptions($employee) : [],
             'shifts' => $recorder->openShifts($employee),
             'outlets' => $outlets,
             'outlet' => $outlet,
             'unscheduled' => $outlet ? $recorder->unscheduledShifts($employee, $outlet) : [],
             'activeCheckInMessage' => $active ? $recorder->activeCheckInMessage($active) : null,
-            'history' => Attendance::query()->with(['outlet:id,name', 'outletShift:id,label', 'originalOutletShift:id,label'])
+            'history' => Attendance::query()->with(['outlet:id,name', 'outletShift:id,label', 'originalOutletShift:id,label', 'overtime'])
                 ->where('employee_id', $employee->id)->latest('recorded_at')->limit(14)->get(),
         ]);
     }
@@ -49,7 +52,7 @@ class AttendanceController extends Controller
 
         $attendance = $recorder->record(
             $request->user('employee'), $type, $shift, $date,
-            $request->location(), $request->ip(), $request->userAgent(), photo: $request->file('photo'),
+            $request->location(), $request->ip(), $request->userAgent(), photo: $request->file('photo'), overtime: $request->overtime(),
         );
 
         $message = "Absen {$type->label()} {$shift->label} {$shift->outlet->name} tercatat pukul {$attendance->recorded_at->format('H:i')}.";
@@ -61,6 +64,7 @@ class AttendanceController extends Controller
             ->with('status', $message)
             ->with('details', array_values(array_filter([
                 $attendance->timingLabel(),
+                $attendance->overtime ? 'Lembur '.OvertimeRequest::duration($attendance->overtime->minutes).' menunggu persetujuan owner.' : null,
                 $attendance->is_flagged ? 'Akan ditinjau admin: '.$attendance->flag_reason : null,
             ])) ?: null);
     }

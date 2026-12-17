@@ -4,6 +4,7 @@ namespace App\Services\Payroll;
 
 use App\Enums\AttendanceReviewStatus;
 use App\Enums\AttendanceType;
+use App\Enums\OvertimeStatus;
 use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\BonusTier;
@@ -13,6 +14,7 @@ use App\Models\Employee;
 use App\Models\LatePenaltyRule;
 use App\Models\Outlet;
 use App\Models\OutletShift;
+use App\Models\OvertimeRequest;
 use App\Models\PayrollAdjustment;
 use App\Models\PayrollPayment;
 use App\Models\Setting;
@@ -45,6 +47,8 @@ use Illuminate\Validation\ValidationException;
  *  - Penyesuaian : bonus / potongan manual (payroll_adjustments) bertanggal di rentang. Jenis "late" (telat manual)
  *                 dihitung sebagai potongan telat. Absen aplikasi hanya dihitung telat mulai
  *                 Setting::LATE_FROM_ATTENDANCE_SINCE bila diisi.
+ *  - Lembur      : lembur dadakan yang disetujui owner (overtime_requests), menit disetujui × upah lembur per jam
+ *                 (Setting::OVERTIME_RATE_PER_HOUR) ÷ 60. Lembur yang masih menunggu menahan "Tandai dibayar".
  * Rekap yang ditandai "perlu ditinjau" tidak dihitung sampai admin meninjaunya.
  * Rentang yang sudah ditandai dibayar memakai snapshot payroll_payments, dan rekapnya terkunci.
  * $lineId (lini bisnis): rekap, pembayaran, dan kunci gaji berjalan per lini (karyawan / outlet lini itu);
@@ -103,7 +107,7 @@ class PayrollCalculator
 
         $parts = $this->components($from, $to);
         $ids = $parts['shifts']->keys()->merge($parts['late']->keys())->merge($parts['adjustments']->keys())
-            ->merge(array_keys($parts['pic']))->unique();
+            ->merge(array_keys($parts['pic']))->merge($parts['overtime']->keys())->unique();
 
         return Employee::query()->whereKey($ids)->when($lineId, fn (Builder $q) => $q->forLine($lineId))->orderBy('code')->get()
             ->map(fn (Employee $employee) => $this->build($employee, $parts))
@@ -133,6 +137,10 @@ class PayrollCalculator
             'adjustments' => $only(PayrollAdjustment::query()->whereBetween('date', $range)->orderBy('date')->orderBy('id'))
                 ->get()->groupBy('employee_id'),
             'pic' => $this->picLines($from, $to, $employeeId),
+            'overtime' => $only(OvertimeRequest::query()->with(['outlet:id,name', 'outletShift:id,label'])
+                ->where('status', OvertimeStatus::Approved)->whereBetween('work_date', $range)->orderBy('work_date'))
+                ->get()->groupBy('employee_id'),
+            'overtimeRate' => Setting::overtimeRatePerHour(),
             'tiers' => $this->activeTiers(),
             'rates' => ShiftRate::timeline(),
             'rules' => LatePenaltyRule::active()->orderByDesc('min_minutes')->get(),
@@ -284,6 +292,11 @@ class PayrollCalculator
         if (($unchecked = $this->uncheckedCount($from, $to, $lineId)) > 0) {
             throw ValidationException::withMessages(['period' => "Masih ada {$unchecked} rekap yang belum selesai ditinjau manajer di rentang ini."]);
         }
+        $pendingOvertime = OvertimeRequest::query()->pending()->whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+            ->when($lineId, fn (Builder $q) => $q->whereHas('outlet', fn (Builder $o) => $o->where('business_line_id', $lineId)))->count();
+        if ($pendingOvertime > 0) {
+            throw ValidationException::withMessages(['period' => "Masih ada {$pendingOvertime} lembur yang menunggu persetujuan owner di rentang ini (menu Approval Lembur)."]);
+        }
 
         return DB::transaction(function () use ($from, $to, $admin, $lineId) {
             $summaries = $this->summarize($from, $to, $lineId);
@@ -307,6 +320,7 @@ class PayrollCalculator
                         'rates' => $s->rateCounts, 'bonus' => $s->bonusLines,
                         'pic' => $s->picLines, 'late' => $s->lateLines, 'adjustments' => $s->adjustmentLines,
                         'late_deducts' => $s->lateDeducts, 'meal' => $s->mealPerShift, 'monthly' => $s->monthly,
+                        'overtime' => $s->overtimeLines,
                     ],
                     'paid_at' => now(),
                     'paid_by' => $admin->id,
@@ -338,7 +352,7 @@ class PayrollCalculator
         $d = $payment->details;
 
         return new SalarySummary($payment->employee, $payment->shift_count, $rates, $d['bonus'] ?? [], $payment->paid_at,
-            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? [], $d['late_deducts'] ?? true, $d['meal'] ?? 0, $d['monthly'] ?? null);
+            $d['pic'] ?? [], $d['late'] ?? [], $d['adjustments'] ?? [], $d['late_deducts'] ?? true, $d['meal'] ?? 0, $d['monthly'] ?? null, $d['overtime'] ?? []);
     }
 
     /**
@@ -420,8 +434,17 @@ class PayrollCalculator
                 'amount' => $a->signedAmount(),
             ])->values()->all();
 
+        $overtimeLines = $parts['overtime']->get($employee->id, collect())
+            ->map(fn (OvertimeRequest $o) => [
+                'date' => $o->work_date->toDateString(),
+                'outlet' => $o->outlet->name,
+                'shift' => $o->outletShift->label,
+                'minutes' => $o->approved_minutes,
+                'amount' => (int) round($o->approved_minutes * $parts['overtimeRate'] / 60),
+            ])->values()->all();
+
         return new SalarySummary($employee, $shifts->count(), $rateCounts, $this->bonusLines($shifts, $parts['tiers']),
-            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines, $parts['lateDeducts'], $meal, $monthly);
+            null, $parts['pic'][$employee->id] ?? [], $lateLines, $adjustmentLines, $parts['lateDeducts'], $meal, $monthly, $overtimeLines);
     }
 
     /**

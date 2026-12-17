@@ -130,6 +130,7 @@ class PayrollSummary extends Page
                 'shiftPay' => $summaries->sum(fn (SalarySummary $s) => $s->shiftPay()),
                 'bonus' => $summaries->sum(fn (SalarySummary $s) => $s->bonusTotal()),
                 'pic' => $summaries->sum(fn (SalarySummary $s) => $s->picTotal()),
+                'overtime' => $summaries->sum(fn (SalarySummary $s) => $s->overtimeTotal()),
                 'late' => $summaries->sum(fn (SalarySummary $s) => $s->lateTotal()),
                 'adjustment' => $summaries->sum(fn (SalarySummary $s) => $s->adjustmentTotal()),
                 'total' => $summaries->sum(fn (SalarySummary $s) => $s->total()),

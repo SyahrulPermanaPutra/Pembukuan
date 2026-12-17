@@ -32,6 +32,9 @@
         @foreach ($summary->picLines as $line)
           <tr><td>{{ $line['label'] ?? 'Tunjangan PIC '.$line['outlet'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
+        @if ($summary->overtimeLines !== [])
+          <tr><td>Lembur ({{ count($summary->overtimeLines) }}×, {{ \App\Models\OvertimeRequest::duration($summary->overtimeMinutes()) }})</td><td style="text-align:right">{{ $rp($summary->overtimeTotal()) }}</td></tr>
+        @endif
         @foreach ($summary->adjustmentBonuses() as $line)
           <tr><td>{{ $line['note'] }}</td><td style="text-align:right">{{ $rp($line['amount']) }}</td></tr>
         @endforeach
