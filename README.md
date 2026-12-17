@@ -4,10 +4,10 @@ Aplikasi web untuk menjalankan **operasional harian usaha F&B dengan banyak outl
 dalam satu sistem: jadwal kerja, absensi, rekap kas per shift, stok, sampai penggajian.
 
 Dipakai di produksi oleh **Degan Ndhul** (minuman kelapa muda, beberapa outlet di Surabaya) dan sedang diuji coba untuk
-lini bisnis kedua, **kafe** (Toko Kopi Tiada Tara). Aplikasi ini menggantikan kumpulan spreadsheet dan aplikasi jadwal lama
+dua lini kafe: **Toko Kopi Tiada Tara** dan **Rubana**. Aplikasi ini menggantikan kumpulan spreadsheet dan aplikasi jadwal lama
 yang terpisah-pisah.
 
-> **Laravel 13 · Filament 5 · PHP 8.3+ · MySQL** · ±17.000 baris PHP · 34 model · 300+ tes fitur
+> **Laravel 13 · Filament 5 · PHP 8.3+ · MySQL** · ±21.000 baris PHP di `app/` · 42 model
 
 ---
 
@@ -35,7 +35,7 @@ Satu instalasi dan satu database melayani beberapa lini bisnis dengan aturan ker
 - **Portal karyawan per lini**: tiap lini bisa punya subdomain portal sendiri. Karyawan antar-lini terpisah penuh.
 - **Aturan per lini**: lini Degan Ndhul memakai jadwal berbasis tim outlet dan absen masuk saja. Lini kafe memakai jadwal berbasis
   **stasiun** (Bar, CS & Server, Kitchen), kode shift kafe (OP, M1–M4, CL, Split, ...), lembur per slot, dan absen masuk + pulang.
-- **Data global** yang dipakai bersama: master barang, aturan potongan telat, akun login, dan log keamanan.
+- **Data global** yang dipakai bersama: aturan potongan telat, akun login, dan log keamanan. Master barang stok dipisah per lini.
 
 ---
 
@@ -63,11 +63,14 @@ Satu instalasi dan satu database melayani beberapa lini bisnis dengan aturan ker
 - Absen per shift dari HP dengan **lokasi GPS wajib** (geofence titik + radius outlet) dan **foto selfie** (disimpan privat, dihapus otomatis setelah masa simpan).
 - Menit terlambat / pulang awal dihitung otomatis. Absen di luar radius, akurasi GPS buruk, atau tanpa jadwal tetap tersimpan tetapi ditandai.
 - Admin meninjau, mengoreksi jam (jam asli tetap tersimpan), atau memindahkan karyawan ke outlet/shift lain.
+- **Lembur dadakan** (lini kafe): saat absen pulang karyawan mencentang "Saya lembur", memilih siapa yang menyuruh, dan menulis alasan.
+  Menit lembur dihitung dari jam pulang dikurangi jam selesai shift. Owner menyetujui (menit boleh dikurangi) atau menolak.
 
 ### 4. Penggajian
 - Periode gaji mengikuti tanggal tutup buku (default tanggal 28).
 - Komponen: **shift × tarif yang berlaku pada tanggal itu**, **bonus omset bertingkat** per shift (berdasarkan omset bersih, tingkat outlet mengalahkan tingkat umum),
-  gaji bulanan, tunjangan PIC & tunjangan tetap, **potongan telat bertingkat**, serta bonus/potongan manual.
+  gaji bulanan, uang makan, tunjangan PIC & tunjangan tetap, **lembur yang disetujui owner** (menit × upah lembur per jam),
+  **potongan telat bertingkat**, serta bonus/potongan manual. Gaji tidak bisa ditandai dibayar selama masih ada lembur yang menunggu persetujuan.
 - **Tandai dibayar** per lini bisnis menyimpan *snapshot* per karyawan dan mengunci rekap di rentang itu, sehingga slip lama tidak berubah walau aturan berubah.
 - Karyawan melihat slip sendiri di portal. Slip cetak tersedia untuk admin dan karyawan pemiliknya.
 
@@ -77,6 +80,9 @@ Satu instalasi dan satu database melayani beberapa lini bisnis dengan aturan ker
   shift POS** saat rekap dikirim.
 - Penanggung jawab stok per outlet mencatat barang masuk, transfer antar outlet (stok tujuan bertambah setelah dikonfirmasi penerima), dan **opname mingguan**.
 - Hitung fisik harian untuk barang tertentu (degan) dan kolom fisik di rekap sebagai pembanding sisa sistem.
+- **Stok stasiun** (lini kafe): karyawan stasiun meminta barang ke gudang dari portal, staf gudang menyerahkan (jumlah boleh diubah;
+  status Diterima / Diterima Sebagian / Kosong), dan stok gudang berkurang sebanyak yang diberikan.
+  Barang rusak/terbuang dilaporkan dengan alasan dan foto wajib, lalu mengurangi saldo stasiun.
 
 ### Lainnya
 - **Keamanan akun**: login karyawan dengan kode + PIN (minimal 6 digit, penguncian saat percobaan gagal, ganti PIN lewat persetujuan admin),
@@ -137,19 +143,21 @@ Acuan "shift" tunggal untuk semua modul adalah `outlet_shifts` per outlet. Tangg
 ```
 app/
 ├── Services/
-│   ├── Kasir/      RecapSubmission, RecapShiftResolver, BookkeepingCrossCheck, XenPosClient, PosSales
-│   ├── Jadwal/     ScheduleGenerator, StationScheduleGenerator, ShiftRequestService, LeaveQuota,
-│   │               ShiftChangeService, SubstituteFinder, ScheduleMatrix, ScheduleEditor, KrsConflictChecker
-│   ├── Absensi/    AttendanceRecorder, AttendanceReview, Geofence
+│   ├── Kasir/      RecapSubmission, RecapShiftResolver, BookkeepingCrossCheck, XenPosClient, PosSales, PosOpenShifts
+│   ├── Jadwal/     ScheduleGenerator, StationScheduleGenerator, ShiftRequestService, LeaveQuota, TeamPriority,
+│   │               ShiftChangeService, SubstituteFinder, ScheduleMatrix, ScheduleEditor, ScheduleCsvExporter, KrsConflictChecker
+│   ├── Absensi/    AttendanceRecorder, AttendanceReview, Geofence, OvertimeReview, RecapAttendance
 │   ├── Payroll/    PayrollCalculator, PayrollPeriod, SalarySummary
-│   ├── Stok/       StockLedger, AutoUsage, CountSchedule, DeganDailyRecap
+│   ├── Stok/       StockLedger, AutoUsage, CountSchedule, DeganDailyRecap, StationStock, StationSupply, StationLoss, Quantity
+│   ├── Website/    OutletDirectory, OpeningHours
 │   └── Auth/       EmployeePinVerifier
-├── Filament/       panel admin: Resources, Pages (jadwal, rekap gaji, pilih lini), Widgets
+├── Filament/       panel admin: Resources, Pages (jadwal, pemetaan tim, rekap gaji, permintaan stok, perbaikan shift POS, pilih lini), Widgets
 ├── Http/           portal karyawan (Controllers/Karyawan, Requests), login, middleware keamanan
 ├── Models/ Enums/ Policies/ Support/ Observers/
-└── Console/        jadwal:auto-generate, absensi:prune-photos, deploy:package, session:revoke
+└── Console/        jadwal:auto-generate, absensi:prune-photos, deploy:package, session:revoke, stok:koreksi-degan-pagi
+database/seeders/   DatabaseSeeder (akun & data awal produksi), DemoSeeder (data dummy lokal), seeder per lini
 routes/
-├── web.php         login, website publik, foto absen, slip cetak
+├── web.php         login, website publik, foto absen & barang rusak, slip cetak
 └── karyawan.php    portal karyawan
 ```
 
@@ -223,17 +231,6 @@ bash ~/ops/deploy.sh --rollback # kembali ke versi sebelumnya
 ```
 
 Panduan lengkap (susunan server, deploy key GitHub, pemasangan pertama, subdomain, cron, checklist keamanan): **[docs/DEPLOY.md](docs/DEPLOY.md)**.
-
----
-
-## Tes
-
-```bash
-php artisan test --compact
-```
-
-300+ tes fitur PHPUnit mencakup alur rekap & integrasi POS (HTTP di-*fake*), generator jadwal, kuota libur, absensi & geofence,
-perhitungan gaji, buku stok, akses manajer, dan keamanan login. Folder `tests/` hanya disimpan di komputer developer dan tidak ikut di repo.
 
 ---
 

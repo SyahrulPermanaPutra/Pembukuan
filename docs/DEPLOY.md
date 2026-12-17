@@ -97,7 +97,7 @@ Login `https://admin.deganndhul.com/login` sebagai `owner`, lalu **ganti passwor
 
 ## 4. Update berikutnya
 
-Di laptop: `php artisan test`, commit, `git push`. Di server cukup:
+Di laptop: commit, `git push`. Di server cukup:
 
 ```bash
 bash ~/ops/deploy.sh
