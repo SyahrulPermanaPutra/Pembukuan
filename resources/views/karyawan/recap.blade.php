@@ -119,7 +119,7 @@
         <h3>Penjualan &amp; penerimaan</h3>
         <label for="transaksi">Total transaksi @if (is_array($pos))<span class="badge badge-ok">dari POS</span>@endif</label>
         @if (is_array($pos))
-          {{-- Angka POS dipakai server saat rekap dikirim (diambil ulang); input ini hanya untuk menghitung selisih. --}}
+          {{-- Angka POS dipakai server saat rekap dikirim (diambil ulang); input ini hanya tampilan. --}}
           <input type="text" class="money" id="transaksi" name="transaksi" inputmode="numeric" value="{{ $pos['transaksi'] }}" readonly>
           <p class="small muted" style="margin-top:4px">{{ $pos['count'] }} transaksi di POS. Diambil ulang otomatis saat rekap dikirim.
             @if ($pos['open'])<strong>Tutup shift di POS dulu sebelum kirim rekap.</strong>@endif</p>
@@ -139,23 +139,7 @@
             </div>
           @endforeach
         </div>
-
-        {{-- Online food dari POS (diambil ulang saat dikirim); admin mengecek di aplikasinya. --}}
-        <p class="recap-group">Online food @if (is_array($pos))<span class="badge badge-ok">dari POS</span>@endif</p>
-        <div class="grid-2">
-          @foreach (array_intersect_key($receiptFields, $onlineFields) as $name => $label)
-            <div>
-              <label for="{{ $name }}">{{ $label }}</label>
-              @if (is_array($pos))
-                <input type="text" class="money" id="{{ $name }}" name="{{ $name }}" inputmode="numeric" value="{{ \App\Services\Kasir\PosSales::onlineAmounts($pos['payments'])[$name] }}" readonly>
-              @else
-                <input type="text" class="money" id="{{ $name }}" name="{{ $name }}" inputmode="numeric" placeholder="0" value="{{ old($name) }}">
-              @endif
-              @error($name) <p class="err">{{ $message }}</p> @enderror
-            </div>
-          @endforeach
-        </div>
-        <div class="recap-selisih" id="sel"><span>Selisih</span><output id="selv">Rp 0</output></div>
+        {{-- Online food & selisih sengaja tidak ditampilkan ke karyawan: online food diambil server dari POS, selisih dihitung server. --}}
       </div>
 
       <div class="card">
@@ -336,14 +320,8 @@
 
     const nf = new Intl.NumberFormat('id-ID');
     const val = el => parseInt(el.value.replace(/\D/g, '') || '0', 10);
-    const receipts = @json(array_keys($receiptFields));
-    function recalc() {
-      const d = receipts.reduce((s, id) => s + val(document.getElementById(id)), 0) - val(document.getElementById('transaksi'));
-      document.getElementById('selv').textContent = (d < 0 ? '-Rp ' : 'Rp ') + nf.format(Math.abs(d));
-      document.getElementById('sel').className = 'recap-selisih ' + (d === 0 ? 'zero' : 'off');
-    }
     form.querySelectorAll('input.money').forEach(el => {
-      const fmt = () => { el.value = el.value.trim() === '' ? '' : nf.format(val(el)); recalc(); };
+      const fmt = () => { el.value = el.value.trim() === '' ? '' : nf.format(val(el)); };
       el.addEventListener('input', fmt);
       fmt();
     });
@@ -366,8 +344,8 @@
     form.querySelectorAll('.sisa-cell').forEach(cell => showSisa(cell.id.slice(5)));
     form.querySelectorAll('input.stock-calc').forEach(el => el.addEventListener('input', () => showSisa(el.dataset.item)));
     // Kolom pembayaran non-tunai yang masih kosong: tanya dulu (isi 0 bila memang tidak ada).
-    // Online food dari POS (readonly) tidak ditanyakan.
-    const mustFill = @json(collect(array_keys(\App\Models\BookkeepingEntry::NON_CASH_FIELDS))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
+    // Online food tidak ada di form karyawan, jadi tidak ditanyakan.
+    const mustFill = @json(collect(array_keys(array_diff_key(\App\Models\BookkeepingEntry::NON_CASH_FIELDS, $onlineFields)))->mapWithKeys(fn ($f) => [$f => $receiptFields[$f]]));
     function confirmEmpty() {
       const empty = Object.keys(mustFill).filter(id => !document.getElementById(id).readOnly && document.getElementById(id).value.trim() === '');
       if (empty.length === 0) return true;
