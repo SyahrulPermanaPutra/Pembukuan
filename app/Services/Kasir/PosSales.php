@@ -105,17 +105,20 @@ class PosSales
     }
 
     /**
-     * Untuk tampilan form rekap: sama dengan forShift, disimpan di cache 1 menit.
+     * Untuk tampilan form rekap: sama dengan forShift, disimpan di cache 1 menit. Alasan gagal ikut disimpan,
+     * agar membuka ulang halaman saat POS bermasalah tidak memanggil POS lagi tiap kali.
      *
      * @return array{transaksi: int, count: int, open: bool, payments: array<string, int>, items: array<string, float>}|string string = alasan gagal
      */
     public function preview(Outlet $outlet, OutletShift $shift, string $date): array|string
     {
-        try {
-            return Cache::remember("xenpos.preview.v2.{$outlet->id}.{$shift->id}.{$date}", 60, fn () => $this->forShift($outlet, $shift, $date));
-        } catch (PosUnavailableException $e) {
-            return $e->getMessage();
-        }
+        return Cache::remember("xenpos.preview.v2.{$outlet->id}.{$shift->id}.{$date}", 60, function () use ($outlet, $shift, $date) {
+            try {
+                return $this->forShift($outlet, $shift, $date);
+            } catch (PosUnavailableException $e) {
+                return $e->getMessage();
+            }
+        });
     }
 
     /**

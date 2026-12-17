@@ -18,12 +18,21 @@ use Illuminate\Support\Facades\Log;
  * Token disimpan di cache (`token_ttl_minutes`); bila API membalas 401, login ulang sekali.
  * Kredensial di config('services.xenpos'), tidak pernah dicatat ke log.
  *
+ * Pemutus sirkuit: bila POS tidak bisa dihubungi (timeout/koneksi gagal), semua panggilan POS berikutnya
+ * langsung gagal selama DOWN_SECONDS, tanpa menunggu timeout lagi. Tanpa ini, saat POS lambat/mati
+ * setiap halaman yang membaca POS menahan satu proses PHP sampai timeout, dan di hosting bersama proses
+ * yang tertahan itu ikut membuat admin.deganndhul.com dan domain lain lag.
+ *
  * Semua method baca-saja, kecuali endShift(): menutup shift POS (endpoint yang sama dengan
  * aplikasi kasir Xen POS v1.3.115: POST /api/v1/shift/end, form shift_id + actual_ending_cash).
  */
 class XenPosClient
 {
     private const TOKEN_CACHE_KEY = 'xenpos.token';
+
+    private const DOWN_CACHE_KEY = 'xenpos.down';
+
+    private const DOWN_SECONDS = 60;
 
     public static function isConfigured(): bool
     {
@@ -189,6 +198,7 @@ class XenPosClient
     private function http(): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.xenpos.base_url'), '/'))
+            ->connectTimeout(min(5, (int) config('services.xenpos.timeout')))
             ->timeout((int) config('services.xenpos.timeout'))
             ->withUserAgent('KasirAman/1.0');
     }
@@ -200,9 +210,14 @@ class XenPosClient
      */
     private function send(callable $request): Response
     {
+        if (Cache::has(self::DOWN_CACHE_KEY)) {
+            throw new PosUnavailableException('POS tidak bisa dihubungi. Coba lagi sebentar lagi.');
+        }
+
         try {
             return $request();
         } catch (ConnectionException $e) {
+            Cache::put(self::DOWN_CACHE_KEY, true, self::DOWN_SECONDS);
             Log::warning('XenPOS: tidak bisa dihubungi', ['error' => $e->getMessage()]);
 
             throw new PosUnavailableException('POS tidak bisa dihubungi. Coba lagi nanti.', previous: $e);
