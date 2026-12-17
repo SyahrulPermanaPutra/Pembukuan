@@ -154,7 +154,7 @@ app/
 ├── Filament/       panel admin: Resources, Pages (jadwal, pemetaan tim, rekap gaji, permintaan stok, perbaikan shift POS, pilih lini), Widgets
 ├── Http/           portal karyawan (Controllers/Karyawan, Requests), login, middleware keamanan
 ├── Models/ Enums/ Policies/ Support/ Observers/
-└── Console/        jadwal:auto-generate, absensi:prune-photos, deploy:package, session:revoke, stok:koreksi-degan-pagi
+└── Console/        jadwal:auto-generate, absensi:prune-photos, deploy:package, session:revoke
 database/seeders/   DatabaseSeeder (akun & data awal produksi), DemoSeeder (data dummy lokal), seeder per lini
 routes/
 ├── web.php         login, website publik, foto absen & barang rusak, slip cetak
@@ -198,8 +198,7 @@ Catatan:
 - Kosongkan `XENPOS_*` dan `STOK_AUTO_USAGE_FROM`: tanpa akun POS, rekap diisi manual dan pemakaian stok otomatis mati.
 - Kebutuhan orang per shift kafe masih 0, jadi generator belum membuat slot. Atur dulu di panel (Outlet → tab Shift).
 - Zona waktu dari `APP_TIMEZONE` (default `Asia/Jakarta`). Jam shift dan tanggal kerja bergantung pada ini.
-- Seeder lain di `database/seeders` (`CafeTiadaTaraSeeder`, `RubanaSeeder`, `RubanaRequestSeeder`, `CafeTiadaTaraStockHistorySeeder`,
-  `DeganOutletInfoSeeder`, …) memuat data asli dan hanya untuk server produksi. Jangan dipakai di lokal.
+- Seeder lain di `database/seeders` (`CafeTiadaTaraSeeder`, `RubanaSeeder`, `RubanaRequestSeeder`, …) memuat data asli dan hanya untuk server produksi. Jangan dipakai di lokal.
 - Jangan jalankan `DemoSeeder` atau `migrate:fresh` di server produksi. Di produksi, `deploy.sh` cukup menjalankan `migrate`.
 
 ### Konfigurasi penting (`.env`)

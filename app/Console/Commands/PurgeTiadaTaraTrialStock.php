@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Bersihkan sekali pakai data stok uji coba Toko Kopi Tiada Tara (permintaan owner 17 Des 2026).
  *
- * Dipertahankan: master Barang dan semua data impor spreadsheet (CafeTiadaTaraStockHistorySeeder: catatan
+ * Dipertahankan: master Barang dan semua data impor spreadsheet riwayat Desember (catatan
  * "Impor spreadsheet" + opname SO). Dihapus: pergerakan stok lainnya (saldo gudang dikembalikan), Edit Stok,
  * Permintaan Barang, Rusak & Terbuang (+ foto), Hitung Sisa stasiun. Tanpa --apply hanya pratinjau.
  */
@@ -100,7 +100,8 @@ class PurgeTiadaTaraTrialStock extends Command
     {
         $movements = StockMovement::with('item:id,name,unit')->whereIn('outlet_id', $outletIds)
             ->where('type', '!=', StockMovementType::Count)
-            ->where(fn ($q) => $q->whereNull('note')->orWhere('note', '!=', self::IMPORT_NOTE))
+            // Saldo awal impor bercatatan "Saldo awal 1 Des (Impor spreadsheet)", jadi dicocokkan sebagian.
+            ->where(fn ($q) => $q->whereNull('note')->orWhere('note', 'not like', '%'.self::IMPORT_NOTE.'%'))
             ->orderBy('id')->get();
 
         $lines = [];
