@@ -86,6 +86,14 @@ class BusinessLine extends Model
         return $this->code === self::DEFAULT_CODE;
     }
 
+    /**
+     * Toko Kopi Tiada Tara: jumlah barang selalu bulat (1, 2, 3), isian stok tidak menerima desimal.
+     */
+    public function wholeQuantities(): bool
+    {
+        return $this->code === 'cafe';
+    }
+
     /** Kode lini => tema (class body `theme-...` di portal.css, favicon `images/{tema}/favicon.svg`). */
     private const THEMES = ['cafe' => 'tiadatara', 'rubana' => 'rubana'];
 

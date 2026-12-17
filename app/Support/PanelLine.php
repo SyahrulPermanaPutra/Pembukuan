@@ -67,6 +67,14 @@ final class PanelLine
     }
 
     /**
+     * Lini aktif hanya memakai jumlah barang bulat (Tiada Tara): isian stok di panel tanpa desimal.
+     */
+    public static function wholeQuantities(): bool
+    {
+        return self::current()->wholeQuantities();
+    }
+
+    /**
      * Subquery id outlet lini aktif, untuk whereIn('outlet_id', ...).
      */
     public static function outletIds(): Builder

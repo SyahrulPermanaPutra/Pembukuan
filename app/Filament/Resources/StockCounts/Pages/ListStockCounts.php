@@ -49,7 +49,7 @@ class ListStockCounts extends ListRecords
                     ]),
                     Grid::make(2)->schema(
                         StockItem::active()->weeklyCounted()->forLine(PanelLine::id())->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
-                            ->label("{$item->name} ({$item->unit})")->numeric()->minValue(0)->step(0.01)->required())->all()
+                            ->label("{$item->name} ({$item->unit})")->numeric()->integer(PanelLine::wholeQuantities())->minValue(0)->step(PanelLine::wholeQuantities() ? 1 : 0.01)->required())->all()
                     ),
                     TextInput::make('note')->label('Catatan')->maxLength(255),
                 ])

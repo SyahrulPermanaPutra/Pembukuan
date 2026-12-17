@@ -59,13 +59,16 @@ class StockItemResource extends Resource
                     ->helperText(fn () => 'Barang lini '.PanelLine::current()->name.': tampil di semua outlet lini ini.'),
                 TextInput::make('unit')->label('Satuan')->required()->maxLength(20)->placeholder('pcs / kg / liter / pack')->datalist(['pcs', 'kg', 'gram', 'liter', 'ml', 'pack', 'botol', 'cup']),
                 TextInput::make('category')->label('Kategori')->maxLength(50)->placeholder('Bahan baku / Kemasan'),
-                TextInput::make('default_min_quantity')->label('Stok minimum default')->numeric()->minValue(0)->default(0)
+                TextInput::make('default_min_quantity')->label('Stok minimum default')->numeric()->integer(fn (): bool => PanelLine::wholeQuantities())->minValue(0)->default(0)
                     ->helperText('Dipakai untuk outlet yang belum punya batas minimum sendiri (saat barang/outlet baru dibuat).'),
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
                 Toggle::make('is_active')->label('Aktif (tampil di portal & opname)')->default(true)->inline(false),
-                Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan; tidak ikut opname mingguan)')->default(false)->inline(false),
-                Toggle::make('can_waste')->label('Bisa minus/rusak/susut (kolom Minus di form rekap)')->default(false)->inline(false),
-                Toggle::make('recap_usage_required')->label('Terpakai wajib diisi di setiap rekap (mis. Degan Utuh)')->default(false)->inline(false),
+                Toggle::make('daily_count')->label('Hitung fisik harian (di form rekap, mis. degan; tidak ikut opname mingguan)')->default(false)->inline(false)
+                    ->visible(fn (): bool => static::usesRecapFlags()),
+                Toggle::make('can_waste')->label('Bisa minus/rusak/susut (kolom Minus di form rekap)')->default(false)->inline(false)
+                    ->visible(fn (): bool => static::usesRecapFlags()),
+                Toggle::make('recap_usage_required')->label('Terpakai wajib diisi di setiap rekap (mis. Degan Utuh)')->default(false)->inline(false)
+                    ->visible(fn (): bool => static::usesRecapFlags()),
                 CheckboxList::make('stations')->label('Boleh diminta oleh stasiun')
                     ->relationship('stations', 'name', fn (Builder $query) => $query->where('business_line_id', PanelLine::id())->orderBy('sort_order'))
                     ->helperText('Karyawan hanya bisa meminta barang stasiunnya sendiri ke gudang. Satu barang boleh untuk beberapa stasiun.')
@@ -82,11 +85,14 @@ class StockItemResource extends Resource
                 TextColumn::make('name')->label('Barang')->weight('bold')->searchable(),
                 TextColumn::make('unit')->label('Satuan'),
                 TextColumn::make('category')->label('Kategori')->placeholder('—')->searchable(),
-                TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: 2, locale: 'id')->alignEnd(),
+                TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: fn (): int => PanelLine::wholeQuantities() ? 0 : 2, locale: 'id')->alignEnd(),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
-                ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian'),
-                ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minus'),
-                ToggleColumn::make('recap_usage_required')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Wajib di rekap'),
+                ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian')
+                    ->visible(fn (): bool => static::usesRecapFlags()),
+                ToggleColumn::make('can_waste')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minus')
+                    ->visible(fn (): bool => static::usesRecapFlags()),
+                ToggleColumn::make('recap_usage_required')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Wajib di rekap')
+                    ->visible(fn (): bool => static::usesRecapFlags()),
                 TextColumn::make('stations.name')->label('Stasiun')->badge()->placeholder('—')
                     ->visible(fn (): bool => PanelLine::current()->usesStations()),
             ])
@@ -101,6 +107,15 @@ class StockItemResource extends Resource
                     ->modalDescription('Barang belum pernah dipakai; saldo 0 di semua outlet ikut terhapus.')
                     ->after(fn (StockItem $record) => AuditLog::record('stock_item_deleted', "stock_item:{$record->id}", $record->name)),
             ]);
+    }
+
+    /**
+     * Hitung harian, Minus, Wajib di rekap = alur form rekap Degan; lini lain (berstasiun) tidak memakainya
+     * (rusak/terbuang lewat Rusak & Terbuang, sisa lewat Hitung Sisa stasiun).
+     */
+    private static function usesRecapFlags(): bool
+    {
+        return PanelLine::current()->isDefault();
     }
 
     /**

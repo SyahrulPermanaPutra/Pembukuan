@@ -5,6 +5,8 @@ namespace App\Filament\Resources\StockLevels;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockLevels\Pages\ListStockLevels;
 use App\Models\AuditLog;
+use App\Models\Outlet;
+use App\Models\Station;
 use App\Models\StockLevel;
 use App\Services\Stok\Quantity;
 use App\Services\Stok\StockLedger;
@@ -95,7 +97,8 @@ class StockLevelResource extends Resource
                     ->color(fn (StockLevel $r) => $r->isLow() ? 'danger' : null)
                     ->weight(fn (StockLevel $r) => $r->isLow() ? 'bold' : null),
                 TextInputColumn::make('min_quantity')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Minimum')->type('number')
-                    ->rules(['required', 'numeric', 'min:0'])->extraInputAttributes(['step' => '0.01', 'style' => 'text-align:right'])
+                    ->rules(fn (): array => ['required', PanelLine::wholeQuantities() ? 'integer' : 'numeric', 'min:0'])
+                    ->extraInputAttributes(fn (): array => ['step' => PanelLine::wholeQuantities() ? '1' : '0.01', 'style' => 'text-align:right'])
                     ->afterStateUpdated(fn (StockLevel $record, $state) => AuditLog::record('stock_min_updated', "stock_level:{$record->id}", (string) $state)),
                 TextColumn::make('status')->label('Status')->badge()
                     ->state(fn (StockLevel $r) => $r->isLow() ? 'Menipis' : 'Aman')
@@ -103,8 +106,16 @@ class StockLevelResource extends Resource
                 TextColumn::make('updated_at')->label('Terakhir berubah')->since()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id())),
-                SelectFilter::make('stock_item_id')->label('Barang')->relationship('item', 'name')->searchable()->preload(),
+                // Lini dengan 1 outlet (mis. Rubana): filter Outlet & Barang tidak berguna (pakai kotak cari untuk barang).
+                SelectFilter::make('outlet_id')->label('Outlet')->relationship('outlet', 'name', fn ($query) => $query->forLine(PanelLine::id()))
+                    ->visible(fn (): bool => static::hasManyOutlets()),
+                SelectFilter::make('stock_item_id')->label('Barang')->relationship('item', 'name', fn ($query) => $query->forLine(PanelLine::id()))->searchable()->preload()
+                    ->visible(fn (): bool => static::hasManyOutlets()),
+                SelectFilter::make('station')->label('Stasiun')
+                    ->options(fn () => Station::query()->where('business_line_id', PanelLine::id())->orderBy('sort_order')->pluck('name', 'id'))
+                    ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
+                        fn (Builder $q, $stationId) => $q->whereHas('item.stations', fn (Builder $s) => $s->whereKey($stationId))))
+                    ->visible(fn (): bool => PanelLine::current()->usesStations()),
                 Filter::make('low')->label('Hanya stok menipis')->query(fn (Builder $query) => $query->low()),
             ])
             ->recordActions([
@@ -116,7 +127,8 @@ class StockLevelResource extends Resource
                     ->modalDescription('Untuk stok awal atau koreksi. Selisihnya tercatat di Riwayat Stok sebagai penyesuaian.')
                     ->fillForm(fn (StockLevel $r) => ['quantity' => $r->quantity])
                     ->schema([
-                        TextInput::make('quantity')->label(fn (StockLevel $r) => "Stok sebenarnya ({$r->item->unit})")->numeric()->minValue(0)->step(0.01)->required(),
+                        TextInput::make('quantity')->label(fn (StockLevel $r) => "Stok sebenarnya ({$r->item->unit})")->numeric()->integer(fn (): bool => PanelLine::wholeQuantities())->minValue(0)
+                            ->step(fn (): float => PanelLine::wholeQuantities() ? 1 : 0.01)->required(),
                         TextInput::make('note')->label('Alasan')->required()->maxLength(255)->placeholder('Stok awal / salah input / barang rusak'),
                     ])
                     ->action(function (StockLevel $record, array $data, StockLedger $ledger) {
@@ -132,6 +144,11 @@ class StockLevelResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->whereIn('outlet_id', PanelLine::outletIds());
+    }
+
+    private static function hasManyOutlets(): bool
+    {
+        return Outlet::active()->forLine(PanelLine::id())->count() > 1;
     }
 
     public static function getPages(): array

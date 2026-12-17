@@ -35,24 +35,27 @@
     @endif
   </div>
 @elseif ($items->isEmpty())
-  <div class="card"><p class="muted">Belum ada barang untuk stasiun {{ $employee->station->name }}. Hubungi admin.</p></div>
+  <div class="card"><p class="muted">Belum ada barang yang perlu dihitung di stasiun {{ $employee->station->name }}: belum ada barang yang diterima dari gudang sejak hitungan terakhir.</p></div>
 @else
   <div class="card">
     <p class="muted small" style="margin-top:0">
       Stasiun <strong>{{ $employee->station->name }}</strong> · {{ $date->translatedFormat('l, d M') }}.
       Hitung barang yang <strong>masih ada</strong> di stasiun saat tutup, lalu isi semua (0 jika habis). Cukup satu orang per stasiun per hari.
+      Daftar = barang yang diterima dari gudang sejak hitungan terakhir atau masih bersisa.
     </p>
+    @include('karyawan.supply.partials.last-count')
     <form method="post" action="{{ route('karyawan.supply.count.store') }}" onsubmit="return confirm('Kirim hitung sisa? Tidak bisa diubah setelah dikirim.')">
       @csrf
       <table class="data-table">
-        <thead><tr><th>Barang</th><th class="num">Sisa fisik</th></tr></thead>
+        <thead><tr><th>Barang</th><th class="num">Sisa terakhir</th><th class="num">Perkiraan</th><th class="num">Sisa fisik</th></tr></thead>
         <tbody>
           @foreach ($items as $item)
             <tr>
               <td><label for="closing-{{ $item->id }}" style="margin:0; font-weight:400">{{ $item->name }} <span class="muted small">({{ $item->unit }})</span></label></td>
+              @include('karyawan.supply.partials.balance-cells')
               <td class="num">
                 <input class="qty" id="closing-{{ $item->id }}" type="number" name="closing[{{ $item->id }}]" value="{{ old("closing.{$item->id}") }}"
-                  min="0" step="0.01" inputmode="decimal" required aria-label="Sisa {{ $item->name }} ({{ $item->unit }})">
+                  min="0" step="{{ $whole ? 1 : '0.01' }}" inputmode="{{ $whole ? 'numeric' : 'decimal' }}" required aria-label="Sisa {{ $item->name }} ({{ $item->unit }})">
               </td>
             </tr>
           @endforeach

@@ -7,10 +7,12 @@ use App\Models\Employee;
 use App\Models\ScheduleSlot;
 use App\Models\Station;
 use App\Models\StationCount;
+use App\Models\StockItem;
 use App\Models\StockLoss;
 use App\Models\StockRequestItem;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -105,9 +107,40 @@ class StationStock
      */
     public function balance(Station $station, int $itemId): float
     {
-        $row = $this->movementsSinceLastCount($station, [$itemId])[$itemId];
+        return $this->balances($station, [$itemId])[$itemId]['estimate'];
+    }
 
-        return round($row['opening'] + $row['received'] - $row['spoiled'] - $row['wasted'], 2);
+    /**
+     * Sisa hitungan terakhir + perkiraan saldo sekarang per barang (ditampilkan ke karyawan di portal).
+     *
+     * @param  list<int>  $itemIds
+     * @return array<int, array{last: float, estimate: float}>
+     */
+    public function balances(Station $station, array $itemIds): array
+    {
+        return array_map(fn (array $row) => [
+            'last' => $row['opening'],
+            'estimate' => round($row['opening'] + $row['received'] - $row['spoiled'] - $row['wasted'], 2),
+        ], $this->movementsSinceLastCount($station, $itemIds));
+    }
+
+    public function lastCount(Station $station): ?StationCount
+    {
+        return StationCount::with('employee:id,name')->where('station_id', $station->id)->latest('created_at')->latest('id')->first();
+    }
+
+    /**
+     * Barang yang wajib dihitung: barang stasiun yang diserahkan gudang sejak hitungan terakhir atau masih bersisa
+     * di hitungan itu. Barang yang tidak pernah diminta tidak ikut.
+     *
+     * @return Collection<int, StockItem>
+     */
+    public function itemsToCount(Employee $employee): Collection
+    {
+        $items = $this->supply->itemsFor($employee);
+        $rows = $this->movementsSinceLastCount($employee->station, $items->modelKeys());
+
+        return $items->filter(fn (StockItem $item) => $rows[$item->id]['opening'] > 0 || $rows[$item->id]['received'] > 0)->values();
     }
 
     /**
@@ -120,9 +153,9 @@ class StationStock
             throw ValidationException::withMessages(['closing' => 'Kamu belum punya stasiun atau outlet. Hubungi admin.']);
         }
         $station = $employee->station;
-        $items = $this->supply->itemsFor($employee);
+        $items = $this->itemsToCount($employee);
         if ($items->isEmpty()) {
-            throw ValidationException::withMessages(['closing' => 'Belum ada barang untuk stasiunmu.']);
+            throw ValidationException::withMessages(['closing' => 'Belum ada barang yang diterima stasiunmu sejak hitungan terakhir.']);
         }
 
         $clean = [];

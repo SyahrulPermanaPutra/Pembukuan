@@ -71,8 +71,16 @@ class StockRequests extends Page
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
 
+        $given = $this->given[$requestId] ?? [];
+        // Lini Tiada Tara: jumlah diberikan hanya bilangan bulat.
+        if (PanelLine::wholeQuantities() && collect($given)->contains(fn ($qty) => filled($qty) && filter_var($qty, FILTER_VALIDATE_INT) === false)) {
+            Notification::make()->title('Belum bisa diserahkan')->body('Jumlah diberikan harus bilangan bulat (tanpa desimal).')->danger()->send();
+
+            return;
+        }
+
         try {
-            $status = $supply->handOver($request, $this->given[$requestId] ?? [], $user);
+            $status = $supply->handOver($request, $given, $user);
         } catch (ValidationException $e) {
             Notification::make()->title('Belum bisa diserahkan')->body(collect($e->errors())->flatten()->implode(' '))->danger()->send();
 
@@ -104,6 +112,7 @@ class StockRequests extends Page
                 ->get(['outlet_id', 'stock_item_id', 'quantity'])
                 ->mapWithKeys(fn (StockLevel $l) => ["{$l->outlet_id}-{$l->stock_item_id}" => $l->quantity])->all(),
             'readOnly' => PanelAccess::isReadOnly(),
+            'whole' => PanelLine::wholeQuantities(),
         ];
     }
 }

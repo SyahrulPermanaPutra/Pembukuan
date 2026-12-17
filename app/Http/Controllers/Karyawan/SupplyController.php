@@ -32,15 +32,19 @@ class SupplyController extends Controller
         ]);
     }
 
-    public function create(Request $request, StationSupply $supply): View
+    public function create(Request $request, StationSupply $supply, StationStock $stock): View
     {
-        $employee = $this->stationEmployee($request);
+        $employee = $this->stationEmployee($request)->loadMissing('station');
         $last = StockRequest::with('items')->where('employee_id', $employee->id)->latest()->first();
+        $items = $supply->itemsFor($employee);
 
         return view('karyawan.supply.create', [
-            'employee' => $employee->loadMissing('station'),
+            'employee' => $employee,
             'outlet' => $supply->outletFor($employee),
-            'items' => $supply->itemsFor($employee),
+            'items' => $items,
+            'balances' => $stock->balances($employee->station, $items->modelKeys()),
+            'lastCount' => $stock->lastCount($employee->station),
+            'whole' => $this->wholeQuantities($employee),
             // "Ulangi permintaan terakhir" mengisi form dengan jumlah pengajuan sebelumnya.
             'repeat' => $request->boolean('ulangi') && $last ? $last->items->pluck('quantity_requested', 'stock_item_id')->all() : [],
             'hasLast' => $last !== null,
@@ -52,7 +56,7 @@ class SupplyController extends Controller
         $employee = $this->stationEmployee($request);
         $data = $request->validate([
             'items' => ['required', 'array'],
-            'items.*' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'items.*' => ['nullable', $this->quantityRule($employee), 'min:0', 'max:100000'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
         $supply->request($employee, $data['items'], $data['note'] ?? null);
@@ -77,6 +81,7 @@ class SupplyController extends Controller
         return view('karyawan.supply.loss', [
             'employee' => $employee->loadMissing('station'),
             'items' => $supply->itemsFor($employee),
+            'whole' => $this->wholeQuantities($employee),
             'recent' => StockLoss::with('item:id,name,unit')->where('employee_id', $employee->id)->latest()->limit(10)->get(),
         ]);
     }
@@ -87,7 +92,7 @@ class SupplyController extends Controller
         $data = $request->validate([
             'type' => ['required', Rule::enum(StockLossType::class)],
             'stock_item_id' => ['required', 'integer'],
-            'quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            'quantity' => ['required', $this->quantityRule($employee), 'gt:0', 'max:100000'],
             'reason' => ['required', 'string', 'max:500'],
             'photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.(int) config('absensi.photo_max_kb')],
         ], [
@@ -113,16 +118,20 @@ class SupplyController extends Controller
     /**
      * Hitung sisa stasiun hari kerja ini (sekali per stasiun per hari). Sesudah dikirim: ringkasan pemakaian.
      */
-    public function count(Request $request, StationSupply $supply, StationStock $stock): View
+    public function count(Request $request, StationStock $stock): View
     {
         $employee = $this->stationEmployee($request)->loadMissing('station');
         $date = $stock->workDate($employee);
+        $items = $stock->itemsToCount($employee);
 
         return view('karyawan.supply.count', [
             'employee' => $employee,
             'date' => $date,
             'count' => $stock->countOn($employee->station, $date),
-            'items' => $supply->itemsFor($employee),
+            'items' => $items,
+            'balances' => $stock->balances($employee->station, $items->modelKeys()),
+            'lastCount' => $stock->lastCount($employee->station),
+            'whole' => $this->wholeQuantities($employee),
         ]);
     }
 
@@ -131,11 +140,24 @@ class SupplyController extends Controller
         $employee = $this->stationEmployee($request);
         $data = $request->validate([
             'closing' => ['required', 'array'],
-            'closing.*' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'closing.*' => ['nullable', $this->quantityRule($employee), 'min:0', 'max:100000'],
         ]);
         $stock->submit($employee, $data['closing']);
 
         return redirect()->route('karyawan.supply.count')->with('status', 'Sisa stasiun tersimpan.');
+    }
+
+    /**
+     * Lini Tiada Tara: jumlah barang hanya bilangan bulat (BusinessLine::wholeQuantities).
+     */
+    private function wholeQuantities(Employee $employee): bool
+    {
+        return (bool) $employee->businessLine?->wholeQuantities();
+    }
+
+    private function quantityRule(Employee $employee): string
+    {
+        return $this->wholeQuantities($employee) ? 'integer' : 'numeric';
     }
 
     /**

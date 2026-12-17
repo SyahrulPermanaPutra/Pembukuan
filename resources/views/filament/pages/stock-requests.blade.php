@@ -42,7 +42,7 @@
                                         <td style="text-align:right; padding-left:.75rem; {{ $inStock < $line->quantity_requested ? 'color:#dc2626; font-weight:600' : '' }}">{{ $q($inStock) }}</td>
                                         <td style="text-align:right; padding-left:.75rem">
                                             <x-filament::input.wrapper>
-                                                <x-filament::input type="number" min="0" step="0.01" inputmode="decimal" :disabled="$readOnly"
+                                                <x-filament::input type="number" min="0" :step="$whole ? 1 : '0.01'" :inputmode="$whole ? 'numeric' : 'decimal'" :disabled="$readOnly"
                                                     wire:model="given.{{ $r->id }}.{{ $line->stock_item_id }}"
                                                     aria-label="Diberikan {{ $line->item->name }}" style="text-align:right" />
                                             </x-filament::input.wrapper>

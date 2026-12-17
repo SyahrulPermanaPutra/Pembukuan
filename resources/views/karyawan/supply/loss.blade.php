@@ -39,7 +39,7 @@
       </select>
 
       <label for="quantity">Jumlah</label>
-      <input id="quantity" type="number" name="quantity" value="{{ old('quantity') }}" min="0.01" step="0.01" inputmode="decimal" required>
+      <input id="quantity" type="number" name="quantity" value="{{ old('quantity') }}" min="{{ $whole ? 1 : '0.01' }}" step="{{ $whole ? 1 : '0.01' }}" inputmode="{{ $whole ? 'numeric' : 'decimal' }}" required>
 
       <label for="reason">Alasan</label>
       <textarea id="reason" name="reason" rows="3" maxlength="500" required style="width:100%; padding:11px 12px; font:inherit; border:1.5px solid var(--line); border-radius:10px; box-sizing:border-box" placeholder="mis. gelas jatuh saat dibawa ke meja 4">{{ old('reason') }}</textarea>

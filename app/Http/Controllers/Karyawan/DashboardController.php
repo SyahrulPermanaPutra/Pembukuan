@@ -13,6 +13,7 @@ use App\Models\StationCount;
 use App\Services\Absensi\AttendanceRecorder;
 use App\Services\Kasir\RecapShiftResolver;
 use App\Services\Stok\CountSchedule;
+use App\Services\Stok\StationStock;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -64,7 +65,8 @@ class DashboardController extends Controller
                 ->filter(fn (Outlet $o) => $counts->isOpen($o) && ! $counts->isDone($o))->values(),
             // Karyawan stasiun yang shift CL hari ini: ingatkan hitung sisa bila stasiunnya belum dihitung.
             'stationCountDue' => $employee->station_id !== null && collect($shifts)->contains(fn (array $s) => $s['shift']->name === 'CL'
-                && ! StationCount::where('station_id', $employee->station_id)->where('count_date', $s['date'])->exists()),
+                && ! StationCount::where('station_id', $employee->station_id)->where('count_date', $s['date'])->exists())
+                && app(StationStock::class)->itemsToCount($employee)->isNotEmpty(),
         ]);
     }
 }
