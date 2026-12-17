@@ -160,17 +160,39 @@ routes/
 Kebutuhan: PHP 8.3+ (ekstensi `intl`, `zip`, `fileinfo`, `pdo_mysql`), Composer, MySQL/MariaDB. Tidak butuh Node/npm.
 
 ```bash
+git clone https://github.com/SyahrulPermanaPutra/Pembukuan.git kasir-aman && cd kasir-aman
 composer install
 cp .env.example .env && php artisan key:generate
-php artisan migrate --seed
+# buat database MySQL kosong (default: kasir_aman), sesuaikan DB_* di .env
+php artisan migrate:fresh --seed --seeder=DemoSeeder
 php artisan serve
 ```
 
-- Panel admin: `/login`, lalu ke path panel (`ADMIN_PATH`). Portal karyawan: `/karyawan/login`.
-- Seeder membuat akun owner dan PIN awal karyawan dari `config/seed.php` / variabel `SEED_*`. Seeder tidak menimpa kredensial yang sudah ada.
-  Selama kredensial bawaan belum diganti, panel menampilkan peringatan.
-- Seeder lini kafe (opsional): `php artisan db:seed --class=CafeTiadaTaraSeeder`.
+`DemoSeeder` mengisi **data dummy** dengan susunan yang sama seperti produksi:
+
+| Lini bisnis | Isi |
+| --- | --- |
+| Degan Ndhul | 5 outlet + shift Pagi/Sore (Merr juga Middle), 26 karyawan berkode (SHR, SGH, …), master barang stok |
+| Toko Kopi Tiada Tara (`cafe`) | Outlet `tiada-tara`, stasiun Bar / CS & Server / Kitchen, 10 kode shift kafe (OP, M1–M4, CL, …), 12 karyawan dummy `TT901`–`TT912`, master barang kafe |
+| Rubana (`rubana`) | Outlet `rubana`, stasiun & kode shift yang sama, 12 karyawan dummy `RB901`–`RB912` |
+
+Login setelah seed (nilai dari `SEED_*` di `.env`):
+
+- **Panel admin**: `http://localhost:8000/login`, username `owner`, password `SEED_ADMIN_PASSWORD`. Panel ada di path `ADMIN_PATH`.
+- **Portal karyawan**: `http://localhost:8000/karyawan/login`, kode karyawan (mis. `SHR`, `TT901`, `RB901`) dan PIN `SEED_EMPLOYEE_PIN`.
+- Selama password/PIN bawaan belum diganti, panel menampilkan peringatan. Ini normal di lokal.
+
+Catatan:
+
+- Data dummy hanya berisi data master. Rekap, absensi, jadwal, gaji, dan stok dibuat sendiri lewat aplikasi.
+  Data asli produksi (berisi data karyawan) **tidak** dibagikan lewat repo.
+- Kosongkan `ADMIN_DOMAIN`, `KARYAWAN_DOMAIN`, dan domain portal di menu Lini Bisnis saat di lokal, supaya semua portal bisa dibuka dari `APP_URL`.
+- Kosongkan `XENPOS_*` dan `STOK_AUTO_USAGE_FROM`: tanpa akun POS, rekap diisi manual dan pemakaian stok otomatis mati.
+- Kebutuhan orang per shift kafe masih 0, jadi generator belum membuat slot. Atur dulu di panel (Outlet → tab Shift).
 - Zona waktu dari `APP_TIMEZONE` (default `Asia/Jakarta`). Jam shift dan tanggal kerja bergantung pada ini.
+- Seeder lain di `database/seeders` (`CafeTiadaTaraSeeder`, `RubanaSeeder`, `RubanaRequestSeeder`, `CafeTiadaTaraStockHistorySeeder`,
+  `DeganOutletInfoSeeder`, …) memuat data asli dan hanya untuk server produksi. Jangan dipakai di lokal.
+- Jangan jalankan `DemoSeeder` atau `migrate:fresh` di server produksi. Di produksi, `deploy.sh` cukup menjalankan `migrate`.
 
 ### Konfigurasi penting (`.env`)
 

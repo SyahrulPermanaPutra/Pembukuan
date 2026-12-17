@@ -23,7 +23,7 @@ use Illuminate\Database\Seeder;
 class CafeTiadaTaraSeeder extends Seeder
 {
     /** Kode shift => [label, masuk, pulang] (legenda spreadsheet; jam kerja termasuk istirahat 30 menit). */
-    private const SHIFTS = [
+    public const SHIFTS = [
         'OP' => ['Opening', '07:30', '16:00'],
         'M1' => ['Middle 1', '11:00', '19:30'],
         'M2' => ['Middle 2', '15:30', '00:00'],
