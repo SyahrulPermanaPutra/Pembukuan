@@ -28,7 +28,17 @@ use UnitEnum;
  */
 class StockEditResource extends Resource
 {
-    use ManagerPageAccess;
+    use ManagerPageAccess {
+        canAccess as managerCanAccess;
+    }
+
+    /**
+     * Khusus lini tanpa stasiun (Degan): lini cafe tidak punya PIC outlet, alur stoknya lewat gudang → stasiun.
+     */
+    public static function canAccess(): bool
+    {
+        return static::managerCanAccess() && ! PanelLine::current()->usesStations();
+    }
 
     protected static ?string $model = StockEdit::class;
 

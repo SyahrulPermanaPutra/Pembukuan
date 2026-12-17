@@ -50,9 +50,7 @@ class StockOverview extends StatsOverviewWidget
 
         $missingItems = StockCountItem::whereIn('stock_count_id', $countIds->values())->where('difference', '<', 0)->count();
 
-        $edits = StockEditResource::notReviewedQuery()->count();
-
-        return [
+        $stats = [
             Stat::make('Stok menipis', (string) $low->count())
                 ->description($lowExamples ?: 'Semua stok di atas minimum')
                 ->color($low->isEmpty() ? 'success' : 'danger')
@@ -69,6 +67,15 @@ class StockOverview extends StatsOverviewWidget
                 ->description($staleCount ? "{$staleCount} lebih dari 24 jam" : 'Tidak ada yang menggantung')
                 ->color($staleCount ? 'danger' : ($openCount ? 'warning' : 'success'))
                 ->url(StockTransferResource::getUrl('index')),
+        ];
+        // Edit Stok PIC hanya ada di lini tanpa stasiun (Degan).
+        if (! StockEditResource::canAccess()) {
+            return $stats;
+        }
+        $edits = StockEditResource::notReviewedQuery()->count();
+
+        return [
+            ...$stats,
             Stat::make('Edit stok PIC belum ditinjau', (string) $edits)
                 ->description($edits ? 'Stok diubah PIC, cek alasannya' : 'Tidak ada edit baru')
                 ->color($edits ? 'danger' : 'success')

@@ -44,13 +44,72 @@
       <label for="reason">Alasan</label>
       <textarea id="reason" name="reason" rows="3" maxlength="500" required style="width:100%; padding:11px 12px; font:inherit; border:1.5px solid var(--line); border-radius:10px; box-sizing:border-box" placeholder="mis. gelas jatuh saat dibawa ke meja 4">{{ old('reason') }}</textarea>
 
-      <label for="photo">Foto bukti</label>
-      <input id="photo" type="file" name="photo" accept="image/*" capture="environment" required>
+      {{-- Foto hanya dari kamera langsung (bukan galeri), supaya foto lama tidak bisa diunggah di hari lain. --}}
+      <label>Foto bukti</label>
+      <p class="small muted" style="margin:0 0 6px">Ambil foto langsung dari kamera saat ini.</p>
+      <input id="photo" type="file" name="photo" accept="image/jpeg" hidden>
+      <div id="camera" hidden style="margin-bottom:8px">
+        <video id="camera-video" autoplay playsinline muted style="width:100%; border-radius:10px; background:#000"></video>
+      </div>
+      <img id="photo-preview" alt="Foto bukti" hidden style="width:100%; border-radius:10px; margin-bottom:8px">
+      <p id="camera-error" class="flash flash-error" role="alert" hidden></p>
+      <button class="btn btn-block btn-outline" type="button" id="camera-button">Buka kamera</button>
 
       <button class="btn btn-block" type="submit">Kirim laporan</button>
     </form>
   @endif
 </div>
+
+<script>
+  (() => {
+    const input = document.getElementById('photo');
+    if (!input) return;
+    const form = input.form, box = document.getElementById('camera'), video = document.getElementById('camera-video');
+    const preview = document.getElementById('photo-preview'), error = document.getElementById('camera-error'), button = document.getElementById('camera-button');
+    let stream = null;
+
+    const showError = (text) => { error.textContent = text; error.hidden = false; };
+    const stop = () => { stream?.getTracks().forEach((t) => t.stop()); stream = null; box.hidden = true; };
+
+    async function open() {
+      error.hidden = true;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return showError('Browser ini tidak bisa membuka kamera. Buka portal lewat Chrome/Safari terbaru.');
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      } catch (e) {
+        return showError('Kamera tidak bisa dibuka. Izinkan akses kamera untuk situs ini, lalu coba lagi.');
+      }
+      video.srcObject = stream;
+      box.hidden = false;
+      preview.hidden = true;
+      button.textContent = 'Ambil foto';
+    }
+
+    function capture() {
+      const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      stop();
+      canvas.toBlob((blob) => {
+        const files = new DataTransfer();
+        files.items.add(new File([blob], 'bukti-' + Date.now() + '.jpg', { type: 'image/jpeg' }));
+        input.files = files.files;
+        preview.src = URL.createObjectURL(blob);
+        preview.hidden = false;
+        button.textContent = 'Foto ulang';
+      }, 'image/jpeg', 0.85);
+    }
+
+    button.addEventListener('click', () => (stream && video.videoWidth ? capture() : open()));
+    form.addEventListener('submit', (e) => {
+      if (!input.files.length) { e.preventDefault(); showError('Ambil foto bukti dari kamera dulu.'); }
+    });
+  })();
+</script>
 
 <div class="card">
   <h3>Laporan terakhir</h3>

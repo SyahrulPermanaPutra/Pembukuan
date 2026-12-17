@@ -12,11 +12,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Klien baca-saja untuk backoffice XenPOS. XenPOS tidak punya API publik: token Bearer untuk
+ * Klien backoffice XenPOS. XenPOS tidak punya API publik: token Bearer untuk
  * `/api/v1/...` hanya tertulis di HTML dashboard setelah login. Maka klien ini:
  * login (email + password) → buka dashboard → pilih bisnis bila diminta → ambil `const token = "..."`.
  * Token disimpan di cache (`token_ttl_minutes`); bila API membalas 401, login ulang sekali.
  * Kredensial di config('services.xenpos'), tidak pernah dicatat ke log.
+ *
+ * Semua method baca-saja, kecuali endShift(): menutup shift POS (endpoint yang sama dengan
+ * aplikasi kasir Xen POS v1.3.115: POST /api/v1/shift/end, form shift_id + actual_ending_cash).
  */
 class XenPosClient
 {
@@ -36,21 +39,102 @@ class XenPosClient
      */
     public function transactions(int $posOutletId, string $from, string $end): array
     {
-        $fetch = fn (string $token) => $this->http()->withToken($token)->acceptJson()
-            ->get("/api/v1/transaction/outlet/{$posOutletId}/", ['from' => $from, 'end' => $end]);
+        $response = $this->api(fn (PendingRequest $http) => $http->get("/api/v1/transaction/outlet/{$posOutletId}/", ['from' => $from, 'end' => $end]));
 
-        $response = $this->send(fn () => $fetch($this->token()));
+        return array_values($this->jsonList($response, 'data.transactions', 'mengambil transaksi', ['outlet' => $posOutletId]));
+    }
+
+    /**
+     * Semua bisnis + outletnya yang bisa dilihat akun POS.
+     *
+     * @return list<array{business_id: int, business_name: string, outlets: list<array<string, mixed>>}>
+     *
+     * @throws PosUnavailableException
+     */
+    public function businesses(): array
+    {
+        return array_values($this->jsonList($this->api(fn (PendingRequest $http) => $http->get('/api/v1/business')), 'data.business', 'mengambil daftar bisnis'));
+    }
+
+    /**
+     * Riwayat shift satu outlet POS, terbaru dulu.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws PosUnavailableException
+     */
+    public function shiftHistory(int $posOutletId, int $page = 1, int $limit = 100): array
+    {
+        $response = $this->api(fn (PendingRequest $http) => $http->get("/api/v1/shift/history/{$posOutletId}", ['page' => $page, 'limit' => $limit]));
+
+        return array_values($this->jsonList($response, 'data.shift', 'mengambil riwayat shift', ['outlet' => $posOutletId]));
+    }
+
+    /**
+     * Detail satu shift POS (bagian `shift` saja: end_date, cashiers, outlet).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws PosUnavailableException
+     */
+    public function shift(string $shiftId): array
+    {
+        return $this->jsonList($this->api(fn (PendingRequest $http) => $http->get('/api/v1/shift/data/'.rawurlencode($shiftId))), 'data.shift', 'mengambil detail shift');
+    }
+
+    /**
+     * Tutup shift POS. Jam selesai diisi server (waktu saat ini), sama seperti tombol End Shift di aplikasi kasir.
+     *
+     * @throws PosUnavailableException
+     */
+    public function endShift(string $shiftId, int $actualEndingCash): void
+    {
+        $response = $this->api(fn (PendingRequest $http) => $http->asForm()->post('/api/v1/shift/end', [
+            'shift_id' => $shiftId,
+            'actual_ending_cash' => $actualEndingCash,
+        ]));
+        if (! $response->successful()) {
+            Log::warning('XenPOS: gagal menutup shift', ['status' => $response->status(), 'shift' => $shiftId]);
+            $message = is_string($response->json('message')) ? ': '.$response->json('message') : '.';
+
+            throw new PosUnavailableException("POS menolak menutup shift (status {$response->status()}){$message}");
+        }
+    }
+
+    /**
+     * Panggil API dengan token; login ulang sekali bila token ditolak (401).
+     *
+     * @param  callable(PendingRequest): Response  $request
+     *
+     * @throws PosUnavailableException
+     */
+    private function api(callable $request): Response
+    {
+        $call = fn () => $request($this->http()->withToken($this->token())->acceptJson());
+        $response = $this->send($call);
         if ($response->status() === 401) {
             Cache::forget(self::TOKEN_CACHE_KEY);
-            $response = $this->send(fn () => $fetch($this->token()));
+            $response = $this->send($call);
         }
-        if (! $response->successful() || ! is_array($response->json('data.transactions'))) {
-            Log::warning('XenPOS: gagal mengambil transaksi', ['status' => $response->status(), 'outlet' => $posOutletId]);
+
+        return $response;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<mixed>
+     *
+     * @throws PosUnavailableException
+     */
+    private function jsonList(Response $response, string $key, string $what, array $context = []): array
+    {
+        if (! $response->successful() || ! is_array($response->json($key))) {
+            Log::warning("XenPOS: gagal {$what}", ['status' => $response->status()] + $context);
 
             throw new PosUnavailableException("POS membalas status {$response->status()}.");
         }
 
-        return array_values($response->json('data.transactions'));
+        return $response->json($key);
     }
 
     /**
