@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\EditProfile;
 use App\Http\Middleware\AdminIdleTimeout;
 use App\Http\Middleware\EnsurePanelLine;
 use App\Http\Middleware\SecurityHeaders;
@@ -20,7 +21,6 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Facades\FilamentColor;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -47,6 +47,8 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.5rem')
             ->favicon(fn () => asset(($theme = self::theme()) ? "images/{$theme}/favicon.svg" : 'images/website/logo-mark.png'))
             ->defaultAvatarProvider(BrandAvatar::class)
+            // Edit profil sendiri (nama, username, email, password) lewat menu avatar.
+            ->profile(EditProfile::class, isSimple: false)
             ->colors([
                 'primary' => BusinessLine::DEFAULT_COLOR,
             ])
@@ -66,9 +68,6 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->widgets([
-                AccountWidget::class,
-            ])
             // Peringatan di setiap halaman selama masih ada password/PIN bawaan seeder.
             ->renderHook(PanelsRenderHook::CONTENT_START, fn () => view('filament.default-credentials-warning'))
             // Lini bisnis aktif (semua data panel disaring ke lini ini); klik untuk ganti.
