@@ -17,6 +17,7 @@ class StockItemSeeder extends Seeder
      * @var list<array{0: string, 1: string, 2: string, 3: int}> [nama, satuan, kategori, stok minimum]
      */
     private const ITEMS = [
+        ['Degan', 'butir', 'Bahan baku', 0],
         ['Sirup Mangga', 'botol', 'Bahan baku', 2],
         ['Sirup Markisa', 'botol', 'Bahan baku', 2],
         ['Sirup Melon', 'botol', 'Bahan baku', 2],
@@ -26,9 +27,6 @@ class StockItemSeeder extends Seeder
         ['Madu', 'sachet', 'Bahan baku', 30],
         ['SKM/SUSU', 'kaleng', 'Bahan baku', 15],
         ['Gula', 'kg', 'Bahan baku', 40],
-        ['Yakult', 'botol', 'Bahan baku', 20],
-        ['Jeruk Nipis', 'kg', 'Bahan baku', 0],
-        ['Degan', 'butir', 'Bahan baku', 0],
         ['Sedotan', 'pack', 'Kemasan', 20],
         ['Plastik 1/2 Kg', 'pack', 'Kemasan', 20],
         ['Plastik 1 Kg', 'pack', 'Kemasan', 20],
@@ -39,9 +37,11 @@ class StockItemSeeder extends Seeder
         ['Sealer Lid', 'roll', 'Kemasan', 2],
         ['Thermal', 'roll', 'Kemasan', 20],
         ['Cup', 'pcs', 'Kemasan', 500],
-        ['Cup Teh', 'pcs', 'Kemasan', 200],
         ['Sunlight', 'botol', 'Kebersihan', 0],
         ['Super Pell', 'botol', 'Kebersihan', 0],
+        ['Yakult', 'botol', 'Bahan baku', 20],
+        ['Jeruk Nipis', 'kg', 'Bahan baku', 0],
+        ['Cup Teh', 'pcs', 'Kemasan', 200],
     ];
 
     public function run(): void
@@ -55,7 +55,7 @@ class StockItemSeeder extends Seeder
                 'default_min_quantity' => $minimum,
                 'is_active' => true,
                 'can_waste' => in_array($name, ['Degan', 'Gula', 'Cup', 'Cup Teh'], true),
-                'recap_usage_required' => $name === 'Degan',
+                'recap_usage_required' => in_array($name, ['Degan', 'Gula'], true),
                 'sort_order' => $order,
             ]);
             $created += (int) $item->wasRecentlyCreated;

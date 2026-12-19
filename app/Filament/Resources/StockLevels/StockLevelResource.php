@@ -7,6 +7,7 @@ use App\Filament\Resources\StockLevels\Pages\ListStockLevels;
 use App\Models\AuditLog;
 use App\Models\Outlet;
 use App\Models\Station;
+use App\Models\StockItem;
 use App\Models\StockLevel;
 use App\Services\Stok\Quantity;
 use App\Services\Stok\StockLedger;
@@ -87,7 +88,9 @@ class StockLevelResource extends Resource
                 ->whereHas('outlet', fn ($q) => $q->where('is_active', true)))
             ->defaultSort(fn (Builder $query) => $query
                 ->orderByRaw('CASE WHEN min_quantity > 0 AND quantity <= min_quantity THEN 0 ELSE 1 END')
-                ->orderBy('outlet_id')->orderBy('stock_item_id'))
+                ->orderBy('outlet_id')
+                ->orderBy(StockItem::select('sort_order')->whereColumn('stock_items.id', 'stock_levels.stock_item_id'))
+                ->orderBy('stock_item_id'))
             ->columns([
                 TextColumn::make('item.name')->label('Barang')->weight('bold')->searchable()
                     ->description(fn (StockLevel $r) => $r->outlet->name),

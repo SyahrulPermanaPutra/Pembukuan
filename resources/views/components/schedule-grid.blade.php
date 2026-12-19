@@ -1,10 +1,12 @@
 {{--
   Grid jadwal ala spreadsheet. Data dari App\Services\Jadwal\ScheduleMatrix::build().
   - mine:    employee_id yang selnya disorot (portal karyawan)
+  - notes:   info khusus admin (catatan slot + tanda ✎ edit manual); portal karyawan = false
   - editable: sel slot jadi kotak ketik kode karyawan (panel admin; Livewire ScheduleOverview::saveSlot)
   - employees: kode => nama, saran ketik saat editable
+  - conflicts: tandai slot yang tidak sesuai request karyawan (panel admin)
 --}}
-@props(['grid', 'mine' => null, 'notes' => true, 'editable' => false, 'employees' => []])
+@props(['grid', 'mine' => null, 'notes' => true, 'editable' => false, 'employees' => [], 'conflicts' => false])
 
 <link rel="stylesheet" href="{{ asset('css/schedule-grid.css') }}?v={{ filemtime(public_path('css/schedule-grid.css')) }}">
 
@@ -42,8 +44,9 @@
             @foreach ($shiftCells as $slots)
               @php($isFirstShift = $loop->first)
               @foreach ($slots as $slot)
-                <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine])
-                    @if ($notes && $slot['note']) title="{{ $slot['note'] }}" @endif>
+                <td @class(['slot', $outletClass, 'outlet-start' => $isFirstShift && $loop->first, 'shift-start' => ! $isFirstShift && $loop->first, 'edited' => $notes && $slot['edited'], 'mine' => $mine && $slot['employee_id'] === $mine, 'conflict' => $conflicts && $slot['conflict']])
+                    @php($title = collect([$conflicts ? $slot['conflict'] : null, $notes ? $slot['note'] : null])->filter()->implode(' · '))
+                    @if ($title !== '') title="{{ $title }}" @endif>
                   @if ($editable)
                     <input class="cell-input" list="sched-employees" value="{{ $slot['code'] }}" placeholder="–" autocomplete="off"
                            data-r="{{ $loop->parent->parent->parent->index }}" data-c="{{ $col++ }}"
@@ -52,7 +55,7 @@
                            @if ($slot['id']) wire:change="saveSlot({{ $slot['id'] }}, $event.target.value)"
                            @else wire:change="addSlot({{ $grid['columns'][$loop->parent->parent->index]['outlet']->id }}, {{ $grid['columns'][$loop->parent->parent->index]['shifts'][$loop->parent->index]['id'] }}, '{{ $row['date'] }}', $event.target.value)" @endif>
                   @elseif ($slot['code'])
-                    <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($slot['edited'])<sup>✎</sup>@endif</span>
+                    <span class="code" style="color: {{ $grid['colors'][$slot['code']] ?? '#334155' }}">{{ $slot['code'] }}@if ($notes && $slot['edited'])<sup>✎</sup>@endif</span>
                   @else
                     <span class="empty">–</span>
                   @endif
@@ -75,5 +78,6 @@
   <strong>Kolom OFF:</strong>
   <span class="off-tag off-libur">KODE</span> = request libur ·
   <span class="off-tag off-unassigned">KODE</span> = tidak dapat shift (slot penuh / belum dipetakan).
-  Slot <span class="empty">–</span> = belum terisi. <sup>✎</sup> = disesuaikan manual / request dadakan.
+  Slot <span class="empty">–</span> = belum terisi. @if ($notes)<sup>✎</sup> = disesuaikan manual / request dadakan.@endif
+  @if ($conflicts)<span class="legend-conflict"></span> = tidak sesuai request karyawan (arahkan kursor untuk melihat request).@endif
 </p>

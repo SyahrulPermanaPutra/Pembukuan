@@ -67,7 +67,7 @@
     @else
         <div wire:key="grid-{{ $gridVersion }}">
         @if ($editable)<p style="font-size:.85rem; opacity:.75">Ketik kode karyawan langsung di sel (saran muncul saat mengetik); kosongkan untuk mengosongkan slot. Tersimpan saat pindah sel atau Enter (Shift+Enter = ke atas).</p>@endif
-        <x-schedule-grid :grid="$grid" :editable="$editable" :employees="$employeeOptions" />
+        <x-schedule-grid :grid="$grid" :editable="$editable" :employees="$employeeOptions" conflicts />
         </div>
     @endif
 </x-filament-panels::page>
