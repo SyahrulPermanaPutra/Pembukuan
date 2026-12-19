@@ -77,7 +77,7 @@ h3 { margin: 0 0 10px; font-size: 1.05rem; }
 .flash ul { margin: 6px 0 0; padding-left: 18px; }
 
 label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: .92rem; }
-input:not([type]), input[type=text], input[type=password], input[type=email], input[type=date], input[type=time], input[type=number], select {
+input:not([type]), input[type=text], input[type=password], input[type=email], input[type=date], input[type=time], input[type=number], input[type=search], select {
   width: 100%; padding: 11px 12px; font: inherit; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
 /* Panah dropdown sendiri supaya tidak mepet tepi kanan. */
 select { appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer;
@@ -124,6 +124,22 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .data-table input.qty { width: 110px; padding: 8px 10px; text-align: right; }
 .diff-minus { color: var(--danger); font-weight: 700; }
 .diff-plus { color: #92400e; font-weight: 700; }
+
+/* Barang masuk (mode nota) & opname berkategori */
+.data-table .cat-row th { background: var(--bg); font-size: .82rem; color: var(--muted); padding-top: 6px; padding-bottom: 6px; }
+.picker { position: relative; }
+.picker-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin-top: 4px; max-height: 320px; overflow-y: auto;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px 0; }
+.picker-cat { padding: 8px 12px 4px; font-size: .78rem; font-weight: 700; color: var(--muted); }
+.picker-item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px 8px 20px; font: inherit; cursor: pointer; color: var(--ink); }
+.picker-item:hover, .picker-item:focus-visible { background: var(--ok-bg); }
+.picker-none { margin: 8px 12px; }
+.nota-del { background: none; border: 1px solid var(--line); border-radius: 8px; width: 32px; height: 32px; font-size: 1.1rem; line-height: 1; cursor: pointer; color: var(--danger); }
+.count-group { border: 1px solid var(--line); border-radius: 10px; margin-top: 10px; }
+.count-group > summary { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 700; }
+.count-group > summary .count-progress { font-weight: 400; font-size: .85rem; color: var(--muted); }
+.count-group > summary .count-progress.done { color: var(--green); font-weight: 600; }
+.count-group .data-table { margin: 0; }
 
 /* Rekap pembukuan dari HP */
 .recap-shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 4px; }

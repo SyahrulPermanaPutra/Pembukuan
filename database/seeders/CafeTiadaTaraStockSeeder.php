@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\BusinessLine;
 use App\Models\Station;
+use App\Models\StockCategory;
 use App\Models\StockItem;
 use Illuminate\Database\Seeder;
 
@@ -194,13 +195,14 @@ class CafeTiadaTaraStockSeeder extends Seeder
         foreach (self::ITEMS as $stationName => $items) {
             $station = $stationName === '' ? null : Station::firstWhere(['business_line_id' => $line->id, 'name' => $stationName]);
             foreach ($items as [$category, $name, $unit, $minimum]) {
-                $item = StockItem::firstOrCreate(['business_line_id' => $line->id, 'name' => $name], [
+                $item = StockItem::firstOrCreate(['business_line_id' => $line->id, 'name' => $name], fn () => [
                     'unit' => $unit,
-                    'category' => $category,
+                    'stock_category_id' => StockCategory::idFor($line->id, $category),
                     'default_min_quantity' => $minimum,
                     'is_active' => true,
-                    'sort_order' => $order++,
+                    'sort_order' => $order,
                 ]);
+                $order++;
                 $station && $item->stations()->syncWithoutDetaching([$station->id]);
                 $created += (int) $item->wasRecentlyCreated;
                 $total++;

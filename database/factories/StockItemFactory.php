@@ -15,7 +15,7 @@ class StockItemFactory extends Factory
         return [
             'name' => ucfirst(fake()->unique()->words(2, true)),
             'unit' => fake()->randomElement(['pcs', 'kg', 'liter', 'pack']),
-            'category' => null,
+            'stock_category_id' => null,
             'default_min_quantity' => 0,
             'is_active' => true,
             'sort_order' => 0,

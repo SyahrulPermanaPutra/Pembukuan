@@ -22,6 +22,7 @@ use App\Models\ShiftChangeRequest;
 use App\Models\Station;
 use App\Models\StationCount;
 use App\Models\StationCountItem;
+use App\Models\StockCategory;
 use App\Models\StockCount;
 use App\Models\StockEdit;
 use App\Models\StockItem;
@@ -70,7 +71,7 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             Attendance::class, BusinessLine::class,
             Employee::class, Outlet::class, OutletShift::class, OutletShiftStation::class, PayrollAdjustment::class, PinChangeRequest::class,
-            RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockItem::class,
+            RequestPeriod::class, ScheduleNote::class, ShiftChangeRequest::class, StockCount::class, StockCategory::class, StockItem::class,
             StockLevel::class, StockMovement::class, StockTransfer::class, Station::class, StockLoss::class, StockRequest::class, StationCount::class, StationCountItem::class,
         ] as $model) {
             Gate::policy($model, PanelRecordPolicy::class);

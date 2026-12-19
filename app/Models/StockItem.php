@@ -20,12 +20,13 @@ class StockItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['business_line_id', 'name', 'unit', 'category', 'default_min_quantity', 'is_active', 'daily_count', 'can_waste', 'recap_usage_required', 'sort_order'];
+    protected $fillable = ['business_line_id', 'name', 'unit', 'stock_category_id', 'default_min_quantity', 'is_active', 'daily_count', 'can_waste', 'recap_usage_required', 'sort_order'];
 
     protected function casts(): array
     {
         return [
             'business_line_id' => 'integer',
+            'stock_category_id' => 'integer',
             'default_min_quantity' => 'float',
             'is_active' => 'boolean',
             'daily_count' => 'boolean',
@@ -102,6 +103,11 @@ class StockItem extends Model
     public function businessLine(): BelongsTo
     {
         return $this->belongsTo(BusinessLine::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(StockCategory::class, 'stock_category_id');
     }
 
     /**

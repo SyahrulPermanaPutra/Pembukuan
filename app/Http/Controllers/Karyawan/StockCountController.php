@@ -28,7 +28,7 @@ class StockCountController extends Controller
 
         return view('karyawan.stock.count', [
             'outlet' => $outlet,
-            'items' => StockItem::active()->weeklyCounted()->forLine($outlet)->ordered()->get(),
+            'items' => StockItem::active()->weeklyCounted()->forLine($outlet)->with('category')->ordered()->get(),
             'dailyCounted' => StockItem::active()->forLine($outlet)->where('daily_count', true)->ordered()->pluck('name'),
             'isCountDay' => $schedule->isOpen($outlet),
             'isCatchUp' => $schedule->isCatchUp(),

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\StockCounts\Pages;
 use App\Filament\Concerns\OutletDateScope;
 use App\Filament\Resources\StockCounts\StockCountResource;
 use App\Models\Outlet;
+use App\Models\StockCategory;
 use App\Models\StockItem;
 use App\Services\Stok\StockLedger;
 use App\Support\PanelAccess;
@@ -16,6 +17,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -41,16 +44,20 @@ class ListStockCounts extends ListRecords
                 ->label(fn (): string => PanelLine::current()->usesStations() ? 'Opname gudang' : 'Opname oleh admin')
                 ->icon(Heroicon::OutlinedClipboardDocumentList)
                 ->modalHeading(fn (): string => PanelLine::current()->usesStations() ? 'Opname gudang' : 'Opname oleh admin')
-                ->modalDescription('Isi jumlah fisik semua barang aktif (0 bila habis), kecuali barang "Hitung harian" seperti degan yang dihitung lewat rekap. Stok outlet disetel ke angka ini dan selisihnya dicatat.')
+                ->modalWidth(Width::ThreeExtraLarge)
+                ->modalDescription('Isi jumlah fisik semua barang aktif per kategori (0 bila habis; buka tiap kategori), kecuali barang "Hitung harian" seperti degan yang dihitung lewat rekap. Stok outlet disetel ke angka ini dan selisihnya dicatat.')
                 ->schema(fn () => [
                     Grid::make(2)->schema([
                         Select::make('outlet_id')->label('Outlet')->options(Outlet::active()->forLine(PanelLine::id())->ordered()->pluck('name', 'id'))->required(),
                         DatePicker::make('count_date')->label('Tanggal opname')->default(today())->maxDate(today())->required(),
                     ]),
-                    Grid::make(2)->schema(
-                        StockItem::active()->weeklyCounted()->forLine(PanelLine::id())->ordered()->get()->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
-                            ->label("{$item->name} ({$item->unit})")->numeric()->integer(PanelLine::wholeQuantities())->minValue(0)->step(PanelLine::wholeQuantities() ? 1 : 0.01)->required())->all()
-                    ),
+                    // Per kategori (urutan menu Kategori Barang), terlipat kecuali yang pertama; kelompok dengan isian kosong terbuka sendiri saat disimpan.
+                    ...StockCategory::group(StockItem::active()->weeklyCounted()->forLine(PanelLine::id())->with('category')->get())
+                        ->map(fn ($items, string $category) => Section::make($category)->description($items->count().' barang')
+                            ->collapsible()->compact()
+                            ->schema([Grid::make(2)->schema($items->map(fn (StockItem $item) => TextInput::make("items.{$item->id}")
+                                ->label("{$item->name} ({$item->unit})")->numeric()->integer(PanelLine::wholeQuantities())->minValue(0)->step(PanelLine::wholeQuantities() ? 1 : 0.01)->required())->all())]))
+                        ->values()->map(fn (Section $section, int $i) => $section->collapsed($i > 0))->all(),
                     TextInput::make('note')->label('Catatan')->maxLength(255),
                 ])
                 ->action(function (array $data, StockLedger $ledger) {

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\BusinessLine;
+use App\Models\StockCategory;
 use App\Models\StockItem;
 use Illuminate\Database\Seeder;
 
@@ -49,9 +50,9 @@ class StockItemSeeder extends Seeder
         $created = 0;
         $line = BusinessLine::defaultId();
         foreach (self::ITEMS as $order => [$name, $unit, $category, $minimum]) {
-            $item = StockItem::firstOrCreate(['business_line_id' => $line, 'name' => $name], [
+            $item = StockItem::firstOrCreate(['business_line_id' => $line, 'name' => $name], fn () => [
                 'unit' => $unit,
-                'category' => $category,
+                'stock_category_id' => StockCategory::idFor($line, $category),
                 'default_min_quantity' => $minimum,
                 'is_active' => true,
                 'can_waste' => in_array($name, ['Degan', 'Gula', 'Cup', 'Cup Teh'], true),

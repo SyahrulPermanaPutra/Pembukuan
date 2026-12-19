@@ -5,6 +5,7 @@ namespace App\Filament\Resources\StockItems;
 use App\Filament\Concerns\ManagerPageAccess;
 use App\Filament\Resources\StockItems\Pages\ManageStockItems;
 use App\Models\AuditLog;
+use App\Models\StockCategory;
 use App\Models\StockItem;
 use App\Support\PanelAccess;
 use App\Support\PanelLine;
@@ -13,6 +14,7 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
@@ -20,6 +22,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,7 +61,12 @@ class StockItemResource extends Resource
                     ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, ?StockItem $record) => $rule->where('business_line_id', $record?->business_line_id ?? PanelLine::id()))
                     ->helperText(fn () => 'Barang lini '.PanelLine::current()->name.': tampil di semua outlet lini ini.'),
                 TextInput::make('unit')->label('Satuan')->required()->maxLength(20)->placeholder('pcs / kg / liter / pack')->datalist(['pcs', 'kg', 'gram', 'liter', 'ml', 'pack', 'botol', 'cup']),
-                TextInput::make('category')->label('Kategori')->maxLength(50)->placeholder('Bahan baku / Kemasan'),
+                Select::make('stock_category_id')->label('Kategori')
+                    ->relationship('category', 'name', fn (Builder $query) => $query->where('business_line_id', PanelLine::id())->orderBy('sort_order'))
+                    ->searchable()->preload()->placeholder('Lainnya (tanpa kategori)')
+                    ->helperText('Kelompok di form barang masuk & opname. Atur daftar & urutannya di menu Kategori Barang.')
+                    ->createOptionForm([TextInput::make('name')->label('Nama kategori')->required()->maxLength(50)])
+                    ->createOptionUsing(fn (array $data): int => StockCategory::idFor(PanelLine::id(), trim($data['name']))),
                 TextInput::make('default_min_quantity')->label('Stok minimum default')->numeric()->integer(fn (): bool => PanelLine::wholeQuantities())->minValue(0)->default(0)
                     ->helperText('Dipakai untuk outlet yang belum punya batas minimum sendiri (saat barang/outlet baru dibuat).'),
                 TextInput::make('sort_order')->label('Urutan tampil')->numeric()->default(0),
@@ -84,7 +92,7 @@ class StockItemResource extends Resource
             ->columns([
                 TextColumn::make('name')->label('Barang')->weight('bold')->searchable(),
                 TextColumn::make('unit')->label('Satuan'),
-                TextColumn::make('category')->label('Kategori')->placeholder('—')->searchable(),
+                TextColumn::make('category.name')->label('Kategori')->placeholder('Lainnya')->searchable()->sortable(),
                 TextColumn::make('default_min_quantity')->label('Min. default')->numeric(decimalPlaces: fn (): int => PanelLine::wholeQuantities() ? 0 : 2, locale: 'id')->alignEnd(),
                 ToggleColumn::make('is_active')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Aktif'),
                 ToggleColumn::make('daily_count')->disabled(fn (): bool => PanelAccess::isReadOnly())->label('Hitung harian')
@@ -98,6 +106,8 @@ class StockItemResource extends Resource
             ])
             ->filters([
                 TernaryFilter::make('is_active')->label('Aktif'),
+                SelectFilter::make('stock_category_id')->label('Kategori')
+                    ->relationship('category', 'name', fn (Builder $query) => $query->where('business_line_id', PanelLine::id())->orderBy('sort_order')),
             ])
             ->recordActions([
                 EditAction::make(),
